@@ -29,7 +29,7 @@ const SCHEMA_SQL: string[] = [
   `CREATE INDEX IF NOT EXISTS "Suggestion_outcome_idx" ON "Suggestion"("outcome")`,
   `CREATE TABLE IF NOT EXISTS "FinetuneRun" ("id" TEXT NOT NULL PRIMARY KEY, "symbol" TEXT NOT NULL, "interval" TEXT NOT NULL, "kind" TEXT NOT NULL DEFAULT 'train', "samples" INTEGER NOT NULL, "valSamples" INTEGER NOT NULL, "acc" REAL NOT NULL, "auc" REAL NOT NULL, "logloss" REAL NOT NULL, "trees" INTEGER NOT NULL, "horizon" INTEGER NOT NULL, "importance" TEXT NOT NULL, "params" TEXT NOT NULL, "applied" BOOLEAN NOT NULL DEFAULT false, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE INDEX IF NOT EXISTS "FinetuneRun_symbol_interval_createdAt_idx" ON "FinetuneRun"("symbol", "interval", "createdAt")`,
-  `CREATE TABLE IF NOT EXISTS "AutoTrade" ("id" TEXT NOT NULL PRIMARY KEY, "symbol" TEXT NOT NULL, "interval" TEXT NOT NULL, "side" TEXT NOT NULL, "entryPrice" REAL NOT NULL, "entryTime" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "slPct" REAL NOT NULL, "tpPct" REAL NOT NULL, "leverage" REAL NOT NULL DEFAULT 1, "stakePct" REAL NOT NULL DEFAULT 100, "status" TEXT NOT NULL DEFAULT 'open', "exitPrice" REAL, "exitTime" DATETIME, "pnlPct" REAL, "exitKind" TEXT, "prob" REAL, "acc" REAL, "auc" REAL, "score" REAL, "capitalBefore" REAL, "capitalAfter" REAL, "stakeAmt" REAL, "llmVerdict" TEXT, "llmReason" TEXT, "autopsy" TEXT, "methodId" TEXT, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+  `CREATE TABLE IF NOT EXISTS "AutoTrade" ("id" TEXT NOT NULL PRIMARY KEY, "symbol" TEXT NOT NULL, "interval" TEXT NOT NULL, "side" TEXT NOT NULL, "entryPrice" REAL NOT NULL, "entryTime" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "slPct" REAL NOT NULL, "tpPct" REAL NOT NULL, "leverage" REAL NOT NULL DEFAULT 1, "stakePct" REAL NOT NULL DEFAULT 100, "status" TEXT NOT NULL DEFAULT 'open', "exitPrice" REAL, "exitTime" DATETIME, "pnlPct" REAL, "exitKind" TEXT, "prob" REAL, "acc" REAL, "auc" REAL, "score" REAL, "capitalBefore" REAL, "capitalAfter" REAL, "stakeAmt" REAL, "llmVerdict" TEXT, "llmReason" TEXT, "autopsy" TEXT, "methodId" TEXT, "exitBasis" TEXT, "exitTriggerPrice" REAL, "exitFillPrice" REAL, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE INDEX IF NOT EXISTS "AutoTrade_methodId_idx" ON "AutoTrade"("methodId")`,
   `CREATE INDEX IF NOT EXISTS "AutoTrade_status_createdAt_idx" ON "AutoTrade"("status", "createdAt")`,
   `CREATE INDEX IF NOT EXISTS "AutoTrade_symbol_interval_idx" ON "AutoTrade"("symbol", "interval")`,
@@ -69,6 +69,11 @@ const SCHEMA_SQL: string[] = [
   `CREATE INDEX IF NOT EXISTS "LiquidBook_symbol_status_idx" ON "LiquidBook"("symbol", "status")`,
   `CREATE INDEX IF NOT EXISTS "LiquidBook_status_entryTime_idx" ON "LiquidBook"("status", "entryTime")`,
 
+  // C2 fix — bảng CapitalState (schema.prisma dòng 413) thiếu trong bootstrap:
+  // DB tự sinh không có bảng → mọi query capitalState gãy P2021. Mirror đúng
+  // model Prisma để bootstrap tạo DB khớp schema.prisma 1:1.
+  `CREATE TABLE IF NOT EXISTS "CapitalState" ("id" TEXT NOT NULL PRIMARY KEY, "equity" REAL NOT NULL, "settled" REAL NOT NULL, "openMargin" REAL NOT NULL DEFAULT 0, "unrealized" REAL NOT NULL DEFAULT 0, "updatedAt" DATETIME NOT NULL)`,
+
   `CREATE TABLE IF NOT EXISTS "LiveBook" ("id" TEXT NOT NULL PRIMARY KEY, "symbol" TEXT NOT NULL, "side" TEXT NOT NULL, "entryPrice" REAL NOT NULL, "entryTime" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "status" TEXT NOT NULL DEFAULT 'open', "qty" REAL NOT NULL, "notional" REAL NOT NULL DEFAULT 0, "leverage" REAL NOT NULL DEFAULT 1, "binanceOrderId" TEXT, "dryRunTradeId" TEXT, "exitPrice" REAL, "exitTime" DATETIME, "exitKind" TEXT, "binanceExitOrderId" TEXT, "movePct" REAL, "roePct" REAL, "balanceBefore" REAL, "balanceAfter" REAL, "note" TEXT, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE INDEX IF NOT EXISTS "LiveBook_symbol_status_idx" ON "LiveBook"("symbol", "status")`,
   `CREATE INDEX IF NOT EXISTS "LiveBook_status_entryTime_idx" ON "LiveBook"("status", "entryTime")`,
@@ -93,8 +98,19 @@ const SCHEMA_COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: "AutoTrade", column: "p1Share", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "p1Share" REAL` },
   { table: "AutoTrade", column: "tp2Pct", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "tp2Pct" REAL` },
   { table: "AutoTrade", column: "trailPct", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "trailPct" REAL` },
+  // C2 fix — 3 cột exit schema.prisma (dòng 109-111) thiếu trong bootstrap:
+  // closeTradeDirect ghi 3 trường này ở MỌI lần đóng — DB tự sinh thiếu cột là
+  // MỌI lần đóng gãy P2022 "column does not exist", lệnh tích kết không giới hạn.
+  { table: "AutoTrade", column: "exitBasis", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitBasis" TEXT` },
+  { table: "AutoTrade", column: "exitTriggerPrice", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitTriggerPrice" REAL` },
+  { table: "AutoTrade", column: "exitFillPrice", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitFillPrice" REAL` },
+  // C2 fix — stakeAmt cho 3 sổ A/C/D trên DB ĐÃ TỒN TẠI tạo trước migration
+  // (DB mới đã có sẵn trong CREATE TABLE; DB cũ thiếu cột là settle/locked gãy).
+  { table: "VulcanBook", column: "stakeAmt", ddl: `ALTER TABLE "VulcanBook" ADD COLUMN "stakeAmt" REAL` },
+  { table: "WyckoffBook", column: "stakeAmt", ddl: `ALTER TABLE "WyckoffBook" ADD COLUMN "stakeAmt" REAL` },
+  { table: "LiquidBook", column: "stakeAmt", ddl: `ALTER TABLE "LiquidBook" ADD COLUMN "stakeAmt" REAL` },
 ];
-const MODEL_TABLES = ["User", "Post", "Suggestion", "FinetuneRun", "AutoTrade", "BcastVerdict", "SignalTotal", "DiveReport", "StrategyVariant", "ImproveEvent", "EvolveLog", "DryRunState", "VulcanBook", "WyckoffBook", "LiquidBook", "LiveBook"];
+const MODEL_TABLES = ["User", "Post", "Suggestion", "FinetuneRun", "AutoTrade", "BcastVerdict", "SignalTotal", "DiveReport", "StrategyVariant", "ImproveEvent", "EvolveLog", "DryRunState", "VulcanBook", "WyckoffBook", "LiquidBook", "LiveBook", "CapitalState"];
 /** exported for the /api health diagnostic */
 export { MODEL_TABLES };
 
