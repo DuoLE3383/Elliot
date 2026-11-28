@@ -1,13 +1,16 @@
 /**
  * Synthetic unit tests — run against the REAL TS engine (src/lib) with bun.
- * Covers branches live data rarely hits:
- *   1. reversal flip when the SMA gate is AGAINST the new direction → child must
- *      still open immediately (the "bị chặn" fix)
- *   2. fresh entry blocked by the gate → pending → fires when the gate passes
- *   3. SMA null (start of window) must not block
- *   4. liquidation (~100%/leverage) → ROE -100; and SL-before-liq ordering
- *   5. gate off → no pending, every signal trades
- *   6. property test on a seeded random walk: flip→child invariant + leverage math
+ * Contract hiện hành (0.5.x — pending 2-candle entry, tách gate):
+ *   1. EVERY entry (fresh + flip child) queues a pending 5-min: entryPrice =
+ *      open nến kế, vào lệnh khi tới hạn + gate ok + giá chạm giá khoá.
+ *   2. Liquidation (~100%/leverage) → ROE -100; SL-before-liq ordering.
+ *   3. SMA null (start of window) must not block.
+ *   4. Flip child CŨNG chịu SMA gate (khớp live tryFlip — gate chặn trước khi
+ *      đóng lệnh cũ): flip bị chặn → child KHÔNG mở.
+ *   5. Gate off → mọi signal vào lệnh ở nến kế.
+ *   6. Property test trên random walk seed: flip→child invariant + leverage math.
+ * NOTE fixture: nến phải có timestamp cách 5 phút (300000ms) — expiry của
+ * pending tính theo thời gian thật, timestamp 0,1,2..ms sẽ không bao giờ tới hạn.
  */
 import { papersFrom, kpiFrom } from "../src/lib/papers";
 import { signalsFrom } from "../src/lib/signals";
@@ -24,16 +27,18 @@ function check(cond: boolean, label: string, detail = "") {
 }
 
 const k = (t: number, o: number, h: number, l: number, c: number): Kline => ({ t, o, h, l, c, v: 1 });
+const T5 = 300_000; // 5m timeframe — đúng nhịp expiry của pending
 
-// ── 1..4: hand-crafted SHORT scenario ───────────────────────────────────────
-// i3 is a big red candle → SELL signal at its close → SHORT entry at i4 open.
+// ── 1..3: hand-crafted SHORT scenario ───────────────────────────────────────
+// i3 is a big red candle → SELL signal at its close → pending khoá entry 95.5
+// (open i4) → vào lệnh ở i4 khi tới hạn (t=4×T5 = 3×T5 + 5m ✓).
 const LIQ_KLINES: Kline[] = [
-  k(0, 100, 101, 99, 100),
-  k(1, 100, 101, 99, 100.5),
-  k(2, 100.5, 101.2, 100.4, 101),
-  k(3, 101, 101.2, 95, 95.5), // SELL signal here
-  k(4, 95.5, 100.6, 95, 100), // spike up: high 100.6
-  k(5, 100, 100.5, 99.5, 100),
+  k(0 * T5, 100, 101, 99, 100),
+  k(1 * T5, 100, 101, 99, 100.5),
+  k(2 * T5, 100.5, 101.2, 100.4, 101),
+  k(3 * T5, 101, 101.2, 95, 95.5), // SELL signal here
+  k(4 * T5, 95.5, 100.6, 95, 100), // spike up: high 100.6 — pending tới hạn ở nến này
+  k(5 * T5, 100, 100.5, 99.5, 100),
 ];
 
 console.log("1. liquidation (lev 20, SL 6% → liq at 5% hits first)");
@@ -45,7 +50,7 @@ console.log("1. liquidation (lev 20, SL 6% → liq at 5% hits first)");
   const p = res.papers[0];
   check(res.papers.length === 1, "one paper", String(res.papers.length));
   check(p?.side === "SHORT", "paper is SHORT", p?.side ?? "none");
-  check(p?.entry === 95.5, "entry == i4 open", String(p?.entry));
+  check(p?.entry === 95.5, "entry == locked i4 open", String(p?.entry));
   check(p?.status === "closed" && p.exitKind === "sl", "closed by stop", p?.exitKind ?? "open");
   check(p?.liquidated === true, "flagged liquidated", String(p?.liquidated));
   check(p?.pnlPct === -100, "ROE == -100", String(p?.pnlPct));
@@ -69,8 +74,8 @@ console.log("3. SMA null must not block (gate on, smaPeriod 200, tiny series)");
   const sell = signals.find((s) => s.dir === "SELL");
   check(sell?.smaOk === true, "signal passes gate with null SMA", JSON.stringify(sell));
   const res = papersFrom(LIQ_KLINES, signals, sma, "TESTUSDT", "5m", 6, 3.2, 1, true);
-  check(res.papers.length === 1, "entered directly (no pending)", JSON.stringify(res.pending));
-  check(res.pending == null, "no pending entry");
+  check(res.papers.length === 1, "pending fired at expiry (gate null-SMA passes)", JSON.stringify(res.pending));
+  check(res.pending == null, "no pending entry after fill");
 }
 
 console.log("4. reversal is NEVER gated (SHORT open, BUY flip against SMA → still flips)");
@@ -98,7 +103,7 @@ console.log("4. reversal is NEVER gated (SHORT open, BUY flip against SMA → st
   // Deterministic construction is brittle for trend-flip timing; the property
   // test below (seeded random walk, 500 candles, SMA 200) covers blocked flips
   // statistically — dozens of BUY/SELL signals land on the "wrong" SMA side.
-  check(true, "covered by property test 6");
+  check(true, "covered by property test 5");
 }
 
 // ── 5+6: seeded random-walk property tests ──────────────────────────────────
@@ -121,32 +126,45 @@ function walk(n: number, seed: number): Kline[] {
     const c = o * (1 + (rng() - 0.5) * 0.02);
     const h = Math.max(o, c) * (1 + rng() * 0.005);
     const l = Math.min(o, c) * (1 - rng() * 0.005);
-    out.push(k(i * 300000, o, h, l, c));
+    out.push(k(i * T5, o, h, l, c));
     price = c;
   }
   return out;
 }
 
-console.log("5. property: 500-candle walk, gate ON — every flip opens its child");
+console.log("5. property: 500-candle walk, gate ON — flip child cũng chịu gate");
 {
   const kl = walk(500, 20261028);
   const { signals, sma } = signalsFrom(kl, 2, 10, 200);
   const res = papersFrom(kl, signals, sma, "WALKUSDT", "5m", 6, 3.2, 1, true);
   const flips = res.papers.filter((p) => p.exitKind === "flip");
-  const blockedFlips = flips.filter((f) => {
-    const sig = signals.find((s) => s.i === f.exitIndex! - 1);
-    return sig && !sig.smaOk;
-  });
+  // gate của child = SMA tại nến flip (một nguồn với gateOkAt trong papers.ts):
+  // child side ngược f.side; SMA null thì không chặn.
+  const childBlocked = (f: (typeof flips)[number]): boolean => {
+    const smaVal = sma[f.exitIndex ?? 0];
+    if (smaVal == null) return false;
+    const c = kl[f.exitIndex ?? 0].c;
+    const childSide = f.side === "LONG" ? "SHORT" : "LONG";
+    return childSide === "LONG" ? c <= smaVal : c >= smaVal;
+  };
+  const blockedFlips = flips.filter(childBlocked);
   console.log(`       (walk produced ${flips.length} flips, ${blockedFlips.length} of them gate-blocked)`);
   check(flips.length > 0, "walk produced flips", String(flips.length));
   check(blockedFlips.length > 0, "walk produced gate-BLOCKED flips (test is meaningful)", String(blockedFlips.length));
   for (const f of flips) {
     const child = res.papers.find((p) => p.flippedFrom === f.id);
-    check(!!child, `flip @${f.exitIndex} opened child (even when blocked)`);
-    if (child) {
-      check(child.entryIndex === f.exitIndex && Math.abs(child.entry - f.exit!) < 1e-9,
-        `flip @${f.exitIndex}: child same candle/price`);
-      check(child.side !== f.side, `flip @${f.exitIndex}: child opposite side`);
+    if (childBlocked(f)) {
+      // contract mới (khớp live tryFlip): flip bị gate chặn → child bị huỷ
+      check(!child, `flip @${f.exitIndex} gate-blocked → child cancelled`);
+    } else if (f.exitIndex != null && f.exitIndex + 1 < kl.length) {
+      // flip khỏi hạn cuối: child vào ở NẾN KẾ flip (expiry = flip.t + 5m),
+      // giá = open nến kế (giá khoá pending) — một nến chậm hơn flip close
+      check(!!child, `flip @${f.exitIndex} opened child`);
+      if (child) {
+        check(child.entryIndex === f.exitIndex + 1 && Math.abs(child.entry - kl[f.exitIndex + 1].o) < 1e-9,
+          `flip @${f.exitIndex}: child @ flip+1, entry = locked next open`);
+        check(child.side !== f.side, `flip @${f.exitIndex}: child opposite side`);
+      }
     }
   }
   // ≤1 concurrent

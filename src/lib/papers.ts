@@ -25,12 +25,15 @@ const sideOf = (dir: "BUY" | "SELL"): Side => (dir === "BUY" ? "LONG" : "SHORT")
  * Paper-trading simulator over klines + UT signals + SMA gate + leverage.
  *
  * Rules (mirrors the Pine strategy with pyramiding=0):
- *  - Entry at the OPEN of the candle right after a gate-passing signal close.
+ *  - Entry: EVERY entry (fresh + flip child) queues a pending 5-min — entryPrice
+ *    locked at the open of the candle after the signal; fills at expiry candle
+ *    when gate ok + price touched the locked price. Otherwise cancelled (drop).
  *  - A signal in the OPPOSITE direction of the open position is a REVERSAL:
  *    it ALWAYS closes the open paper at the open of the next candle (exitKind
- *    "flip") AND opens a new paper in the opposite direction at that same open
- *    price, linked via `flippedFrom`. The SMA gate NEVER blocks a reversal —
- *    only fresh entries from flat are gated (and only when `smaFilter` is on).
+ *    "flip") and queues the opposite child as pending, linked via `flippedFrom`.
+ *    The child passes the SAME SMA gate as fresh entries (mirrors live tryFlip:
+ *    gate runs BEFORE the old order is closed) — a gate-blocked flip never
+ *    opens its child.
  *  - SL and TP are evaluated intrabar (SL-first on ambiguous candles).
  *  - With leverage > 1 the position is liquidated when the adverse move reaches
  *    ~100%/leverage (isolated-margin estimate): exitKind "sl" + `liquidated`,
@@ -121,8 +124,8 @@ export function papersFrom(
   for (let i = 0; i < klines.length; i++) {
     const k = klines[i];
 
-    // A. MARK IMMEDIATE (papers) — pending kept only for flip queue, fresh entries enter at next open
-    //    if gate still passes + price touched locked entry. Else cancel (drop).
+    // A. PENDING ENTRY (fresh + flip child) — expiry candle: gate ok + giá chạm
+    //    giá khoá → vào lệnh; gate chặn hoặc không chạm → huỷ pending (drop).
     if (pending && !open && k.t >= pending.expiryTime) {
       const touched = k.l <= pending.entryPrice && pending.entryPrice <= k.h;
       if (gateOkAt(pending.side, i - 1) && touched) {

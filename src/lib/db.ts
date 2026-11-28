@@ -104,6 +104,10 @@ const SCHEMA_COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: "AutoTrade", column: "exitBasis", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitBasis" TEXT` },
   { table: "AutoTrade", column: "exitTriggerPrice", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitTriggerPrice" REAL` },
   { table: "AutoTrade", column: "exitFillPrice", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitFillPrice" REAL` },
+  // C2 fix (tiếp) — AutoTrade (sổ B) trên DB legacy cũng thiếu stakeAmt: SCHEMA_SQL
+  // không ALTER được, DB cũ thiếu cột là stake/settle/findMany gãy P2022 ngay query
+  // đầu tiên (test-db-migrate bắt đúng kịch bản này).
+  { table: "AutoTrade", column: "stakeAmt", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "stakeAmt" REAL` },
   // C2 fix — stakeAmt cho 3 sổ A/C/D trên DB ĐÃ TỒN TẠI tạo trước migration
   // (DB mới đã có sẵn trong CREATE TABLE; DB cũ thiếu cột là settle/locked gãy).
   { table: "VulcanBook", column: "stakeAmt", ddl: `ALTER TABLE "VulcanBook" ADD COLUMN "stakeAmt" REAL` },
@@ -245,11 +249,13 @@ async function runBootstrap(base: PrismaClient): Promise<void> {
     existingCols.set(table, new Set((rows ?? []).map((r) => r.name)));
   }
   let altered = 0;
+  const alteredTables = new Set<string>();
   for (const { table, column, ddl } of SCHEMA_COLUMNS) {
     if (existingCols.get(table)?.has(column)) continue;
     try {
       await base.$executeRawUnsafe(ddl);
       altered += 1;
+      alteredTables.add(table);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (!/duplicate column/i.test(msg)) console.warn(`[db] schema bootstrap — ALTER failed: ${msg}`);
@@ -257,6 +263,17 @@ async function runBootstrap(base: PrismaClient): Promise<void> {
   }
   if (altered > 0)
     console.warn(`[db] schema bootstrap — added ${altered} missing column(s) to existing tables`);
+  // C2 fix (tiếp) — SQLite cho tạo index trên cột CHƯA tồn tại (không throw, tạo
+  // index rỗng) → CREATE INDEX trong SCHEMA_SQL chạy TRƯỚC ALTER trên DB legacy
+  // để lại index stale "row N missing from index" (integrity_check gào DATABASE
+  // HỎNG). REINDEX bảng vừa ALTER dựng lại index từ dữ liệu thật — tự lành.
+  for (const table of alteredTables) {
+    try {
+      await base.$executeRawUnsafe(`REINDEX "${table}"`);
+    } catch (e) {
+      console.warn(`[db] schema bootstrap — REINDEX ${table} failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   const missing = MODEL_TABLES.filter((t) => !before.has(t));
   const dbPath = (process.env.DATABASE_URL ?? "(no DATABASE_URL)").replace(/^file:/, "");
   if (missing.length > 0) {

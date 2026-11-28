@@ -33,7 +33,8 @@ const rows = await db.autoTrade.findMany();
 console.log(`rows: ${rows.length}`);
 
 const cols = (await db.$queryRawUnsafe<{ name: string }[]>("PRAGMA table_info(AutoTrade)")).map((c) => c.name);
-const need = ["llmVerdict", "llmReason", "autopsy"];
+// full parity — mọi cột SCHEMA_COLUMNS của AutoTrade + stakeAmt (single ledger)
+const need = ["llmVerdict", "llmReason", "autopsy", "methodId", "p1Pct", "p1Share", "tp2Pct", "trailPct", "exitBasis", "exitTriggerPrice", "exitFillPrice", "stakeAmt"];
 let fail = 0;
 for (const c of need) {
   if (cols.includes(c)) {
@@ -42,6 +43,16 @@ for (const c of need) {
     fail++;
     console.error(`  ✗ THIẾU cột: ${c} (cols: ${cols.join(", ")})`);
   }
+}
+// C2 — index không được hỏng sau migration (CREATE INDEX trước ALTER từng để lại
+// index stale "row N missing from index" → REINDEX tự lành)
+const ic = await db.$queryRawUnsafe<{ integrity_check: string }[]>("PRAGMA integrity_check");
+const icBad = (ic ?? []).filter((r) => String(r.integrity_check ?? "") !== "ok");
+if (icBad.length === 0) {
+  console.log(`  ✓ integrity_check ok sau migration (index không stale)`);
+} else {
+  fail++;
+  console.error(`  ✗ integrity_check: ${icBad.map((r) => r.integrity_check).join(" | ")}`);
 }
 // lệnh cũ phải còn nguyên sau migration
 const old = await db.autoTrade.findUnique({ where: { id: "old1" } });

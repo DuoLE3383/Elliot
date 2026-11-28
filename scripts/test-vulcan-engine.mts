@@ -67,7 +67,9 @@ console.log("== trailing siết stop khi lãi ≥ 2% ==");
   const d = decideVulcanLive(c, open, VULCAN_DEFAULTS);
   check("hold", d.action.kind === "hold");
   check("trailArmed bật", d.state?.trailArmed === true);
-  check("stop siết lên 103×0.99 = 101.97", d.state ? r2(d.state.stopPrice) === r2(103 * 0.99) : false);
+  // trail params hoá (C/M): stop = entry×(1 + (peakRoi − gapRoi)/lev/100), min lockRoi.
+  // peakRoi = 3%×lev 5 = 15 ≥ armRoi 4 → armed; stopRoi = max(15−2, 2) = 13 → 102.6
+  check("stop siết theo trail params: peakRoi 15 − gap 2 = 13 ROI @×5 → 102.6", d.state ? r2(d.state.stopPrice) === r2(102.6) : false, `got ${d.state?.stopPrice}`);
   check("peak = 103", d.state?.peak === 103);
 }
 
