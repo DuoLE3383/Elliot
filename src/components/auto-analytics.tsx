@@ -45,7 +45,7 @@ function EquitySpark({ equity, wallet, lang }: { equity: AutoAnalytics["equity"]
           const y = H - 4 - ((p.capital - min) / (max - min || 1)) * (H - 10);
           const peakSoFar = Math.max(...pts.slice(0, i + 1).map((q) => q.capital));
           const dd = peakSoFar > 0 ? ((peakSoFar - p.capital) / peakSoFar) * 100 : 0;
-          const tip = new Date(p.t).toLocaleString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) + " | " + (p.symbol ?? "") + " " + (p.side ?? "") + " " + (p.exitKind ?? "") + " | PnL " + num(p.pnl ?? 0) + " | Capital " + num(p.capital, 0) + " | DD " + num(dd, 1) + "%";
+          const tip = new Date(p.t).toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) + " | " + (p.symbol ?? "") + " " + (p.side ?? "") + " " + (p.exitKind ?? "") + " | PnL " + num(p.pnl ?? 0) + " | Capital " + num(p.capital, 0) + " | DD " + num(dd, 1) + "%";
           return (
             <g key={i}>
               <circle cx={x} cy={y} r="9" fill="transparent"><title>{tip}</title></circle>
@@ -178,7 +178,7 @@ export function AutoAnalytics({ lang, auto }: { lang: Lang; auto: AutoState | nu
             <div className="rail-scroll max-h-48 space-y-0.5 overflow-y-auto pr-0.5">
               {closed.map((tr) => (
                 <div key={tr.id} className="flex items-center gap-2 rounded px-1.5 py-0.5 font-mono text-[10px] hover:bg-zinc-800/60">
-                  <span className="shrink-0 text-zinc-600">{new Date(tr.exitTime ?? tr.entryTime).toLocaleString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}</span>
+                  <span className="shrink-0 text-zinc-600">{new Date(tr.exitTime ?? tr.entryTime).toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}</span>
                   <span className="whitespace-normal leading-snug text-zinc-300">
                     {tr.symbol} {tr.interval}
                   </span>

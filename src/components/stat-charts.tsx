@@ -125,9 +125,9 @@ function TableChart({ chart }: { chart: Extract<StatChart, { kind: "table" }> })
   );
 }
 
-export function ChartBox({ chart, lang }: { chart: StatChart; lang: Lang }) {
+export function ChartBox({ chart }: { chart: StatChart; lang: Lang }) {
   const [show, setShow] = useState(false);
-  const text = lang === "vi" ? chart.hintVi ?? chart.hint : chart.hint;
+  const text = chart.hint;
   return (
     <div
       className="relative min-w-0 rounded-md border border-zinc-800/80 bg-zinc-950/50 p-2.5 sm:col-span-2"

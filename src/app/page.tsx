@@ -127,7 +127,7 @@ function Clocks({ lang }: { lang: Lang }) {
 export default function Home() {
   const [symbol, setSymbol] = useState<string>("BTCUSDT");
   const [interval, setIntervalTf] = useState<Interval>("5m");
-  const [lang, setLang] = useState<Lang>("en");
+  const lang: Lang = "en";
   /** candle body style — "neon" hollow up-bodies (default) vs "normal" filled green/red */
   const [candleStyle, setCandleStyle] = useState<"neon" | "normal">("neon");
   const [settings, setSettings] = useState<EngineSettings>(DEFAULT_SETTINGS);
@@ -260,9 +260,6 @@ export default function Home() {
       }
       const itv = localStorage.getItem("utp.interval");
       if (itv && (INTERVALS as readonly string[]).includes(itv)) setIntervalTf(itv as Interval);
-      // English is the app's main language (0.2.58): boot EN every visit — the
-      // VI/EN toggle still works for the current session only.
-      setLang("en");
       const cs = localStorage.getItem("utp.candleStyle");
       if (cs === "normal" || cs === "neon") setCandleStyle(cs);
       if (localStorage.getItem("utp.extra") === "1") setShowExtra(true);
@@ -284,9 +281,6 @@ export default function Home() {
   useEffect(() => {
     if (hydratedRef.current) localStorage.setItem("utp.interval", interval);
   }, [interval]);
-  useEffect(() => {
-    if (hydratedRef.current) localStorage.setItem("utp.lang", lang);
-  }, [lang]);
   useEffect(() => {
     if (hydratedRef.current) localStorage.setItem("utp.candleStyle", candleStyle);
   }, [candleStyle]);
@@ -957,8 +951,6 @@ export default function Home() {
     }
   }, [xgbBusy, lang, pushToast]);
 
-  const langLabel = lang === "vi" ? "EN" : "VI";
-
   // ── live 24h tickers for the strip + watchlist (30s) ───────────────────────
   const pairListKey = allPairs.join(",");
   useEffect(() => {
@@ -1147,14 +1139,6 @@ export default function Home() {
                 <Bot className="h-3.5 w-3.5 text-teal-400" />
                 <span className="hidden 2xl:inline">{t(lang, "auto.title")}</span>
               </Link>
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8 border-zinc-700 px-2.5 text-xs text-zinc-300 hover:bg-zinc-800"
-              onClick={() => setLang((l) => (l === "vi" ? "en" : "vi"))}
-            >
-              {langLabel}
             </Button>
             <Button
               size="sm"
@@ -1586,7 +1570,6 @@ export default function Home() {
         settings={settings}
         wyckoff={wySettings}
         onWyckoffApply={(w) => setWySettings(w)}
-        onLangChange={setLang}
         onApply={(s) => {
           setSettings(s);
           try {

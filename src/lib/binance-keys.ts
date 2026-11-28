@@ -124,7 +124,7 @@ function binanceHost(): string {
 /** Request có chữ ký tới Binance USDT-M. Trả {ok, status, body}. */
 async function signedRequest(method: "GET" | "POST", endpoint: string, extraParams: Record<string, string> = {}, timeoutMs = 12_000): Promise<{ ok: boolean; status: number; body: unknown }> {
   const eff = effectiveKeys();
-  if (!eff) throw new Error("chưa cấu hình API key");
+  if (!eff) throw new Error("Binance API key is not configured.");
   const ts = Date.now();
   const params = new URLSearchParams({ ...extraParams, timestamp: String(ts), recvWindow: "10000" });
   const sig = createHmac("sha256", eff.secret).update(params.toString()).digest("hex");
@@ -156,14 +156,14 @@ export interface BinanceTestResult {
 export async function testBinanceKeys(): Promise<BinanceTestResult> {
   const at = new Date().toISOString();
   const eff = effectiveKeys();
-  if (!eff) return { ok: false, note: "chưa cấu hình key (lưu ở panel hoặc .env trước)", at };
+  if (!eff) return { ok: false, note: "No API key is configured. Save one in the panel or .env first.", at };
   try {
     const r = await signedRequest("GET", "/fapi/v2/account");
     if (!r.ok) {
       const b = r.body as { code?: number; msg?: string } | null;
       const note =
         b?.code === -2015 || b?.code === -2014
-          ? "key/secret sai hoặc IP chưa nằm trong whitelist Binance (code -2015)"
+          ? "Invalid key/secret or IP is not allowlisted by Binance (code -2015)."
           : b?.msg
             ? `Binance từ chối: ${b.msg} (code ${b.code})`
             : `HTTP ${r.status}`;
@@ -174,7 +174,7 @@ export async function testBinanceKeys(): Promise<BinanceTestResult> {
     const acc = r.body as { accountType?: string; canTrade?: boolean; totalWalletBalance?: string; permissions?: string[] } | null;
     const out: BinanceTestResult = {
       ok: true,
-      note: "kết nối OK — key hợp lệ, đọc được tài khoản Futures",
+      note: "Connection successful — the key is valid and can read the Futures account.",
       accountType: acc?.accountType,
       canTrade: acc?.canTrade,
       totalWalletBalance: acc?.totalWalletBalance != null ? Number(acc.totalWalletBalance) : undefined,
@@ -184,7 +184,7 @@ export async function testBinanceKeys(): Promise<BinanceTestResult> {
     persistTest(out);
     return out;
   } catch (e) {
-    const out = { ok: false, note: `lỗi kết nối: ${e instanceof Error ? e.message : "unknown"}`, at };
+    const out = { ok: false, note: `Connection failed: ${e instanceof Error ? e.message : "unknown"}`, at };
     persistTest(out);
     return out;
   }

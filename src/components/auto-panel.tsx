@@ -1536,7 +1536,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                   </Button>
                   {scanAt != null && !scanning && (
                     <span className="text-[11px] text-zinc-600">
-                      {t(lang, "auto.scan.ago", { time: new Date(scanAt).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit" }) })}
+                      {t(lang, "auto.scan.ago", { time: new Date(scanAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) })}
                     </span>
                   )}
                   {engineInfo && (

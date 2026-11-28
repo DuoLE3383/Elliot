@@ -282,10 +282,10 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
           </span>
           <div>
             <h2 className="text-[15px] font-bold leading-tight text-white">
-              {lang === "vi" ? "Trạng thái chiến lược" : "Strategy Status"}
+              Strategy Status
             </h2>
             <p className="text-[11px] leading-tight text-zinc-500">
-              {lang === "vi" ? "Bốn chiến lược — một engine thông minh" : "Four strategies — one intelligent engine"}
+              Four strategies — one intelligent engine
             </p>
           </div>
         </div>
@@ -373,7 +373,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
               {/* đề xuất (nếu có) — một dòng nhỏ */}
               {adv && adv.action !== "hold" && (
                 <p className={`mt-1.5 whitespace-normal leading-snug rounded-md border px-1.5 py-1 text-[9px] leading-snug ${adv.action === "on" ? "border-emerald-800/60 bg-emerald-950/30 text-emerald-300" : "border-rose-800/60 bg-rose-950/30 text-rose-300"}`} title={adv.reason}>
-                  {adv.action === "on" ? (lang === "vi" ? "Đề xuất: BẬT" : "Advice: ON") : lang === "vi" ? "Đề xuất: TẮT" : "Advice: OFF"} — {adv.reason}
+                  {adv.action === "on" ? "Advice: ON" : "Advice: OFF"} — {adv.reason}
                 </p>
               )}
 

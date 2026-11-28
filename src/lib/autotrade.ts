@@ -49,6 +49,7 @@ import { fmtPrice } from "./i18n";
 export interface ScanRow {
   symbol: string;
   interval: string;
+  scanPrice?: number;
   acc: number;
   auc: number;
   prob: number;
@@ -88,10 +89,11 @@ export function scoreOf(res: XgbResult): number {
   return scoreFrom(res.auc, res.acc, res.suggestion.confidence);
 }
 
-export function rowOf(res: XgbResult, symbol: string, interval: string): ScanRow {
+export function rowOf(res: XgbResult, symbol: string, interval: string, scanPrice?: number): ScanRow {
   return {
     symbol,
     interval,
+    ...(Number.isFinite(scanPrice) && scanPrice && scanPrice > 0 ? { scanPrice } : {}),
     acc: res.acc,
     auc: res.auc,
     prob: res.suggestion.prob,
@@ -543,11 +545,11 @@ export function flipDecision(
   if (fpMin > 0.5) {
     const toward = row.bias === "LONG" ? row.prob : 1 - row.prob;
     if (toward < fpMin)
-      return { ok: false, why: `flip cần prob ≥ ${(fpMin * 100).toFixed(2)}% theo phía mới (đang ${(toward * 100).toFixed(2)}%) — dưới mức ổn cho vào lệnh thường` };
+      return { ok: false, why: `flip requires probability ≥ ${(fpMin * 100).toFixed(2)}% in the new direction (currently ${(toward * 100).toFixed(2)}%), above the regular-entry threshold` };
   }
   const sx = pval("FLIP_SCORE_EXTRA", FLIP_SCORE_EXTRA);
   if (sx > 0 && row.score < cfg.minScore + sx) {
-    return { ok: false, why: `flip cần score ≥ ${cfg.minScore + sx} (sàn vào lệnh +${sx}; đang ${row.score.toFixed(2)})` };
+    return { ok: false, why: `flip requires score ≥ ${cfg.minScore + sx} (entry threshold +${sx}; current ${row.score.toFixed(2)})` };
   }
   return { ok: true, why: "" };
 }
@@ -868,9 +870,9 @@ export function comboMemoryReason(
   netFloor: number,
 ): string | null {
   if (loseStreak > 0 && mem.streak >= loseStreak)
-    return `streak ${mem.streak} lỗ liên tiếp (gate ${loseStreak})`;
+    return `${mem.streak} consecutive losses (threshold ${loseStreak})`;
   if (netFloor < 0 && mem.n >= 3 && mem.net <= netFloor)
-    return `net ${mem.net.toFixed(2)}% ${mem.n} lệnh gần nhất ≤ ${netFloor}%`;
+    return `net ${mem.net.toFixed(2)}% across the last ${mem.n} trades ≤ ${netFloor}%`;
   return null;
 }
 
@@ -1329,8 +1331,8 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
     const why = (anySt0.lastCycleStatus || anySt0.cfg?.lastCycleStatus || "").toString().slice(0, 120);
     lines.push(
       why
-        ? `❌ 0 lệnh trong cửa sổ — gate Score ${ag[1]} / AUC ${ag[2]} / ACC ${ag[3]}% · ${why}`
-        : `❌ 0 lệnh trong cửa sổ — không combo qua gate Score ${ag[1]} / AUC ${ag[2]} / ACC ${ag[3]}% (xem status engine: sàn / regress / whale / nhiễu)`,
+        ? `❌ No trades in this window — gate Score ${ag[1]} / AUC ${ag[2]} / ACC ${ag[3]}% · ${why}`
+        : `❌ No trades in this window — no combo passed gate Score ${ag[1]} / AUC ${ag[2]} / ACC ${ag[3]}% (see engine status: floor / regression / whale / noise)`,
     );
     return lines;
   }
@@ -1358,7 +1360,7 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
   // học VẪN lọt vào digest: lấy autopsy MỚI NHẤT trong cửa sổ, gọn 1 dòng.
   // JSON hỏng / rỗng → bỏ im lặng; không có lệnh nào → không in gì thêm.
   if ((st.stats?.closed ?? 0) < 10) {
-    lines.push("", `💡 Lesson: Chưa đủ mẫu (n=${st.stats?.closed ?? 0}/10) để rút lesson — cần ≥10 lệnh đóng.`);
+    lines.push("", `💡 Lesson: Not enough samples (n=${st.stats?.closed ?? 0}/10); at least 10 closed trades are required.`);
   } else if (recent.slice(0, 3).every((x) => (x.pnlPct ?? 0) <= 0)) for (const x of recent) {
     if (!x.autopsy) continue;
     try {

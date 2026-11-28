@@ -102,8 +102,8 @@ export function AutoPositions(props: any) {
                   const mark = tickers[open.symbol]?.price ?? open.entryPrice;
                   const mv = open.side === "SHORT" ? (open.entryPrice - mark) / open.entryPrice : (mark - open.entryPrice) / open.entryPrice;
                   const roi = mv * open.leverage * 100;
-                  const timeTxt = et ? et.toLocaleTimeString("vi-VN", { hour12: false }) : "—";
-                  const ago = mins == null ? "" : mins < 1 ? "vua vao" : mins < 60 ? mins + " phut truoc" : Math.floor(mins / 60) + "h" + (mins % 60) + "m truoc";
+                  const timeTxt = et ? et.toLocaleTimeString("en-GB", { hour12: false }) : "—";
+                  const ago = mins == null ? "" : mins < 1 ? "just entered" : mins < 60 ? `${mins}m ago` : `${Math.floor(mins / 60)}h${mins % 60}m ago`;
                   return (
                     <div className="mb-0.5 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">

@@ -33,7 +33,7 @@ async function dryStats(): Promise<Body> {
   const start = wallet?.capital ?? 1000;
   const snap = await buildStatsSnapshot();
   const L = snap.flow?.ledger;
-  if (!L) return { mode: "dry", equity: null, startEquity: start, pnlUsd: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: "stats chưa sẵn sàng" };
+  if (!L) return { mode: "dry", equity: null, startEquity: start, pnlUsd: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: "Stats are not ready yet." };
   const book = (k: "A" | "B" | "C" | "D"): Book => {
     const b = L.perBook[k];
     if (!b) return EMPTY;
@@ -67,12 +67,12 @@ const parseMeta = (note: string): LiveMeta => {
 async function liveStats(): Promise<Body> {
   const acc = await liveAccount();
   if (!acc.ok || acc.walletBalance == null || acc.marginBalance == null) {
-    return { mode: "live", equity: null, startEquity: null, pnlUsd: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: acc.note ?? "không đọc được tài khoản Binance" };
+    return { mode: "live", equity: null, startEquity: null, pnlUsd: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: acc.note ?? "Unable to read the Binance account." };
   }
 
   const base = await db.dryRunState.findUnique({ where: { id: "live" } });
   if (!base) {
-    return { mode: "live", equity: r2(acc.marginBalance), startEquity: null, pnlUsd: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: "Chưa START live — PnL tính từ lúc bấm START" };
+    return { mode: "live", equity: r2(acc.marginBalance), startEquity: null, pnlUsd: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: "Live trading has not started; PnL is measured from the time START was pressed." };
   }
   const meta = parseMeta(base.note);
   const inc = await liveIncomeSince(base.resetAt.getTime());
@@ -95,7 +95,7 @@ async function liveStats(): Promise<Body> {
     closed: inc.fills,
     // Live hiện chỉ mirror sổ B: toàn bộ PnL sàn gán cho B; A/C/D để trống
     books: { A: EMPTY, B: { pnlUsd: pnl, closed: inc.fills, wr }, C: EMPTY, D: EMPTY },
-    note: meta.src === "start" ? "PnL từ lúc START (sàn)" : "PnL từ mốc tự động (sàn)",
+    note: meta.src === "start" ? "PnL since START (exchange)" : "PnL since the automatic baseline (exchange)",
   };
 }
 

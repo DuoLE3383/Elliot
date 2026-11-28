@@ -121,7 +121,7 @@ const labOf = (s: EngineSettings): LabConfig => ({
 
 const mLine = (m: LabMetrics | null): string =>
   m
-    ? `${m.trades} lệnh · exp ${r3(m.expectancy)}%/lệnh · WR ${r1(m.winRate)}% · DD ${r2(m.maxDd)}%`
+    ? `${m.trades} trades · expectancy ${r3(m.expectancy)}% per trade · win rate ${r1(m.winRate)}% · drawdown ${r2(m.maxDd)}%`
     : "—";
 
 /** Kẹp LLM proposal về vùng an toàn — ngưỡng khớp chính prompt trong llm.ts. */
@@ -309,7 +309,7 @@ async function auditPreviousDecision(bridge: EvolveBridge): Promise<void> {
 export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> {
   const comboTag = (c: { sym: string; itv: string }) => `${c.sym} ${c.itv}`;
   try {
-    if (!evolveOn()) return { decision: "keep", combo: "—", note: "EVOLVE_ON=0 — loop disabled" };
+    if (!evolveOn()) return { decision: "keep", combo: "—", note: "EVOLVE_ON=0 — evolution loop is disabled." };
     await auditPreviousDecision(bridge);
 
     // 0 · cooldown giữa các lần ÁP — chống đun vỉ tham số
@@ -322,7 +322,7 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
       const coolMs = COOLDOWN_H() * 3_600_000;
       if (Date.now() - lastAction.createdAt.getTime() < coolMs) {
         const h = r1((coolMs - (Date.now() - lastAction.createdAt.getTime())) / 3_600_000);
-        return { decision: "keep", combo: "—", note: `cooldown — còn ${h}h trước lần áp/khôi tiếp theo` };
+        return { decision: "keep", combo: "—", note: `Cooldown: ${h}h remain before the next apply or revert.` };
       }
     }
 
@@ -451,7 +451,7 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
     // Guardrail v2: live chua du mau -> keep, khong promote
     const live = await bridge.closedSince(new Date(Date.now() - 30 * 24 * 3600_000)).catch(() => ({ n: 0, expectancy: 0 }));
     if (live.n < 10) {
-      return { decision: "keep", combo: comboTag(combo), note: `guardrail: doi du mau - live ${live.n}/10 lenh dong 30 ngay, chua promote (exp live ${r3(live.expectancy)}%/lenh)` };
+      return { decision: "keep", combo: comboTag(combo), note: `Guardrail: waiting for enough data — ${live.n}/10 live trades closed in the last 30 days; not promoting yet (live expectancy ${r3(live.expectancy)}% per trade).` };
     }
 
     const best = eligible.sort((a, b) => b.metrics!.expectancy - a.metrics!.expectancy)[0] ?? null;
@@ -473,14 +473,14 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
         }
       }
       const detail =
-        `vượt mốc: exp ${r3(best.metrics!.expectancy)} vs ${r3(baseMetrics.expectancy)}%/lệnh · DD ${r2(best.metrics!.maxDd)} vs ${r2(baseMetrics.maxDd)}% · ${best.hypothesis}`;
+        `Outperformed baseline: expectancy ${r3(best.metrics!.expectancy)} vs ${r3(baseMetrics.expectancy)}% per trade · drawdown ${r2(best.metrics!.maxDd)} vs ${r2(baseMetrics.maxDd)}% · ${best.hypothesis}`;
       await logRow(comboTag(combo), "promote", best.name, detail, before, best.config, { base: baseMetrics, best: best.metrics });
       bridge.tg(
         `🧬 <b>SELF-EVOLUTION</b> — Agent HERCULES · Book B (XGB) · áp cho engine: <b>${best.name}</b>\n` +
           `<code>${cfgShort(best.config)}</code> · sân thử <code>${comboTag(combo)}</code>\n` +
           `Backtest: ${mLine(best.metrics)}\nMốc cũ: ${mLine(baseMetrics)}\n` +
-          `⏳ Theo dõi ${WATCH_N()} lệnh giấy tới — nếu exp thực < ${r3(baseMetrics.expectancy)}%/lệnh (mốc − 0.1) sẽ TỰ HOÀN TÁC về cfg cũ.\n` +
-          `🔒 OLYMPUS: B cần ≥20 lệnh đóng · C hết RISK_OFF mới mở.`,
+          `⏳ Monitor the next ${WATCH_N()} paper trades — if live expectancy falls below ${r3(baseMetrics.expectancy)}% per trade (baseline − 0.1), automatically revert to the previous configuration.\n` +
+          `🔒 OLYMPUS: Book B requires ≥20 closed trades; Book C opens only after RISK_OFF ends.`,
       );
       bridge.log(`promote "${best.name}" trên ${comboTag(combo)} — ${cfgShort(best.config)}`);
       return { decision: "promote", combo: comboTag(combo), note: `${best.name} — ${detail}` };
@@ -496,9 +496,9 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
         : !passDd
           ? `DD ${r2(best.metrics!.maxDd)}% deeper than allowed`
           : !passDiff
-            ? "ứng viên trùng cfg đang chạy"
-            : "ứng viên đã áp trước đó";
-    const note = best ? `${best.name}: ${why}${llmNote}` : `không ứng viên${llmNote}`;
+            ? "candidate matches the active configuration"
+            : "candidate was already applied";
+    const note = best ? `${best.name}: ${why}${llmNote}` : `No candidate${llmNote}`;
     await logRow(comboTag(combo), "keep", best?.name ?? "", note, before, null, { base: baseMetrics, best: best?.metrics ?? null });
     bridge.log(`keep — ${note}`);
     return { decision: "keep", combo: comboTag(combo), note };
@@ -518,25 +518,25 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
 export async function evolveWatch(bridge: EvolveBridge): Promise<EvolveOutcome> {
   try {
     const active = await activePromotion();
-    if (!active) return { decision: "keep", combo: "—", note: "không có bản áp nào đang theo dõi" };
+    if (!active) return { decision: "keep", combo: "—", note: "No applied configuration is being monitored." };
     const w = await bridge.closedSince(active.at);
-    if (w.n < WATCH_N()) return { decision: "keep", combo: active.combo, note: `theo dõi ${w.n}/${WATCH_N()} lệnh` };
+    if (w.n < WATCH_N()) return { decision: "keep", combo: active.combo, note: `Monitoring ${w.n}/${WATCH_N()} trades.` };
     const baseExp = active.metrics?.base?.expectancy ?? 0;
     const eps = 0.1; // biên nhiễu — không hoàn tác vì khác nhau trong 0.1%/lệnh
     if (w.expectancy <= baseExp - eps) {
       // TỰ HOÀN TÁC — cfg về như trước khi áp
       if (active.cfgBefore) bridge.applyLab(active.cfgBefore);
-      const detail = `kết thúc theo dõi: ${w.n} lệnh thực exp ${r3(w.expectancy)}%/lệnh — tệ hơn mốc backtest ${r3(baseExp)} → hoàn tác về <code>${active.cfgBefore ? cfgShort(active.cfgBefore) : "—"}</code>`;
+      const detail = `Monitoring complete: ${w.n} live trades, expectancy ${r3(w.expectancy)}% per trade — below the backtest baseline ${r3(baseExp)}; reverted to <code>${active.cfgBefore ? cfgShort(active.cfgBefore) : "—"}</code>.`;
       await logRow(active.combo, "revert", active.name, detail, active.cfgAfter, active.cfgBefore, { watch: w });
       bridge.tg(
         `↩️ <b>SELF-EVOLUTION — REVERT</b> ${active.combo}\n` +
-          `«${active.name}» không qua theo dõi: ${w.n} lệnh exp ${r3(w.expectancy)}%/lệnh vs mốc ${r3(baseExp)}%.\n` +
-          `Cfg đã về: <code>${active.cfgBefore ? cfgShort(active.cfgBefore) : "—"}</code>`,
+          `<b>${active.name}</b> failed monitoring: ${w.n} trades, expectancy ${r3(w.expectancy)}% per trade vs baseline ${r3(baseExp)}%.\n` +
+          `Reverted configuration: <code>${active.cfgBefore ? cfgShort(active.cfgBefore) : "—"}</code>`,
       );
       bridge.log(`revert "${active.name}" — watch exp ${r3(w.expectancy)} vs ${r3(baseExp)}`);
       return { decision: "revert", combo: active.combo, note: detail };
     }
-    const detail = `kết thúc theo dõi: ${w.n} lệnh exp ${r3(w.expectancy)}%/lệnh ≥ mốc ${r3(baseExp)} − 0.1 → xác nhận giữ nguyên cfg mới`;
+    const detail = `Monitoring complete: ${w.n} trades, expectancy ${r3(w.expectancy)}% per trade ≥ baseline ${r3(baseExp)} − 0.1; keeping the new configuration.`;
     await logRow(active.combo, "confirm", active.name, detail, null, active.cfgAfter, { watch: w });
     bridge.log(`confirm "${active.name}" — watch exp ${r3(w.expectancy)}`);
     return { decision: "confirm", combo: active.combo, note: detail };

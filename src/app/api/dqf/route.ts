@@ -16,11 +16,11 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as { on?: unknown };
     if (typeof body.on !== "boolean") {
-      return NextResponse.json({ ok: false, error: "body cần { on: boolean }" }, { status: 400 });
+      return NextResponse.json({ ok: false, error: "Request body must include a boolean 'on' field." }, { status: 400 });
     }
     const f = setDqfOn(body.on);
     return NextResponse.json({ ok: true, on: f.on });
   } catch {
-    return NextResponse.json({ ok: false, error: "body JSON không hợp lệ" }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "Request body must be valid JSON." }, { status: 400 });
   }
 }

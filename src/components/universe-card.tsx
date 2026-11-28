@@ -70,7 +70,7 @@ export function UniverseCard({ lang, existing, onAddSymbol }: Props) {
             {t(lang, "uni.title")}
           </CardTitle>
           <span className="font-mono text-[10px] text-zinc-600">
-            {at ? `8h · ${new Date(at).toLocaleString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : "8h"}
+            {at ? `8h · ${new Date(at).toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : "8h"}
           </span>
         </div>
         <p className="text-[11px] leading-relaxed text-zinc-500">{t(lang, "uni.sub")}</p>

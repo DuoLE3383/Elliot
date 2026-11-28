@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
     const row = await db.autoTrade.findUnique({ where: { id } });
     if (!row) return NextResponse.json({ ok: false, error: "trade not found" }, { status: 404 });
     if (row.status !== "closed" || row.exitPrice == null || row.exitTime == null) {
-      return NextResponse.json({ ok: false, error: "chi replay lenh da dong co exitPrice/exitTime" }, { status: 400 });
+      return NextResponse.json({ ok: false, error: "Only closed trades with exitPrice and exitTime can be replayed." }, { status: 400 });
     }
     const c = engineSnapshot().cfg;
     const cfg = {

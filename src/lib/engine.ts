@@ -152,6 +152,8 @@ import {
   type SlPending,
 } from "./trade-mgmt";
 import { AGENT_PRESETS, type AgentId } from "./agent-presets";
+import { entryPriceDecision } from "./entry-funnel";
+import { createCycleCoordinator } from "./cycle-coordinator";
 
 // ─── engine state (global + persisted) ───────────────────────────────────────
 
@@ -218,6 +220,8 @@ interface EngineGlobal {
 }
 
 const g = globalThis as EngineGlobal;
+let scanPriceWatchAt = 0;
+const attemptedScanPriceCombos = new Set<string>();
 
 /** per-trade warned: lay/tape entry theo tradeId - khong bao gio ghi de lenh khac */
 function warnedOf(id: string): { tp: boolean; sl: boolean } {
@@ -650,7 +654,7 @@ function mirrorLiveOpen(symbol: string, side: "LONG" | "SHORT", tradeId: string,
   const { p } = eng();
   if (!p.live.on) return;
   void liveOpen(symbol, side, tradeId, leverage, stakePct, `mirror ${new Date().toISOString()}`).then((r) => {
-    if (!r.ok) console.log(`[engine] live mirror OPEN không thực hiện — ${r.note}`);
+    if (!r.ok) console.log(`[engine] live mirror OPEN was not executed — ${r.note}`);
   });
 }
 
@@ -658,21 +662,21 @@ function mirrorLiveClose(symbol: string, side: "LONG" | "SHORT", tradeId: string
   const { p } = eng();
   if (!p.live.on) return;
   void liveClose(symbol, side, tradeId, exitKind).then((r) => {
-    if (!r.ok) console.log(`[engine] live mirror CLOSE không thực hiện — ${r.note}`);
+    if (!r.ok) console.log(`[engine] live mirror CLOSE was not executed — ${r.note}`);
   });
 }
 
 /** Bật LIVE — yêu cầu key Binance hợp lệ (đã test OK). Trả thông báo chốt. */
 export async function engineLiveStart(): Promise<{ ok: boolean; note: string }> {
   const { p } = eng();
-  if (!effectiveKeys()) return { ok: false, note: "chưa cấu hình API key — lưu key ở mục Binance API trước" };
+  if (!effectiveKeys()) return { ok: false, note: "Binance API key is not configured. Save a key in Binance API settings first." };
   const t = await testBinanceKeys();
-  if (!t.ok) return { ok: false, note: `key chưa sẵn sàng: ${t.note}` };
-  if (t.canTrade === false) return { ok: false, note: "key không có quyền trade (canTrade=false)" };
+  if (!t.ok) return { ok: false, note: `API key is not ready: ${t.note}` };
+  if (t.canTrade === false) return { ok: false, note: "The API key does not have trading permission (canTrade=false)." };
   p.live = { on: true, confirmedAt: Date.now() };
   persistEngine();
-  console.warn(`[engine] LIVE MODE BẬT — lệnh giấy sổ B giờ được mirror MARKET thật qua Binance (balance ${t.totalWalletBalance ?? "?"} USDT)`);
-  return { ok: true, note: `LIVE bật — balance ${t.totalWalletBalance ?? "?"} USDT · mọi lệnh giấy sổ B sẽ khớp thật` };
+  console.warn(`[engine] LIVE MODE ENABLED — Book B paper orders will be mirrored as real Binance market orders (balance ${t.totalWalletBalance ?? "?"} USDT)`);
+  return { ok: true, note: `LIVE enabled — balance ${t.totalWalletBalance ?? "?"} USDT · all Book B paper orders will execute as real orders` };
 }
 
 /** Tắt LIVE — không đảo lệnh đang mở trên sàn (mirror chỉ bám dry-run). */
@@ -681,7 +685,7 @@ export function engineLiveStop(): { ok: boolean; note: string } {
   p.live = { on: false, confirmedAt: p.live.confirmedAt };
   persistEngine();
   console.warn("[engine] LIVE MODE OFF - mirror stopped; open live positions (if any) must be closed manually or matched by next dry-run");
-  return { ok: true, note: "LIVE tắt — dry-run tiếp tục chạy bình thường" };
+  return { ok: true, note: "LIVE disabled — dry-run continues normally." };
 }
 
 // ─── Signal totals — đếm TÍCH LUỸ tín hiệu server đã quét thấy ──────────────
@@ -765,6 +769,7 @@ async function loadTradeLessons(): Promise<Map<string, TradeLesson[]>> {
 async function scanCore(
   report: (patch: { progress?: { done: number; total: number; current: string }; extra?: Record<string, unknown> }) => void,
   opts?: { pairs?: string[]; intervals?: string[] },
+  triggerCycle = true,
 ): Promise<Record<string, unknown>> {
   const { p, v } = eng();
   const pairs = opts?.pairs ?? p.pairs;
@@ -789,8 +794,8 @@ async function scanCore(
       p.settings,
       {
         onComboStart: (sym, itv) => report({ progress: { done, total: combos, current: `${sym} ${itv}` } }),
-        onComboDone: (sym, itv, res) => {
-          collected.push(rowOf(res, sym, itv));
+        onComboDone: (sym, itv, res, scanPrice) => {
+          collected.push(rowOf(res, sym, itv, scanPrice));
           done += 1;
           report({ progress: { done, total: combos, current: "" } });
         },
@@ -838,6 +843,11 @@ async function scanCore(
   }
   v.scan = { rows: ranked, at: Date.now() };
   saveScanState({ scan: v.scan });
+  if (triggerCycle && !opts && p.cfg.on && p.syncedAt) {
+    void requestCycleTick().catch((e) =>
+      console.error(`[engine] post-scan entry cycle failed: ${e instanceof Error ? e.message : e}`),
+    );
+  }
   // đếm tích luỹ — nền, không chặn/không hỏng quét nếu DB chớp
   void bumpSignalTotals(ranked);
   return { rows: ranked.length, workers: pool.parallelism };
@@ -941,7 +951,7 @@ async function trainCore(
       for (const r of ranked) {
         await maybeAutoLab(r.sym, r.itv, labCfgOf(p.settings));
       }
-      console.log(`[engine] strategy lab nền xong cho ${ranked.length} combo đã lưu`);
+      console.log(`[engine] background strategy lab completed for ${ranked.length} saved combo(s)`);
     })();
   }
   // channel summary for a full pass — same message the client trainer used to send
@@ -1146,10 +1156,13 @@ async function universeCore(
 
 // ─── job lane submit helpers (used by /api/engine AND the scheduler) ─────────
 
-export function submitScan(opts?: { pairs?: string[]; intervals?: string[] }): { promise: Promise<Record<string, unknown>>; coalesced: boolean } {
+export function submitScan(
+  opts?: { pairs?: string[]; intervals?: string[] },
+  triggerCycle = true,
+): { promise: Promise<Record<string, unknown>>; coalesced: boolean } {
   const { p } = eng();
   const label = `scan:${(opts?.pairs ?? p.pairs).length}p${opts?.intervals ? `·${opts.intervals.join("+")}` : ""}`;
-  const j = enqueueJob("scan", label, (report) => scanCore(report, opts));
+  const j = enqueueJob("scan", label, (report) => scanCore(report, opts, triggerCycle));
   return { promise: j.promise, coalesced: j.coalesced };
 }
 
@@ -1570,7 +1583,7 @@ async function settlePendings(): Promise<void> {
       const trade = serialize(updated);
       mirrorLiveOpen(trade.symbol, trade.side === "SHORT" ? "SHORT" : "LONG", trade.id, trade.leverage ?? 1, trade.stakePct ?? 100);
       warnedOf(trade.id); dcaOf(trade.id, trade.stakePct ?? 100, trade.entryPrice);
-      v.lastCycleStatus = `${trade.symbol} ${trade.interval} ${trade.side} @ ${trade.entryPrice} — PENDING 5 phút → STAKE (gate + touch pass)`;
+      v.lastCycleStatus = `${trade.symbol} ${trade.interval} ${trade.side} @ ${trade.entryPrice} — pending promoted after gate and price-touch confirmation`;
       try {
         const stNow = await readAutoState();
         await tgSendMessage(msgOpen(trade, Number(stNow.capital ?? 0), undefined, (await readUnifiedSettled().catch(() => null))?.balance), "HTML", { dedupeKey: `open:${pend.id}` });
@@ -1578,8 +1591,8 @@ async function settlePendings(): Promise<void> {
       console.log(`[engine] PENDING PROMOTE ${pend.symbol} ${pend.interval} ${pend.side} @ ${pend.entryPrice} — gate + touch pass after 5 min`);
     } else {
       await db.autoTrade.update({ where: { id: pend.id }, data: { status: "closed", exitKind: "cancel_pending", exitPrice: live, exitTime: now, pnlPct: 0, autopsy: JSON.stringify({ outcome: "cancel_pending", tag: "pending_cancel_5min", why: [`gatePass=${gatePass} touched=${touched} live=${live} entry=${pend.entryPrice} score=${fresh?.score ?? null} bias=${fresh?.bias ?? null}`, "pending expired after exactly 5 min — gate or price touch failed, no stake"], lesson: "pending_cancel_5min: do not re-enter same package immediately, office relearn" }) } });
-      v.lastCycleStatus = `${pend.symbol} ${pend.interval} ${pend.side} — PENDING 5 phút → CANCEL (gate=${gatePass} touch=${touched})`;
-      try { await tgSendMessage(`❌ CANCEL PENDING ${pend.symbol} ${pend.interval} ${pend.side} @ ${pend.entryPrice} — 5 phút hết, gate=${gatePass} touch=${touched}, no stake → office relearn`, "HTML", { dedupeKey: `cancel_pending:${pend.id}` }); } catch {}
+      v.lastCycleStatus = `${pend.symbol} ${pend.interval} ${pend.side} — pending cancelled after gate=${gatePass}, price touch=${touched}`;
+      try { await tgSendMessage(`❌ CANCEL PENDING ${pend.symbol} ${pend.interval} ${pend.side} @ ${pend.entryPrice} — 5-minute window expired; gate=${gatePass}, price touch=${touched}; no stake was used.`, "HTML", { dedupeKey: `cancel_pending:${pend.id}` }); } catch {}
       console.log(`[engine] PENDING CANCEL ${pend.symbol} ${pend.interval} ${pend.side} — gate=${gatePass} touch=${touched} after 5 min`);
     }
   }
@@ -1603,7 +1616,7 @@ async function cycleTick(): Promise<void> {
     // ngoài cfg panel; tắt/đủ mẫu thì passthrough cfg — xem src/lib/dqf.ts).
     const fl = await dqfTick(c);
     if (fl.src === "dqf" && (fl.minScore !== c.minScore || fl.minAuc !== c.minAuc || fl.minAcc !== c.minAcc)) {
-      console.log(`[engine] sàn động DQF hiệu lực: Score ${c.minScore}→${fl.minScore} · AUC ${c.minAuc.toFixed(2)}→${fl.minAuc.toFixed(2)} · ACC ${c.minAcc}→${fl.minAcc}`);
+      console.log(`[engine] effective DQF floors: Score ${c.minScore}→${fl.minScore} · AUC ${c.minAuc.toFixed(2)}→${fl.minAuc.toFixed(2)} · ACC ${c.minAcc}→${fl.minAcc}`);
     }
 
     // 1) manage the open position against the live price
@@ -1623,10 +1636,10 @@ async function cycleTick(): Promise<void> {
         }
         if (ex?.tp1 || ex?.dca || ex?.pending) {
           v.lastCycleStatus = ex.tp1
-            ? `${open.symbol} ${open.interval} TP1 partial — runner chạy tiếp (SL breakeven)`
+            ? `${open.symbol} ${open.interval} TP1 partial — runner continues (SL at breakeven)`
             : ex.dca
-              ? `${open.symbol} ${open.interval} DCA — giữ vị thế, SL/TP re-anchor`
-              : `${open.symbol} ${open.interval} SL chờ confirm (wick nông)`;
+              ? `${open.symbol} ${open.interval} DCA — position retained, SL/TP re-anchored`
+              : `${open.symbol} ${open.interval} SL awaiting confirmation (shallow wick)`;
           continue; // trạng thái mới đã ghi — next cycle quản lý tiếp
         }
         const roi = roiOf(open.side, open.entryPrice, price, open.leverage);
@@ -1645,7 +1658,7 @@ async function cycleTick(): Promise<void> {
         // phút mới cho flip again. 0 = tắt (giữ hành vi cũ). Trade list newest-first.
         const flipCd = flipCooldownLeft(st.trades, open.symbol, open.interval, c.flipCooldownMin);
         if (flipCd > 0) {
-          v.lastCycleStatus = `${base} · flip chờ ${flipCd}ph (cooldown)`;
+          v.lastCycleStatus = `${base} · flip cooldown: ${flipCd}m remaining`;
           continue;
         }
         const d = flipDecision(open, row, { ...c, minScore: fl.minScore, minAuc: fl.minAuc, minAcc: fl.minAcc });
@@ -1658,24 +1671,25 @@ async function cycleTick(): Promise<void> {
         // có tín hiệu ngược chiều nhưng chưa đạt ngưỡng → hiện rõ LÝ DO chờ,
         // không âm thầm; model đồng thuận/NEUTRAL → giữ status ROI như cũ
         v.lastCycleStatus =
-          row && row.bias !== "NEUTRAL" && row.bias !== open.side ? `${base} · flip chờ: ${d.why}` : base;
+          row && row.bias !== "NEUTRAL" && row.bias !== open.side ? `${base} · flip waiting: ${d.why}` : base;
       }
     }
 
     // 2) no open position → rank the scan and enter the best tradeable row
     let rows = v.scan?.rows ?? [];
     if (rows.length === 0 || Date.now() - (v.scan?.at ?? 0) > SCAN_TTL) {
-      v.lastCycleStatus = "scanning…";
+      v.lastCycleStatus = "Scanning";
       try {
-        await submitScan().promise;
+        await submitScan(undefined, false).promise;
         rows = v.scan?.rows ?? [];
       } catch {
-        v.lastCycleStatus = "scan failed";
+        v.lastCycleStatus = "Scan failed";
         return;
       }
     }
+    cycleCoordinator.markScanConsumed();
     if (rows.length === 0) {
-      v.lastCycleStatus = "scan empty";
+      v.lastCycleStatus = "Scan returned no candidates";
       return;
     }
     const { allInCooldown, cands, regressedCount, blocked } = bestTradeableAvoid(
@@ -1706,6 +1720,7 @@ async function cycleTick(): Promise<void> {
     let guardBlocked = 0;
     let memBlocked = 0;
     let memWhy = "";
+    let waitingForScanPrice: { candidate: ScanRow; targetPrice: number; driftPct: number } | null = null;
     // ── WYCKOFF PRE-FILTER — quét trước, không chặn sau ──
     // C Wyckoff là cổng vào: LONG nào không có Spring/SOS ở nến ngày thì loại
     // ngay khỏi cands, khỏi tốn công tính SL/TP dyn + noise + LLM.
@@ -1729,7 +1744,7 @@ async function cycleTick(): Promise<void> {
           kept.push(cand);
         } catch { kept.push(cand); }
       }
-      if (wyBlocked > 0) console.log(`[engine] Wyckoff pre-filter (mem v0.3.50, C -5 khong loai) — loại ${wyBlocked}/${cands.length} LONG no Spring/SOS, còn ${kept.length} cands`);
+      if (wyBlocked > 0) console.log(`[engine] Wyckoff pre-filter (memory v0.3.50, C -5 penalty without exclusion) — excluded ${wyBlocked}/${cands.length} LONG candidates without Spring/SOS; ${kept.length} remain`);
       cands.splice(0, cands.length, ...kept);
     }
     const openKeys = new Set((st.opens ?? (st.open ? [st.open] : [])).map((o) => `${o.symbol}|${o.interval}`));
@@ -1749,27 +1764,31 @@ async function cycleTick(): Promise<void> {
         if (!memWhy) memWhy = `${cand.symbol} ${cand.interval}: ${why}`;
         continue;
       }
-      // MARK GATE — ScanRow không có field price, giá scan = close nến đóng mà model học từ đó.
-      // Lọc cuối bằng mark: mark chạy >1% so với close thì bỏ, không đuổi giá. continue để thử combo kế.
-      try {
-        const scanPx = await closePriceOf(cand.symbol, cand.interval);
-        if (scanPx > 0 && Math.abs(px - scanPx) / scanPx > 0.01) { console.log(`[engine] MARK GATE skip ${cand.symbol} — mark ${px} lệch >1% so với close scan ${scanPx}, không đuổi`); guardBlocked++; continue; }
-      } catch {}
+      const priceDecision = entryPriceDecision(px, cand.scanPrice);
+      if (priceDecision.kind === "wait") {
+        waitingForScanPrice ??= {
+          candidate: cand,
+          targetPrice: priceDecision.targetPrice,
+          driftPct: priceDecision.driftPct,
+        };
+        guardBlocked++;
+        continue;
+      }
       best = cand;
-      price = px;
+      price = priceDecision.entryPrice;
       break;
     }
     if (!best) {
-      const memTag = memBlocked > 0 ? ` · ${memBlocked} combo đang thua (memory)` : "";
+      const memTag = memBlocked > 0 ? ` · ${memBlocked} losing combo(s) in memory` : "";
       // 0.3.1 — "no tradeable combo" phải NÓI LÝ DO: ghép đếm từng cổng chặn
       // (chỉ hiện cổng > 0). Trước đây status trơ khi bảng scan vẫn đầy signal
       // → không ai biết dry-run đứng yên vì sàn chất lượng / whale / noise
       // band / sàn SHORT / EV gate cổng nào.
       const why = [
-        blocked.floor > 0 ? `sàn ${blocked.floor}` : "",
+        blocked.floor > 0 ? `floor ${blocked.floor}` : "",
         blocked.regress > 0 ? `regress ${blocked.regress}` : "",
         blocked.whale > 0 ? `whale ${blocked.whale}` : "",
-        blocked.band > 0 ? `nhiễu ${blocked.band}` : "",
+        blocked.band > 0 ? `noise ${blocked.band}` : "",
         blocked.shortMin > 0 ? `short ${blocked.shortMin}` : "",
         blocked.ev > 0 ? `EV ${blocked.ev}` : "",
       ]
@@ -1777,14 +1796,16 @@ async function cycleTick(): Promise<void> {
         .join(" · ");
       const whyTag = why ? ` (${why})` : "";
       const floorTag = blocked.floor > 0
-        ? ` · floor S≥${fl.minScore} AUC≥${fl.minAuc.toFixed(2)} ACC≥${fl.minAcc}%`
+        ? ` · floor score≥${fl.minScore} AUC≥${fl.minAuc.toFixed(2)} ACC≥${fl.minAcc}%`
         : "";
       if (cands.length === 0 && rows.length > 0) {
         console.log(`[engine] 0 combo tradeable — ${rows.length} dòng scan${whyTag}`);
       }
       v.lastCycleStatus =
-        guardBlocked > 0
-          ? `chase guard — chờ giá quay đầu (${guardBlocked} combo)${memTag}`
+        waitingForScanPrice
+          ? `Waiting for ${waitingForScanPrice.candidate.symbol} ${waitingForScanPrice.candidate.interval} to revisit scan price ${waitingForScanPrice.targetPrice} (${waitingForScanPrice.driftPct.toFixed(2)}% away)`
+          : guardBlocked > 0
+          ? `Price guard — waiting for price to return (${guardBlocked} combos)${memTag}`
           : allInCooldown
             ? regressedCount > 0
               ? `all in cooldown · ${regressedCount} combo regress${memTag}`
@@ -1792,11 +1813,12 @@ async function cycleTick(): Promise<void> {
             : regressedCount > 0
               ? `no tradeable combo · ${regressedCount} regress${whyTag}${floorTag}`
               : memBlocked > 0
-                ? `combo tốt nhất đang thua (memory) — ${memWhy}${floorTag}`
+                ? `Best candidate blocked by loss memory — ${memWhy}${floorTag}`
                 : `no tradeable combo${whyTag}${floorTag}`;
-      if (memBlocked > 0) console.log(`[engine] combo memory — chặn ${memBlocked} combo, ví dụ ${memWhy}`);
+      if (memBlocked > 0) console.log(`[engine] combo memory blocked ${memBlocked} combo(s), for example ${memWhy}`);
       return;
     }
+    v.lastCycleStatus = `${best.symbol} ${best.interval} passed the scan gate; applying entry filters`;
 
     // 2.2) live DYNAMIC levels at entry (tpMode "dyn") — pair × time × volume:
     // ATR%(pair·khung) × heat(TR 5 nến gần vs ATR) × vol(20 vs 100 nến), đo
@@ -1847,7 +1869,7 @@ async function cycleTick(): Promise<void> {
     }
     if (finalSl < atrNow * 0.8) {
       console.log(`[engine] B 0.3.4 noise_block ${best.symbol} ${best.interval} — SL ${finalSl.toFixed(2)}% < 0.8x ATR ${atrNow.toFixed(2)}% -> skip`);
-      v.lastCycleStatus = `noise_block ${best.symbol} — SL < 0.8x ATR`;
+      v.lastCycleStatus = `Noise filter blocked ${best.symbol} — SL is below 0.8x ATR`;
       return;
     }
     if (finalSl !== entrySl || finalTp !== entryTp) {
@@ -1864,15 +1886,15 @@ async function cycleTick(): Promise<void> {
       if (evo.decision === "BLOCK") {
         const lv = evo.reason.includes("LV2") ? "LV2" : "BLOCK";
         const st = (evo as any).stats;
-        const statsLine = st ? `100 lenh: wrong_dir ${st.wrong100}/${st.total100} (${st.wrongRate100}% so thua) | 24h: wrong ${st.g24}/30` : `24h wrong ${evo.wrongCount}`;
-        const msg = `🚫 EVOLUTION ${lv} BLOCK — ${best.symbol} ${best.interval} ${best.bias}\n${evo.reason}\n📊 ${statsLine}\n📚 ${(evo.lessons[0] ?? "").slice(0, 200)}\n➡️ Next: DUNG VAO lenh moi. LV2 van scan observe/paper, khong mo lenh.\n🔓 Mo lai khi: 24h wrong_dir < 3, hoac 1 nen dong dung huong + trend 5m dong thuan (LV1 confirm).`;
+        const statsLine = st ? `100 trades: wrong-direction ${st.wrong100}/${st.total100} (${st.wrongRate100}% of losses) | 24h: wrong ${st.g24}/30` : `24h wrong ${evo.wrongCount}`;
+        const msg = `🚫 EVOLUTION ${lv} BLOCK — ${best.symbol} ${best.interval} ${best.bias}\n${evo.reason}\n📊 ${statsLine}\n📚 ${(evo.lessons[0] ?? "").slice(0, 200)}\n➡️ Next: do not open a new position. LV2 continues scanning in observe/paper mode but does not trade.\n🔓 Resume when: 24h wrong-direction count is below 3, or one candle closes in the correct direction with a confirming 5m trend (LV1 confirmation).`;
         console.log(`[engine] EVOLUTION BLOCK ${best.symbol} ${best.interval} - ${evo.reason} | ${statsLine}`);
         v.lastCycleStatus = `EVOLUTION ${lv} BLOCK ${best.symbol} — ${evo.reason}`;
         if (tgReady() && !tgMuted("veto")) void tgSendMessage(msg, "HTML", { dedupeKey: `evo-block:${best.symbol}:${best.interval}:${evo.wrongCount}:${new Date().toISOString().slice(0, 10)}` });
         return;
       }
       if (evo.decision === "REQUIRE_CONFIRM") {
-        console.log(`[engine] EVOLUTION LV1 REQUIRE_CONFIRM ${best.symbol} ${best.interval} - ${evo.reason} — cho qua, can 1 nen dong dung huong + trend 5m dong thuan`);
+        console.log(`[engine] EVOLUTION LV1 REQUIRE_CONFIRM ${best.symbol} ${best.interval} - ${evo.reason} — allowing entry after one candle closes in the correct direction with a confirming 5m trend`);
       }
     } catch (e) { console.log(`[engine] autopsyGate error ${best.symbol} - fail-open`, e); }
     // 2.4a2) BTC TREND FILTER - filter moi, khong sua Entry/Exit logic.
@@ -1883,7 +1905,7 @@ async function cycleTick(): Promise<void> {
         const btcKl = await fetchKlinesDirect("BTCUSDT", best.interval, 30);
         const btcRegime = computeRegime(btcKl);
         if (btcRegime === "trend_down") {
-          const msg = `🚫 BTC TREND BLOCK — ${best.symbol} ${best.interval} LONG\nBTC ${best.interval} regime=trend_down (SMA10 < SMA20, slope < -0.15%) — alt LONG nguoc song BTC, dung vao.\n➡️ Next: cho BTC het trend_down (trend_up / range / chop) moi mo LONG alt.\n🔓 Mo lai khi: BTC regime != trend_down.`;
+          const msg = `🚫 BTC TREND BLOCK — ${best.symbol} ${best.interval} LONG\nBTC ${best.interval} regime=trend_down (SMA10 < SMA20, slope < -0.15%); this altcoin LONG would trade against BTC's trend.\n➡️ Next: wait for BTC to leave trend_down (trend_up / range / chop) before opening an altcoin LONG.\n🔓 Resume when: BTC regime is no longer trend_down.`;
           console.log(`[engine] BTC TREND BLOCK LONG ${best.symbol} ${best.interval} - BTC ${best.interval} trend_down`);
           v.lastCycleStatus = `BTC TREND BLOCK LONG ${best.symbol} — BTC ${best.interval} trend_down`;
           if (tgReady() && !tgMuted("veto")) void tgSendMessage(msg, "HTML", { dedupeKey: `btc-block:${best.symbol}:${best.interval}:${new Date().toISOString().slice(0, 10)}` });
@@ -1903,7 +1925,7 @@ async function cycleTick(): Promise<void> {
       // QUY UOC: LONG filter bang D - D pass (co UT / phan phoi) thi BLOCK, D fail / khong co gi thi PASS, chi load 1 filter
       if (liq.ok && !(liq as any).failOpen) {
         console.log(`[engine] INVERSE gate BLOCK LONG ${best.symbol} ${best.interval} - D pass: ${liq.reason}`);
-        v.lastCycleStatus = `LONG ${best.symbol} blocked by INVERSE - D pass`;
+        v.lastCycleStatus = `LONG ${best.symbol} blocked by inverse D gate`;
         v.lastGateBlock = { symbol: best.symbol, interval: best.interval, side: 'LONG', score: best.score, gate: 'D', gateName: 'Liquid', reason: liq.reason, at: Date.now() };
         return;
       }
@@ -1916,7 +1938,7 @@ async function cycleTick(): Promise<void> {
       // QUY UOC: SHORT filter bang C - C pass (co tich luy) thi BLOCK, C fail / khong co gi thi PASS, chi load 1 filter
       if (wy.ok && !(wy as any).failOpen) {
         console.log(`[engine] INVERSE gate BLOCK SHORT ${best.symbol} ${best.interval} - C pass: ${wy.reason}`);
-        v.lastCycleStatus = `SHORT ${best.symbol} blocked by INVERSE - C pass`;
+        v.lastCycleStatus = `SHORT ${best.symbol} blocked by inverse C gate`;
         v.lastGateBlock = { symbol: best.symbol, interval: best.interval, side: 'SHORT', score: best.score, gate: 'C', gateName: 'Wyckoff', reason: wy.reason, at: Date.now() };
         return;
       }
@@ -1943,11 +1965,17 @@ async function cycleTick(): Promise<void> {
       finalTp,
       track,
     );
-    if (vetoed) return;
+    if (vetoed) {
+      v.lastCycleStatus = `${best.symbol} ${best.interval} filtered out by the LLM risk review`;
+      return;
+    }
 
     // 3) open the position (DB race-safe — reject while another is open)
     const existing = await db.autoTrade.findFirst({ where: { status: "open", symbol: best.symbol, interval: best.interval } });
-    if (existing) return; // combo nay vua co lenh (race) - cycle sau mo combo khac
+    if (existing) {
+      v.lastCycleStatus = `${best.symbol} ${best.interval} already has an open position`;
+      return;
+    }
     // DUP-SIGNAL GUARD: DB is the source of truth (the in-memory trades cache can lag).
     // Block only a near-identical re-entry: same symbol/interval/side, a trade closed
     // within DUP_WINDOW_MS, and entry within DUP_PRICE_TOL of that trade's entry.
@@ -1969,7 +1997,7 @@ async function cycleTick(): Promise<void> {
       if (dup && dup.exitTime && Math.abs(dup.entryPrice - price) / price <= DUP_PRICE_TOL) {
         const ago = Math.round((Date.now() - new Date(dup.exitTime).getTime()) / 1000);
         console.info(`[engine] DUP-SIGNAL skip ${best.symbol} ${best.interval} ${dupSide} @ ${price} — same entry as trade closed ${ago}s ago`);
-        v.lastCycleStatus = `dup-signal ${best.symbol} ${best.interval} skipped`;
+        v.lastCycleStatus = `Duplicate signal skipped: ${best.symbol} ${best.interval}`;
         return;
       }
     }
@@ -2008,7 +2036,7 @@ async function cycleTick(): Promise<void> {
     const needMargin = (capitalNow * stakeUsed) / 100;
     if (usedMargin + needMargin > capitalNow) {
       console.log(`[engine] multi het von: da dung ${usedMargin.toFixed(2)} / ${capitalNow.toFixed(2)} - skip ${best.symbol} ${best.interval} (can ${needMargin.toFixed(2)})`);
-      v.lastCycleStatus = `het von - ${opens.length} lenh mo dung ${usedMargin.toFixed(2)}/${capitalNow.toFixed(2)} USDT`;
+      v.lastCycleStatus = `Insufficient available margin: ${usedMargin.toFixed(2)} / ${capitalNow.toFixed(2)} USDT is in use`;
       return;
     }
     if (stakeUsed < c.riskPct) {
@@ -2051,7 +2079,7 @@ async function cycleTick(): Promise<void> {
       // note kẹp stake (envelope + tier) nối đuôi note SL/TP — 1 dòng, mọi nguồn thấy
       const capNote = stakeUsed < c.riskPct
         ? strong
-          ? `🛡 stake ${c.riskPct}% → ${stakeUsed}% (trần RISK_MAX_STAKE)`
+        ? `🛡 stake ${c.riskPct}% → ${stakeUsed}% (RISK_MAX_STAKE cap)`
           : `🛡 stake ${c.riskPct}% → ${stakeUsed}% (score ${best.score} < ${c.minScore + tierExtra} — tier nền)`
         : "";
       const baseNote =
@@ -2070,6 +2098,12 @@ async function cycleTick(): Promise<void> {
     console.error(`[engine] cycle tick failed: ${e instanceof Error ? e.message : e}`);
     v.lastCycleStatus = `cycle error: ${e instanceof Error ? e.message : "unknown"}`;
   }
+}
+
+const cycleCoordinator = createCycleCoordinator(cycleTick, () => eng().v.scan?.at ?? 0);
+
+async function requestCycleTick(force = false): Promise<void> {
+  await cycleCoordinator.request(force);
 }
 
 // ─── auto-flip — đóng old order (exitKind "flip") + mở lệnh đảo chiều ngay ─────
@@ -2201,11 +2235,11 @@ async function tryFlip(open: AutoTradeRow, row: ScanRow, price: number): Promise
   });
   const trade = serialize(created);
   mirrorLiveOpen(trade.symbol, trade.side === "SHORT" ? "SHORT" : "LONG", trade.id, p.leverage, stakeUsed); // MARK flip: stake ngay
-  v.lastCycleStatus = `${trade.symbol} ${trade.interval} ${trade.side} @ ${trade.entryPrice} (flipped from ${from})${stakeUsed < c.riskPct ? ` · stake ${stakeUsed}% (trần ${stakeUsed}<${c.riskPct}%)` : ""}`;
+  v.lastCycleStatus = `${trade.symbol} ${trade.interval} ${trade.side} @ ${trade.entryPrice} (flipped from ${from})${stakeUsed < c.riskPct ? ` · stake ${stakeUsed}% (capped below ${c.riskPct}%)` : ""}`;
   warnedOf(trade.id); dcaOf(trade.id, stakeUsed, trade.entryPrice);
   persistEngine();
   if (tgReady()) {
-    const capNote = stakeUsed < c.riskPct ? `🛡 stake ${c.riskPct}% → ${stakeUsed}% (trần RISK_MAX_STAKE)` : "";
+    const capNote = stakeUsed < c.riskPct ? `🛡 stake ${c.riskPct}% → ${stakeUsed}% (RISK_MAX_STAKE cap)` : "";
     const baseNote =
       c.tpMode === "dyn" && live
         ? `📏 SL/TP động = ATR ${live.atrPct.toFixed(2)}% × ${coef} · time ×${live.heatMul.toFixed(2)} · vol ×${live.volMul.toFixed(2)}${levScale < 1 ? ` · lev-norm ×${levScale.toFixed(2)} @ ×${p.leverage}` : ""} → SL ${finalSl}% · TP ${finalTp}% — pair/time/volume đo lúc FLIP 🔄`
@@ -2352,7 +2386,7 @@ async function updateTrail(
         tr.atrPct = Math.round(live.atrPct * 100) / 100;
         tr.src = "atr";
         console.log(
-          `[engine] trail đề xuất ${open.symbol} ${open.interval}: ATR ${live.atrPct.toFixed(2)}% × lev ${open.leverage} (scale ${lv.levScale}) → act ${lv.actPct}% · dist ${lv.distPct}%`,
+          `[engine] suggested trail ${open.symbol} ${open.interval}: ATR ${live.atrPct.toFixed(2)}% × leverage ${open.leverage} (scale ${lv.levScale}) → activation ${lv.actPct}% · distance ${lv.distPct}%`,
         );
       }
     } catch {
@@ -2522,6 +2556,29 @@ async function watcherTick(): Promise<void> {
   const c = p.cfg;
   if (!c.on || !p.syncedAt) return;
   try {
+    const scan = v.scan;
+    if (scan && Date.now() - scan.at <= SCAN_TTL) {
+      if (scanPriceWatchAt !== scan.at) {
+        scanPriceWatchAt = scan.at;
+        attemptedScanPriceCombos.clear();
+      }
+      const tickers = await getTickers().catch(() => ({}) as Record<string, Ticker>);
+      const touchedRow = scan.rows.find((row) => {
+        if (!row.scanPrice) return false;
+        const key = `${row.symbol}|${row.interval}`;
+        const marketPrice = tickers[row.symbol]?.price ?? 0;
+        const inRange = marketPrice > 0 && entryPriceDecision(marketPrice, row.scanPrice).kind === "enter";
+        if (!inRange) attemptedScanPriceCombos.delete(key);
+        return inRange && !attemptedScanPriceCombos.has(key);
+      });
+      if (touchedRow) {
+        attemptedScanPriceCombos.add(`${touchedRow.symbol}|${touchedRow.interval}`);
+        void requestCycleTick(true).catch((e) =>
+          console.error(`[engine] scan-price entry cycle failed: ${e instanceof Error ? e.message : e}`),
+        );
+      }
+    }
+
     const st = await readAutoState();
     const opens = st.opens ?? (st.open ? [st.open] : []);
     if (opens.length === 0) return;
@@ -2565,7 +2622,9 @@ async function watcherTick(): Promise<void> {
       // book the fresh entry a few seconds later — same as the client flow
       if (c.on) {
         setTimeout(() => {
-          void cycleTick();
+          void requestCycleTick().catch((e) =>
+            console.error(`[engine] post-close cycle failed: ${e instanceof Error ? e.message : e}`),
+          );
         }, 3_000);
       }
       continue;
@@ -2681,7 +2740,7 @@ export function engineSnapshot(): {
   const status = v.lastCycleStatus.trim();
   const lastStatus = v.statusLog[v.statusLog.length - 1];
   if (status && (lastStatus?.status !== status || lastStatus.at !== v.lastCycleAt)) {
-    const kind = /block|veto|no tradeable|chase guard|cooldown|error|failed|empty|skip|cancel/i.test(status)
+    const kind = /block|veto|no tradeable|price guard|chase guard|cooldown|error|failed|empty|skip|cancel|filtered out|insufficient available margin|already has an open position/i.test(status)
       ? "blocked"
       : "status";
     v.statusLog.push({ at: v.lastCycleAt || Date.now(), status, kind });
@@ -2886,7 +2945,7 @@ export function startEngineScheduler(): void {
       if (p.cfg.on && (p.nextCycleAt <= 0 || Date.now() >= p.nextCycleAt)) {
         p.nextCycleAt = Date.now() + p.cfg.cycleMin * 60_000;
         persistEngine();
-        await cycleTick();
+        await requestCycleTick();
       }
     } catch (e) {
       console.error(`[engine] tick error: ${e instanceof Error ? e.message : e}`);
@@ -2928,7 +2987,7 @@ export function startEngineScheduler(): void {
   try {
     startVulcanEngine([...UNIVERSE]);
   } catch (e) {
-    console.error(`[vulcan] không khởi động được: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`[vulcan] failed to start: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 import { isPendingExpired, priceTouched } from "@/lib/pending-entry";

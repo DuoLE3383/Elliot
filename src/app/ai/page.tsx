@@ -276,7 +276,7 @@ const RAIL_TONE: Record<PipeTone, string> = {
 };
 
 export default function AiPage() {
-  const [lang, setLang] = useState<Lang>("en");
+  const lang: Lang = "en";
   const [data, setData] = useState<AiInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [at, setAt] = useState(0);
@@ -548,12 +548,6 @@ export default function AiPage() {
     }
   }, [loadDiveHistory]);
 
-  const switchLang = () => {
-    const next: Lang = lang === "vi" ? "en" : "vi";
-    setLang(next);
-    localStorage.setItem("utp.lang", next);
-  };
-
   const cfg = data?.engine?.cfg ?? null;
   const winRate = data && data.autoStats.closed > 0 ? (data.autoStats.wins / data.autoStats.closed) * 100 : null;
   const unsynced = data?.engine ? !data.engine.synced : false;
@@ -607,7 +601,7 @@ export default function AiPage() {
             <p className="whitespace-normal leading-snug text-[11px] text-zinc-500">{t(lang, "ai.sub")}</p>
             {at > 0 && (
               <p className="whitespace-normal leading-snug text-[10px] text-zinc-600">
-                {t(lang, "ai.updated")}: {new Date(at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB")}
+                {t(lang, "ai.updated")}: {new Date(at).toLocaleTimeString("en-GB")}
                 {data?.build && data.build !== "unknown" ? (
                   <>
                     {" · "}
@@ -627,9 +621,6 @@ export default function AiPage() {
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             {t(lang, "ai.settings")}
-          </Button>
-          <Button size="sm" variant="outline" className="h-8 border-zinc-700 px-2.5 text-xs text-zinc-300 hover:bg-zinc-800" onClick={switchLang}>
-            {lang === "vi" ? "EN" : "VI"}
           </Button>
           <Button
             size="sm"
@@ -660,7 +651,7 @@ export default function AiPage() {
             <CardContent className="py-3">
               <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-500">
                 <BrainCircuit className="h-3.5 w-3.5 text-teal-400" />
-                {lang === "vi" ? "Vòng AI" : "AI loop"}
+                AI loop
               </p>
               {data?.engine?.cycle?.status ? (
                 <p
@@ -775,7 +766,7 @@ export default function AiPage() {
                         <span className="hidden shrink-0 font-mono text-zinc-600 sm:inline">L {r.logloss.toFixed(2)}</span>
                         <span className="ml-auto max-w-full shrink-0 whitespace-normal leading-snug font-mono text-[10px] text-zinc-500" title={hyper(r.params)}>{hyper(r.params)}</span>
                         <span className="shrink-0 font-mono text-[10px] text-zinc-600">
-                          {new Date(r.createdAt).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                          {new Date(r.createdAt).toLocaleTimeString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                         </span>
                       </div>
                     ))}
@@ -947,7 +938,7 @@ export default function AiPage() {
                     </span>
                     {data.engine.syncedAt ? (
                       <span className="text-zinc-500">
-                        {t(lang, "ai.engine.syncedAt")}: <span className="font-mono text-zinc-300">{new Date(data.engine.syncedAt).toLocaleString(lang === "vi" ? "vi-VN" : "en-GB")}</span>
+                        {t(lang, "ai.engine.syncedAt")}: <span className="font-mono text-zinc-300">{new Date(data.engine.syncedAt).toLocaleString("en-GB")}</span>
                       </span>
                     ) : null}
                   </span>
@@ -1001,7 +992,7 @@ export default function AiPage() {
                   <span className="flex flex-wrap items-center gap-x-2">
                     <span className="font-bold text-zinc-200">{t(lang, "ai.llm.last")}</span>
                     <span className="ml-auto font-mono text-[10px] text-zinc-500">
-                      {new Date(data.engine.llmLast.at).toLocaleString(lang === "vi" ? "vi-VN" : "en-GB", {
+                      {new Date(data.engine.llmLast.at).toLocaleString("en-GB", {
                         day: "2-digit",
                         month: "2-digit",
                         hour: "2-digit",
@@ -1140,7 +1131,7 @@ export default function AiPage() {
                           )}
                           <span className="shrink-0 rounded border border-teal-800/60 bg-teal-950/30 px-1.5 py-0.5 font-mono text-[9px] text-teal-300">{a.tag || "—"}</span>
                           <span className="ml-auto shrink-0 font-mono text-[10px] text-zinc-600">
-                            {a.exitTime ? new Date(a.exitTime).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}
+                            {a.exitTime ? new Date(a.exitTime).toLocaleTimeString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}
                           </span>
                         </div>
                         {a.why.length > 0 && (
@@ -1221,7 +1212,7 @@ export default function AiPage() {
                           {h.decision}
                         </Badge>
                         <span className="shrink-0 font-mono text-zinc-600">
-                          {new Date(h.at).toLocaleString(lang === "vi" ? "vi-VN" : "en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                          {new Date(h.at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                         </span>
                         <span className="shrink-0 font-mono text-zinc-500">{h.combo}</span>
                         {h.name && <span className="whitespace-normal leading-snug text-zinc-300">{h.name}</span>}
@@ -1314,7 +1305,7 @@ export default function AiPage() {
                               <span className="font-mono text-zinc-500">{rep.ms}ms</span>
                               <span className="text-zinc-600">{rep.model}</span>
                               <span className="ml-auto text-zinc-500">
-                                {new Date(rep.createdAt).toLocaleString(lang === "vi" ? "vi-VN" : "en-US")}
+                                {new Date(rep.createdAt).toLocaleString("en-US")}
                               </span>
                             </summary>
                             <pre className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap border-t border-zinc-800 pt-2 text-[11px] text-zinc-300">

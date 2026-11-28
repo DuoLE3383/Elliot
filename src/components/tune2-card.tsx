@@ -119,7 +119,7 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
   const priorityBooks = data ? (["a", "b", "c", "d"] as BookId[]).filter((b) => pendingOf(b) > 0) : [];
 
   const updatedAt = data
-    ? new Date(data.computedAt).toLocaleString(lang === "vi" ? "vi-VN" : "en-GB", {
+    ? new Date(data.computedAt).toLocaleString("en-GB", {
         hour: "2-digit",
         minute: "2-digit",
         day: "2-digit",
@@ -179,10 +179,10 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
         {/* 2) bảng Strategy | Current RR | Quality Floor | Recommendation */}
         <div className="overflow-hidden rounded-xl border border-[#1e2d4d]/80 bg-[#0b1222]/80">
           <div className="grid grid-cols-[minmax(0,1.4fr)_0.8fr_1fr_1.3fr] gap-x-2 border-b border-[#1e2d4d]/70 bg-[#0d1526] px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-zinc-500">
-            <span>→ {lang === "vi" ? "Chiến lược" : "Strategy"}</span>
+            <span>→ Strategy</span>
             <span className="text-right">Current RR</span>
             <span className="text-right">Quality Floor</span>
-            <span className="text-center">{lang === "vi" ? "Khuyến nghị" : "Recommendation"}</span>
+            <span className="text-center">Recommendation</span>
           </div>
           {(["a", "b", "c", "d"] as const).map((book) => {
             const meta = BOOK_META[book];
@@ -202,17 +202,17 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
                 <span className="flex items-center justify-center gap-1.5">
                   {rec === "keep" && (
                     <span className="rounded-full border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                      {lang === "vi" ? "Giữ" : "Keep"}
+                      Keep
                     </span>
                   )}
                   {rec === "up" && (
                     <span className="rounded-full border border-cyan-500/50 bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-bold text-cyan-300">
-                      {lang === "vi" ? "Nâng nhẹ" : "Slightly Up"}
+                      Slightly Up
                     </span>
                   )}
                   {rec === "wait" && (
                     <span className="rounded-full border border-zinc-700 bg-zinc-900/60 px-2.5 py-0.5 text-[10px] font-bold text-zinc-500">
-                      {lang === "vi" ? "Chờ dữ liệu" : "Waiting data"}
+                      Waiting for data
                     </span>
                   )}
                   {/* nút apply/dismiss gọn khi có đề xuất pending */}
@@ -256,7 +256,7 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
           <ul className="space-y-1 text-[11px] leading-snug text-zinc-400">
             <li className="flex items-start gap-1.5">
               <span className="text-emerald-400">✓</span>
-              RR {lang === "vi" ? "hợp lý" : "range"}: <span className="font-mono font-bold text-zinc-200">{rrRange}</span>
+              RR range: <span className="font-mono font-bold text-zinc-200">{rrRange}</span>
             </li>
             <li className="flex items-start gap-1.5">
               <span className="text-emerald-400">✓</span>
@@ -264,7 +264,7 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
             </li>
             <li className="flex items-start gap-1.5">
               <span className="text-emerald-400">✓</span>
-              {lang === "vi" ? "Ưu tiên" : "Priority"}:{" "}
+              Priority:{" "}
               {priorityBooks.length > 0 ? (
                 <span className="font-bold text-cyan-300">{priorityBooks.map((b) => BOOK_META[b].letter).join(", ")}</span>
               ) : (

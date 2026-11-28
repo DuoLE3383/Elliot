@@ -342,7 +342,7 @@ export async function GET() {
     },
     {
       name: "5-minute broadcast",
-      note: "Tin Telegram TOP coin.",
+      note: "Telegram top-coin broadcast.",
       items: [
         ["BCAST_VOL_MIN", BCAST_VOL_MIN],
         ["BCAST_PL1_MIN", `${BCAST_PL1_MIN}%`],

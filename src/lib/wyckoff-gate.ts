@@ -286,7 +286,7 @@ export async function wyckoffLongGate(symbol: string, universe: string[], interv
     // chỉ nến ngày ĐÃ ĐÓNG — nến đang chạy không đủ tư cách làm trigger
     const d = raw.filter((k) => k.t + intervalMs <= now);
     if (d.length < 120) {
-      return { ...base, ok: true, reason: `fail-open: chỉ ${d.length} nến ${interval} đã đóng`, trigger: "none", range: null, breadth: null, regime: "unknown", upthrust: false, suggestedStopPct: null, failOpen: true };
+      return { ...base, ok: true, reason: `Fail-open: only ${d.length} closed ${interval} candles are available.`, trigger: "none", range: null, breadth: null, regime: "unknown", upthrust: false, suggestedStopPct: null, failOpen: true };
     }
     const tfScale = wyTfScale(interval);
     // v0.3.43: truyền ngưỡng đã scale theo TF vào identify + detect
@@ -303,7 +303,7 @@ export async function wyckoffLongGate(symbol: string, universe: string[], interv
       tr && lastClose > 0 ? Math.max(((lastClose - (tr.support - 0.5 * (tr.atrPct / 100) * lastClose)) / lastClose) * 100, 0.1) : null;
 
     if (tr && upthrust && pval("WY_UPTHRUST_VETO", WY_UPTHRUST_VETO)) {
-      return { ...base, ok: false, reason: `Upthrust — nến ${interval} thủng đỉnh ${fmt(tr.resistance)} rồi đóng lại dưới đỉnh (failed breakout)`, trigger, range: tr, breadth, regime, upthrust: true, suggestedStopPct, failOpen: false };
+      return { ...base, ok: false, reason: `Upthrust: the ${interval} candle broke above ${fmt(tr.resistance)} and closed back below resistance (failed breakout).`, trigger, range: tr, breadth, regime, upthrust: true, suggestedStopPct, failOpen: false };
     }
     if (!tr) {
       // Trend fallback: không có range vì đang trend (drift >18% / width >45%)
@@ -313,26 +313,26 @@ export async function wyckoffLongGate(symbol: string, universe: string[], interv
       const ma20 = closes20.length >= 20 ? closes20.reduce((s, x) => s + x, 0) / 20 : NaN;
       const isTrendUp = breadth !== null && breadth >= breadthMin && regime === "RISK_ON" && Number.isFinite(ma20) && lastClose > ma20;
       if (isTrendUp) {
-        return { ...base, ok: true, reason: `trend, no range — breadth ${breadth}% + RISK_ON + close > MA20 ${interval} (không bắt trend phải có range)`, trigger, range: null, breadth, regime, upthrust, suggestedStopPct: null, failOpen: false };
+        return { ...base, ok: true, reason: `Trend without a range: breadth ${breadth}% + RISK_ON + ${interval} close above MA20.`, trigger, range: null, breadth, regime, upthrust, suggestedStopPct: null, failOpen: false };
       }
-      return { ...base, ok: false, reason: `không có trading range hợp lệ (width ${wyTfScale(interval).rangeMin}–60%, drift ≤${wyTfScale(interval).driftMax}%, test ≥1 mặt mỗi biên trong ${pval("WY_RANGE_LOOKBACK", WY_RANGE_LOOKBACK)} nến ${interval})`, trigger, range: null, breadth, regime, upthrust, suggestedStopPct: null, failOpen: false };
+      return { ...base, ok: false, reason: `No valid trading range (width ${wyTfScale(interval).rangeMin}–60%, drift ≤${wyTfScale(interval).driftMax}%, at least one test of each boundary over ${pval("WY_RANGE_LOOKBACK", WY_RANGE_LOOKBACK)} ${interval} candles).`, trigger, range: null, breadth, regime, upthrust, suggestedStopPct: null, failOpen: false };
     }
     if (trigger === "none") {
-      return { ...base, ok: false, reason: `range hợp lệ nhưng chưa có trigger Spring/SOS ở 5 nến ${interval} cuối`, trigger, range: tr, breadth, regime, upthrust, suggestedStopPct, failOpen: false };
+      return { ...base, ok: false, reason: `Valid range, but no Spring/SOS trigger appeared in the last five ${interval} candles.`, trigger, range: tr, breadth, regime, upthrust, suggestedStopPct, failOpen: false };
     }
     if (regime === "RISK_OFF") {
       // v0.3.44: MỞ Spring ở RISK_OFF — Spring là bắt đáy mean-reversion, khác SOS breakout.
       // SOS ở RISK_OFF đã verify thua (-1.77%/28.6%) nên vẫn chặn. Spring cho qua, stake 1/2.
       // Breadth 0% hiện tại (BTC 60329 < MA20 70172) vẫn cho Spring qua — đây là ý user: mở Spring.
       if (trigger === "spring") {
-        return { ...base, ok: true, reason: `Wyckoff SPRING pass ở RISK_OFF — breadth ${breadth}% < ${breadthMin}% nhưng Spring là bắt đáy, cho qua với stake 1/2 (v0.3.44)`, trigger, range: tr, breadth, regime, upthrust, suggestedStopPct, failOpen: false };
+        return { ...base, ok: true, reason: `Wyckoff SPRING passed in RISK_OFF: breadth ${breadth}% is below ${breadthMin}%, but Spring is a reversal setup; allow at half stake.`, trigger, range: tr, breadth, regime, upthrust, suggestedStopPct, failOpen: false };
       }
-      return { ...base, ok: false, reason: `trigger ${trigger} nhưng regime RISK_OFF (breadth ${breadth}% < ${breadthMin}% trên MA20) — SOS ở RISK_OFF bị chặn, chỉ Spring được mở (v0.3.44)`, trigger, range: tr, breadth, regime, upthrust, suggestedStopPct, failOpen: false };
+      return { ...base, ok: false, reason: `${trigger} triggered in RISK_OFF (breadth ${breadth}% < ${breadthMin}% above MA20); block SOS in RISK_OFF and allow Spring only.`, trigger, range: tr, breadth, regime, upthrust, suggestedStopPct, failOpen: false };
     }
     return {
       ...base,
       ok: true,
-      reason: `Wyckoff ${trigger.toUpperCase()} pass — range ${tr.widthPct.toFixed(2)}% width · drift ${tr.driftPct.toFixed(2)}% · quality ${tr.quality.toFixed(2)}${breadth !== null ? ` · breadth ${breadth}%` : ""}`,
+      reason: `Wyckoff ${trigger.toUpperCase()} passed: range width ${tr.widthPct.toFixed(2)}% · drift ${tr.driftPct.toFixed(2)}% · quality ${tr.quality.toFixed(2)}${breadth !== null ? ` · breadth ${breadth}%` : ""}`,
       trigger,
       range: tr,
       breadth,
@@ -342,7 +342,7 @@ export async function wyckoffLongGate(symbol: string, universe: string[], interv
       failOpen: false,
     };
   } catch (e) {
-    return { ...base, ok: true, reason: `fail-open: ${e instanceof Error ? e.message : "wyckoff data error"}`, trigger: "none", range: null, breadth: null, regime: "unknown", upthrust: false, suggestedStopPct: null, failOpen: true };
+    return { ...base, ok: true, reason: `Fail-open: ${e instanceof Error ? e.message : "Wyckoff data error."}`, trigger: "none", range: null, breadth: null, regime: "unknown", upthrust: false, suggestedStopPct: null, failOpen: true };
   }
 }
 

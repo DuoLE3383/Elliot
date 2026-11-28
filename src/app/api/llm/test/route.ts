@@ -64,7 +64,7 @@ export async function POST() {
   const { url, model } = resolveEndpoint();
   // setup THẬT trước — top scan engine; fallback GIẢ chỉ khi chưa quét lần nào
   let setup: LlmSetup = SAMPLE;
-  let setupSource = "setup GIẢ mẫu mid-strength (engine chưa có scan để lấy setup thật)";
+  let setupSource = "Sample mid-strength setup (the engine has no scan data for a live setup).";
   try {
     const snap = engineSnapshot();
     // 0.3.2 — duyệt thử với sàn HIỆU LỰC (DQF tự học đè cfg khi bật): cùng bộ

@@ -10,7 +10,7 @@ export async function fetchForceStats(symbol: string, interval: string, side: st
 }
 export function shouldWarnForce(st: ForceStats | null, symbol: string, interval: string, side: string): string | null {
   if (!st || st.n === 0) return null;
-  if (st.n >= 3 && st.wr < 34) return `Force ${symbol} ${interval} ${side} đã thua ${st.n - st.wins}/${st.n} lần, net ${st.netUsd >= 0 ? "+" : ""}$${st.netUsd.toFixed(2)} — cân nhắc không Force nữa`;
-  if (st.n >= 2 && st.netUsd < 0) return `Force ${symbol} ${interval} ${side} đang âm $${Math.abs(st.netUsd).toFixed(2)} sau ${st.n} lần`;
+  if (st.n >= 3 && st.wr < 34) return `Force ${symbol} ${interval} ${side} lost ${st.n - st.wins}/${st.n} times, net ${st.netUsd >= 0 ? "+" : ""}$${st.netUsd.toFixed(2)} — consider avoiding further force entries`;
+  if (st.n >= 2 && st.netUsd < 0) return `Force ${symbol} ${interval} ${side} is down $${Math.abs(st.netUsd).toFixed(2)} after ${st.n} attempts`;
   return null;
 }

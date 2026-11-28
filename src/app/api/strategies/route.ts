@@ -132,7 +132,7 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     if (isSchemaMissing(e)) {
       return NextResponse.json(
-        { error: "schema_missing", detail: "restart app — bootstrap tự tạo bảng StrategyVariant" },
+        { error: "schema_missing", detail: "Restart the app; bootstrap will create the StrategyVariant table." },
         { status: 503 },
       );
     }

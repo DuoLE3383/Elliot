@@ -170,7 +170,7 @@ export async function PATCH(req: NextRequest) {
       if (isCorruptDbError(e)) return corruptDbResponse();
       throw e;
     }
-    console.log(`[autotrade] reset_capital — sổ đã xoá sạch, vốn đặt về ${cap} USDT (${note})`);
+    console.log(`[autotrade] reset_capital — ledger cleared, capital reset to ${cap} USDT (${note})`);
     const oldCap = wallet.capital ?? 1000;
     try {
       await tgSendMessage(`🔄 <b>CAPITAL RESET</b>\n💰 ${oldCap.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} → <b>${cap.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> USDT · Arena B restarts from 0\n📝 ${note}`, "HTML");
@@ -203,7 +203,7 @@ export async function PATCH(req: NextRequest) {
       const after = await db.autoTrade.findMany({ orderBy: { createdAt: "asc" } });
       const reportAfter = auditBook(after);
       console.log(
-        `[autotrade] audit+repair — sửa ${plan.pnlFixed} ROI, dán lại ${plan.capitalRefixed} mốc vốn; còn lệch ${reportAfter.issues.length} dòng sau chạy (dòng này thiếu entry/exit — bỏ qua được)`,
+        `[autotrade] audit+repair — fixed ${plan.pnlFixed} ROI values, restored ${plan.capitalRefixed} capital baselines; ${reportAfter.issues.length} discrepancies remain (rows missing entry/exit can be skipped)`,
       );
       return NextResponse.json({
         ok: true,

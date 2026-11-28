@@ -356,7 +356,7 @@ export function XgbPanel({
                       {t(lang, r.kind === "finetune" ? "xgb.kind.finetune" : "xgb.kind.train")}
                     </Badge>
                     <span className="shrink-0 text-zinc-500">
-                      {new Date(r.createdAt).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", {
+                      {new Date(r.createdAt).toLocaleTimeString("en-GB", {
                         hour: "2-digit",
                         minute: "2-digit",
                         day: "2-digit",

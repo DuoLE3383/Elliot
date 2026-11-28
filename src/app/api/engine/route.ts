@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
         const r = await engineLiveStart();
         if (r.ok) {
           const b = await resetLiveBaseline().catch((e) => ({ ok: false, startWallet: null, note: e instanceof Error ? e.message : "error" }));
-          if (!b.ok) return NextResponse.json({ ...r, warn: `LIVE đã bật nhưng chưa lưu mốc START: ${b.note}` }, { status: 200 });
+          if (!b.ok) return NextResponse.json({ ...r, warn: `LIVE is enabled, but the START baseline was not saved: ${b.note}` }, { status: 200 });
         }
         return NextResponse.json(r, { status: r.ok ? 200 : 400 });
       }

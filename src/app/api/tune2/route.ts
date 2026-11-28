@@ -109,8 +109,8 @@ export async function POST(req: Request) {
       saveTune2File(file);
       const note =
         body.action === "apply"
-          ? `đã áp ${targets.length} đề xuất sổ ${book.toUpperCase()}`
-          : `đã bỏ qua ${targets.length} đề xuất sổ ${book.toUpperCase()}`;
+          ? `Applied ${targets.length} ${book.toUpperCase()} book recommendation(s).`
+          : `Dismissed ${targets.length} ${book.toUpperCase()} book recommendation(s).`;
       return NextResponse.json({ ok: true, applied: targets.length, cfgPatch, note, ...file, current: tune2CurrentWithEngine() });
     }
 

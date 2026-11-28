@@ -3,131 +3,7 @@ import { fetchForceStats, shouldWarnForce } from "@/lib/force-learn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RotateCcw } from "lucide-react";
-import { useEffect, useState } from "react";
-
-function GateTicker({ lang }: { lang: string }) {
-  const [g, setG] = useState<any>(null);
-  useEffect(() => { let on = true; const f = async () => { try { const r = await fetch("/api/engine", { cache: "no-store" }); const j = await r.json(); if (on) setG(j); } catch {} }; f(); const id = setInterval(f, 30000); return () => { on = false; clearInterval(id); }; }, []);
-  const pass = g?.lastGatePass; const block = g?.lastGateBlock;
-  const fmt = (x: any, label: string) => x ? `${label}: ${x.symbol} ${x.interval} ${x.side} \u00b7 Score ${Number(x.score ?? 0).toFixed(2)} \u00b7 Gate ${x.gate} ${x.gateName} \u00b7 ${new Date(x.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit" })}` : "";
-  const line = [fmt(pass, "Inverse gate PASS"), fmt(block, "Inverse gate BLOCK")].filter(Boolean).join("  \u00b7  ");
-  if (!line) return null;
-  return (<div className="overflow-hidden border-b border-zinc-800 px-4 py-1.5"><style>{`.gate-marquee{display:inline-block;white-space:nowrap;animation:gate-scroll 28s linear infinite}.gate-marquee:hover{animation-play-state:paused}@keyframes gate-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}`}</style><div className="gate-marquee font-mono text- text-zinc-300"><span>{line} &nbsp;\u00b7&nbsp; </span><span>{line}</span></div></div>);
-}
-
-
-type RecentTrade = {
-  symbol?: string;
-  interval?: string;
-  side?: string;
-  status?: string;
-  entryTime?: string | number | Date;
-  createdAt?: string | number | Date;
-  entryPrice?: number;
-};
-
-type EngineStatusSnapshot = {
-  cycle?: { nextAt?: number; status?: string };
-  statusLog?: { at: number; status: string; kind: "blocked" | "status" }[];
-};
-
-function CycleStatus({ lang, trades }: { lang: string; trades: RecentTrade[] }) {
-  const [snapshot, setSnapshot] = useState<EngineStatusSnapshot | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  useEffect(() => {
-    let active = true;
-    const poll = async () => {
-      try {
-        const response = await fetch("/api/engine", { cache: "no-store" });
-        if (!response.ok) throw new Error(`Engine status request failed: ${response.status}`);
-        const data = (await response.json()) as EngineStatusSnapshot;
-        if (active) {
-          setSnapshot(data);
-          setLoadError(null);
-        }
-      } catch (error) {
-        if (active) setLoadError(error instanceof Error ? error.message : "Engine status request failed");
-      }
-    };
-    void poll();
-    const id = window.setInterval(() => void poll(), 5000);
-    return () => {
-      active = false;
-      window.clearInterval(id);
-    };
-  }, []);
-  const cycle = snapshot?.cycle;
-  const message = loadError
-    ? `Engine status unavailable: ${loadError}`
-    : !cycle
-      ? "Cycle: waiting for engine..."
-    : `Next cycle in ${cycle.nextAt ? Math.max(0, Math.round((cycle.nextAt - Date.now()) / 60000)) : 0}m - ${cycle.status ?? "waiting"}`;
-  const locale = lang === "vi" ? "vi-VN" : "en-GB";
-  const formatTime = (value: string | number | Date | undefined) => {
-    if (value === undefined) return "--:--";
-    const timestamp = new Date(value).getTime();
-    return Number.isFinite(timestamp)
-      ? new Date(timestamp).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
-      : "--:--";
-  };
-  const recentOpens = [...(Array.isArray(trades) ? trades : [])]
-    .filter((trade) => trade.symbol && (trade.entryTime || trade.createdAt))
-    .sort((a, b) => new Date(b.entryTime ?? b.createdAt!).getTime() - new Date(a.entryTime ?? a.createdAt!).getTime())
-    .slice(0, 5);
-  const statusLog = Array.isArray(snapshot?.statusLog) ? snapshot.statusLog : [];
-  const recentBlocks = statusLog.filter((entry) => entry.kind === "blocked").slice(-5).reverse();
-  const recentStatuses = statusLog.slice(-5).reverse();
-  const labels = lang === "vi"
-    ? { opened: "5 vị thế vào lệnh gần nhất", blocked: "5 lần bị chặn gần nhất", log: "Log trạng thái", empty: "Chưa có dữ liệu" }
-    : { opened: "5 most recently opened positions", blocked: "5 most recent blocks", log: "Status log", empty: "No activity yet" };
-  return (
-    <div className="border-b border-zinc-800 px-3 py-2">
-      <div className="cycle-status-marquee overflow-hidden whitespace-nowrap font-mono text-[10px] text-zinc-500" role="status" aria-label={message}>
-        <span aria-hidden="true">{message} &nbsp;·&nbsp; {message}</span>
-      </div>
-      <div className="mt-2 grid gap-3 text-[10px] text-zinc-400 sm:grid-cols-3">
-        <section>
-          <h3 className="mb-1 font-semibold text-zinc-300">{labels.opened}</h3>
-          {recentOpens.length ? (
-            <ul className="space-y-0.5">
-              {recentOpens.map((trade, index) => (
-                <li key={`${trade.symbol}-${trade.interval}-${trade.entryTime ?? trade.createdAt}-${index}`} className="truncate">
-                  <span className="font-mono text-zinc-500">{formatTime(trade.entryTime ?? trade.createdAt)}</span>
-                  {" "}{trade.symbol} {trade.interval} {trade.side}
-                  <span className="ml-1 text-zinc-500">{trade.status?.toUpperCase() ?? "OPEN"}</span>
-                </li>
-              ))}
-            </ul>
-          ) : <p>{labels.empty}</p>}
-        </section>
-        <section>
-          <h3 className="mb-1 font-semibold text-zinc-300">{labels.blocked}</h3>
-          {recentBlocks.length ? (
-            <ul className="space-y-0.5">
-              {recentBlocks.map((entry, index) => (
-                <li key={`${entry.at}-${index}`} className="truncate" title={entry.status}>
-                  <span className="font-mono text-zinc-500">{formatTime(entry.at)}</span>{" "}{entry.status}
-                </li>
-              ))}
-            </ul>
-          ) : <p>{labels.empty}</p>}
-        </section>
-        <section>
-          <h3 className="mb-1 font-semibold text-zinc-300">{labels.log}</h3>
-          {recentStatuses.length ? (
-            <ul className="space-y-0.5">
-              {recentStatuses.map((entry, index) => (
-                <li key={`${entry.at}-${index}`} className="truncate" title={entry.status}>
-                  <span className="font-mono text-zinc-500">{formatTime(entry.at)}</span>{" "}{entry.status}
-                </li>
-              ))}
-            </ul>
-          ) : <p>{labels.empty}</p>}
-        </section>
-      </div>
-    </div>
-  );
-}
+import { CycleStatus, GateTicker } from "./auto-panel-cycle-status";
 
 // Tach tu auto-panel.tsx - CAPITAL + AUDIT + WIN RATE + RESET + BYCOMBO + HISTORY (Card 1510).
 // Props any de tsc khong ket type. Chi tiet lenh se them vao day, khong phinh file cu.
@@ -153,8 +29,8 @@ export function AutoHistory(props: any) {
           )}
         </div>
       </CardHeader>
-      <CycleStatus lang={lang} trades={auto?.trades ?? []} />
-      <GateTicker lang={lang} />
+      <CycleStatus trades={auto?.trades ?? []} />
+      <GateTicker />
       <CardContent className="space-y-3 px-3 pt-0">
         {/* capital + stats */}
         <div className="hidden grid grid-cols-3 gap-2">
@@ -353,7 +229,7 @@ export function AutoHistory(props: any) {
                   className="flex w-full items-center gap-2 rounded px-1.5 py-0.5 font-mono text-[10px] hover:bg-zinc-800/60"
                 >
                   <span className="shrink-0 text-zinc-600">
-                    {new Date(r.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
+                    {new Date(r.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
                   </span>
                   <span className="whitespace-normal leading-snug text-zinc-300">
                     {r.symbol} {r.interval}
@@ -391,7 +267,7 @@ export function AutoHistory(props: any) {
                     key={`${r.symbol}-${r.interval}-${i}`}
                     type="button"
                     onClick={() => onPickPair(r.symbol, r.interval)}
-                    title={`${r.symbol} ${r.interval} · AUC ${r.auc.toFixed(2)} · ACC ${r.acc.toFixed(2)}% · ${new Date(r.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}`}
+                    title={`${r.symbol} ${r.interval} · AUC ${r.auc.toFixed(2)} · ACC ${r.acc.toFixed(2)}% · ${new Date(r.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}`}
                     className="flex w-full items-center gap-2 rounded px-1.5 py-0.5 font-mono text-[10px] hover:bg-zinc-800/60"
                   >
                     <span className="shrink-0">{pass ? "✅" : "❌"}</span>
@@ -663,7 +539,7 @@ export function AutoHistory(props: any) {
                 <div key={r.id} className="flex items-center gap-2 overflow-x-auto whitespace-nowrap rounded-md border border-zinc-800/80 bg-zinc-950/40 px-2 py-1 text-[10px]">
                   <div className="flex shrink-0 items-center gap-2">
                     <span className="shrink-0 text-zinc-500">
-                      {new Date(r.exitTime ?? r.entryTime).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
+                      {new Date(r.exitTime ?? r.entryTime).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
                     </span>
                     <span className="whitespace-normal leading-snug font-mono text-zinc-300">{r.symbol} {r.interval}</span>
                     <span className={`shrink-0 font-mono ${sideClass(r.side)}`}>{r.side}</span>

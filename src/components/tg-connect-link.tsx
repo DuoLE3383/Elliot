@@ -17,9 +17,7 @@ export function TgLinkBootstrap() {
     const sp = new URLSearchParams(window.location.search);
     const secret = sp.get("tg");
     if (!secret) return;
-    // English is the main language (0.2.58) — only a VI choice saved this
-    // session flips the toast; anything else boots EN.
-    const lang: Lang = localStorage.getItem("utp.lang") === "vi" ? "vi" : "en";
+    const lang: Lang = "en";
     // burn the param out of the URL first — refreshes/share must not reuse it
     window.history.replaceState(null, "", window.location.pathname);
     let cancelled = false;

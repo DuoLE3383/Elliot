@@ -18,7 +18,6 @@ interface BinanceStatus {
 }
 
 interface Props {
-  lang: "vi" | "en";
   /** engine live flag (LIVE thật) */
   liveOn: boolean;
   /** sổ B dry-run đang chạy? (DRY-RUN pill sáng khi cfg.on) */
@@ -27,8 +26,6 @@ interface Props {
   breadth: number | null;
   /** số cảnh báo đang có (vd lệnh đang mở) — badge chuông, 0 = ẩn */
   notifCount?: number;
-  /** đổi ngôn ngữ EN ↔ VI */
-  onToggleLang: () => void;
   onStartAll: () => void;
   onStopAll: () => void;
   /** mở/đóng thẻ cấu hình Binance API bên dưới */
@@ -36,7 +33,7 @@ interface Props {
   apiCardOpen: boolean;
 }
 
-export function AutoTopbar({ lang, liveOn, dryOn, breadth, notifCount = 0, onToggleLang, onStartAll, onStopAll, onToggleApiCard, apiCardOpen }: Props) {
+export function AutoTopbar({ liveOn, dryOn, breadth, notifCount = 0, onStartAll, onStopAll, onToggleApiCard, apiCardOpen }: Props) {
   const [binance, setBinance] = useState<BinanceStatus | null>(null);
   const [busy, setBusy] = useState<"start" | "stop" | null>(null);
   const busyRef = useRef(false);
@@ -92,7 +89,7 @@ export function AutoTopbar({ lang, liveOn, dryOn, breadth, notifCount = 0, onTog
         </Button>
         <div className="mr-1 hidden min-w-0 lg:block">
           <h1 className="text-[15px] font-bold leading-tight text-white">AI Revolution Console</h1>
-          <p className="text-[10px] leading-tight text-zinc-500">{lang === "vi" ? "Bốn chiến lược — một engine" : "Four strategies — one engine"}</p>
+          <p className="text-[10px] leading-tight text-zinc-500">Four strategies — one engine</p>
         </div>
 
         {/* pill Binance API — mở thẻ cấu hình */}
@@ -100,7 +97,7 @@ export function AutoTopbar({ lang, liveOn, dryOn, breadth, notifCount = 0, onTog
           type="button"
           onClick={onToggleApiCard}
           aria-expanded={apiCardOpen}
-          title={binance?.apiKeyMasked ?? (lang === "vi" ? "Cấu hình Binance API" : "Configure Binance API")}
+          title={binance?.apiKeyMasked ?? "Configure Binance API"}
           className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-colors ${
             connected
               ? "border-emerald-800/60 bg-emerald-950/30 hover:bg-emerald-950/50"
@@ -117,7 +114,7 @@ export function AutoTopbar({ lang, liveOn, dryOn, breadth, notifCount = 0, onTog
           <span className="leading-tight">
             <span className="block text-[11px] font-bold text-zinc-100">Binance API</span>
             <span className={`block text-[10px] font-medium ${connected ? "text-emerald-400" : "text-zinc-500"}`}>
-              {connected ? "✓ Connected" : lang === "vi" ? "Chưa cấu hình" : "Not configured"}
+              {connected ? "✓ Connected" : "Not configured"}
             </span>
           </span>
         </button>
@@ -184,7 +181,7 @@ export function AutoTopbar({ lang, liveOn, dryOn, breadth, notifCount = 0, onTog
         {/* chuông — trạng thái telegram/engine */}
         <span
           className="relative hidden h-9 w-9 items-center justify-center rounded-xl border border-[#24365c] bg-[#0b1424] text-zinc-400 sm:flex"
-          title={lang === "vi" ? "Thông báo qua Telegram — cấu hình trong tab More" : "Telegram notifications — configure in More tab"}
+          title="Telegram notifications — configure in the More tab"
           aria-hidden
         >
           <Bell className="h-4 w-4" />
@@ -195,15 +192,6 @@ export function AutoTopbar({ lang, liveOn, dryOn, breadth, notifCount = 0, onTog
           )}
         </span>
 
-        {/* đổi ngôn ngữ EN ↔ VI */}
-        <button
-          type="button"
-          onClick={onToggleLang}
-          className="h-9 rounded-xl border border-[#24365c] bg-[#0b1424] px-2.5 font-mono text-[11px] font-bold text-zinc-300 hover:bg-[#132038]"
-          aria-label={lang === "vi" ? "Switch to English" : "Chuyển sang tiếng Việt"}
-        >
-          {lang === "vi" ? "EN" : "VI"}
-        </button>
       </div>
     </header>
   );

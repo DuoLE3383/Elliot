@@ -79,7 +79,7 @@ function replayVulcan(
       peak,
       trailArmed: false,
       changed: false,
-      note: `peakROI=${peakRoi.toFixed(2)}% < 3% → không arm, giữ stored`,
+      note: `peakROI=${peakRoi.toFixed(2)}% < 3% → trail not armed; stored exit retained`,
     };
   }
 
@@ -142,7 +142,7 @@ function replayVulcan(
     peak,
     trailArmed: true,
     changed: false,
-    note: `armed (peakROI=${peakRoi.toFixed(2)}%) nhưng không hit trail trong range → giữ stored`,
+    note: `armed (peakROI=${peakRoi.toFixed(2)}%) but trail was not hit in range → stored exit retained`,
   };
 }
 

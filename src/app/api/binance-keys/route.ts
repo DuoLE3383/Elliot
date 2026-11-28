@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   try {
     body = (await req.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "body không phải JSON" }, { status: 400 });
+    return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
   try {
     if (body.action === "save") {
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
       clearBinanceKeys();
       return NextResponse.json({ ok: true, status: binanceStatus() });
     }
-    return NextResponse.json({ error: "action không hợp lệ (save|test|clear)" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid action. Expected save, test, or clear." }, { status: 400 });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "binance-keys failed" }, { status: 500 });
   }

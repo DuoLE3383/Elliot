@@ -68,7 +68,7 @@ import { useRouter } from "next/navigation";
 
 // ─── hình dạng snapshot (khớp src/lib/stats.ts — khai tại chỗ để trang client
 // không kéo db/engine vào bundle trình duyệt) ─────────────────────────────────
-interface StatMetric { k: string; v: string; sub?: string; wide?: boolean; tone?: StatTone; hint?: string; hintVi?: string }
+interface StatMetric { k: string; v: string; sub?: string; wide?: boolean; tone?: StatTone; hint?: string }
 interface StatSection {
   key: string;
   state: "ok" | "warn" | "na";
@@ -185,9 +185,9 @@ const SESS_NAME: Record<string, string> = {
 /** ô field có tooltip — React state (mouseenter + tap), không CSS :hover
  *  (Tailwind 4 bọc group-hover trong @media(hover:hover) — state chạy mọi nơi).
  *  Đặt ở MODULE LEVEL để state tooltip không bị reset khi trang re-render. */
-function Field({ m, lang }: { m: StatMetric; lang: Lang }) {
+function Field({ m }: { m: StatMetric; lang: Lang }) {
   const [show, setShow] = useState(false);
-  const hint = lang === "vi" ? m.hintVi ?? m.hint : m.hint;
+  const hint = m.hint;
   return (
     <div
       className={`relative min-w-0 rounded-lg border border-l-2 border-[#232329] bg-[#0b0b0e] px-2.5 py-1.5 ${m.wide ? "sm:col-span-2" : ""} ${toneEdge(m.tone)}`}
@@ -208,12 +208,12 @@ function Field({ m, lang }: { m: StatMetric; lang: Lang }) {
 }
 
 /** Metric cho trạm client-side (journal) — wrapper của Field */
-function Metric({ lang, k, v, sub, tone, hint, hintVi }: { lang: Lang; k: string; v: string; sub?: string; tone?: StatTone; hint?: string; hintVi?: string }) {
-  return <Field m={{ k, v, sub, tone, hint, hintVi }} lang={lang} />;
+function Metric({ lang, k, v, sub, tone, hint }: { lang: Lang; k: string; v: string; sub?: string; tone?: StatTone; hint?: string }) {
+  return <Field m={{ k, v, sub, tone, hint }} lang={lang} />;
 }
 
 export default function StatsPage() {
-  const [lang, setLang] = useState<Lang>("en");
+  const lang: Lang = "en";
   const [snap, setSnap] = useState<StatsSnapshot | null>(null);
   const [at, setAt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -320,12 +320,6 @@ export default function StatsPage() {
       window.clearInterval(id);
     };
   }, [load]);
-
-  const switchLang = () => {
-    const next: Lang = lang === "vi" ? "en" : "vi";
-    setLang(next);
-    localStorage.setItem("utp.lang", next);
-  };
 
   /** 0.3.2 — công tắc DQF */
   const toggleDqf = useCallback(
@@ -752,7 +746,7 @@ export default function StatsPage() {
                 <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
                   <Metric lang={lang} k={t(lang, "stats.j.trades")} v={String(journal.total)} sub={`${journal.closed} closed · ${journal.open} open`} tone="info"
                     hint="UT-Bot signals inside the 200-candle journal window; sub = closed vs still-open paper trades."
-                    hintVi="Tín hiệu UT-Bot trong cửa sổ 200 nến; dòng dưới = số đã đóng và số chưa chốt." />
+                  />
                   <Metric lang={lang} k="Win rate" v={`${journal.winRate.toFixed(2)}%`} sub={`${journal.wins} wins / ${journal.losses} losses`}
                     tone={journal.closed === 0 ? "dim" : journal.winRate >= 50 ? "ok" : journal.winRate >= 40 ? "warn" : "bad"} />
                   <Metric lang={lang} k="TP / SL" v={`${journal.tpCount} / ${journal.slCount}`}
@@ -959,9 +953,6 @@ export default function StatsPage() {
             >
               {t(lang, "apm.nav.back").replace("← ", "")} · Dive
             </Link>
-            <Button size="sm" variant="outline" className="h-8 border-[#232329] px-2.5 text-xs text-zinc-300 hover:bg-[#1c1c22]" onClick={switchLang}>
-              {lang === "vi" ? "EN" : "VI"}
-            </Button>
             <button
               type="button"
               disabled={loading}
@@ -1073,7 +1064,7 @@ export default function StatsPage() {
                   </div>
                   <div className="border-t border-[#1d1d23] px-4 py-2 text-[10px] leading-relaxed text-zinc-600">
                     {t(lang, "apm.flow.sub")}
-                    {at > 0 && <> · {t(lang, "stats.updated")}: {new Date(at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB")}</>}
+                    {at > 0 && <> · {t(lang, "stats.updated")}: {new Date(at).toLocaleTimeString("en-GB")}</>}
                     {" · "}
                     <span>{t(lang, "stats.summary", counts)}</span>
                     {" · "}

@@ -9,7 +9,7 @@
 //     với dashboard, đổi ở đây → dashboard đọc lại lần sau)
 //   · cfg sổ B + books A/C = một nguồn dùng chung AutoPanel ↔ StrategyCards;
 //     START ALL / STOP ALL dời lên Topbar (một POST sync kèm cfg.on + books)
-//   · tickers = /api/ticker?symbols=... (30s) · lang = boot EN, toggle utp.lang
+//   · tickers = /api/ticker?symbols=... (30s) · interface language is English
 //   · tiles = /api/arena (45s) + /api/autotrade (30s) — LIVE bật thì lấy sổ
 //     live, không thì gộp sổ dry-run A+B+C+D
 // onPickPair: ghi utp.symbol/utp.interval rồi đưa về dashboard mở đúng cặp.
@@ -70,19 +70,7 @@ interface EngineLite {
 export default function AutoPage() {
   const router = useRouter();
 
-  // ── ngôn ngữ: boot EN mỗi lượt (như dashboard + /ai), toggle lưu utp.lang ──
-  const [lang, setLang] = useState<Lang>("en");
-  const toggleLang = useCallback(() => {
-    setLang((l) => {
-      const next: Lang = l === "vi" ? "en" : "vi";
-      try {
-        localStorage.setItem("utp.lang", next);
-      } catch {
-        /* private mode */
-      }
-      return next;
-    });
-  }, []);
+  const lang: Lang = "en";
 
   // ── settings + custom pairs — cùng nguồn localStorage với dashboard ────────
   const [settings, setSettings] = useState<EngineSettings>(DEFAULT_SETTINGS);
@@ -218,10 +206,7 @@ export default function AutoPage() {
   useEffect(() => {
     pushToastRef.current = pushToast;
   }, [pushToast]);
-  const langRef = useRef(lang);
-  useEffect(() => {
-    langRef.current = lang;
-  }, [lang]);
+  const langRef = useRef<Lang>("en");
 
   // ── START ALL / STOP ALL (0.2.98 logic, dời lên Topbar): cả 3 sổ A/B/C một
   // lượt — một POST sync duy nhất kèm cfg.on (sổ B) + books (sổ A/C); LIVE
@@ -357,12 +342,10 @@ export default function AutoPage() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <AutoTopbar
-          lang={lang}
           liveOn={liveOn}
           dryOn={cfg.on}
           breadth={breadth}
           notifCount={opensCount}
-          onToggleLang={toggleLang}
           onStartAll={() => void setAll(true)}
           onStopAll={() => void setAll(false)}
           onToggleApiCard={toggleApiCard}
