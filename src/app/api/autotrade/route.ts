@@ -30,6 +30,8 @@ import { feeRoi } from "@/lib/autotrade";
 import { combineClosePnl } from "@/lib/trade-mgmt";
 import { autopsyClosedTrade } from "@/lib/autopsy";
 import { auditBook, repairBook, auditEntryClose } from "@/lib/audit-book";
+import { closeTradeDirect } from "@/lib/engine";
+import { clampStake } from "@/lib/params";
 import { tgSendMessage } from "@/lib/telegram-store";
 import { getMarkPrice } from "@/lib/mark-price";
 import { msgOpen } from "@/lib/tg-msgs";
@@ -89,9 +91,15 @@ export async function POST(req: NextRequest) {
 
   // SINGLE LEDGER: von = staking getWallet() - da tru stake cac lenh dang mo, da cong settled PnL
   const equityNow = await getWallet();
-  const stakePctNow = num(body.stakePct, 1, 100, 10);
+  // L1 — validate stake tại MỘT điểm: mọi ngưỡng stake đi qua clampStake
+  // (envelope RISK_MAX_STAKE) thay vì ba bộ luật lệch nhau.
+  const stakePctNow = clampStake(num(body.stakePct, 1, 100, 10));
+  // H2 — stake TRƯỚC create nhưng có HOÀN: create fail (SQLite busy, ràng buộc)
+  // thì hoàn stake ngay, tiền ảo không bốc hơi cách im lặng.
   const stakeAmtNow = await stakeFromWallet(stakePctNow); // mo tru stake ngay
-  const row = await db.autoTrade.create({
+  let row: Awaited<ReturnType<typeof db.autoTrade.create>>;
+  try {
+    row = await db.autoTrade.create({
     data: {
       status: "open", // MARK IMMEDIATE: entryPrice gửi lên đã là mark, SL/TP suy ra từ entry này
       symbol,
@@ -112,7 +120,14 @@ export async function POST(req: NextRequest) {
       stakeAmt: stakeAmtNow,
       methodId: typeof body.methodId === "string" && body.methodId ? body.methodId.slice(0, 64) : null,
     },
-  });
+    });
+  } catch (e) {
+    // H2 — hoàn stake đã trừ khi create fail (settleClose với PnL 0 = hoàn nguyên settleOpen)
+    await settleToWallet(stakeAmtNow, 0).catch((re) =>
+      console.error(`[autotrade] REFUND FAIL after create error for ${symbol}: ${re instanceof Error ? re.message : re}`),
+    );
+    throw e;
+  }
   const trade = serialize(row);
   // MARK IMMEDIATE: POST open creates OPEN ngay tại mark.
   // Previously this route created the row and returned 201 without any Telegram call,
@@ -137,7 +152,10 @@ export async function PATCH(req: NextRequest) {
 
   if (body.action === "reset") {
     try {
-      await db.$transaction([db.autoTrade.deleteMany({}), db.vulcanBook.deleteMany({})]);
+      // 0.2.93 → H5 fix — wipe/factory xoá ĐỦ 4 sổ (B AutoTrade, A VulcanBook,
+      // C WyckoffBook, D LiquidBook): trước đây chỉ xoá A+B, lệnh C/D đang mở
+      // giữ nguyên stakeAmt → Locked lệch, ví phóng to ảo sau reset.
+      await db.$transaction([db.autoTrade.deleteMany({}), db.vulcanBook.deleteMany({}), db.wyckoffBook.deleteMany({}), db.liquidBook.deleteMany({})]);
     } catch (e) {
       if (isCorruptDbError(e)) return corruptDbResponse();
       throw e;
@@ -163,6 +181,8 @@ export async function PATCH(req: NextRequest) {
       await db.$transaction([
         db.autoTrade.deleteMany(),
         db.vulcanBook.deleteMany(),
+        db.wyckoffBook.deleteMany(),
+        db.liquidBook.deleteMany(),
         db.dryRunState.upsert({ where: { id: "wallet" }, create: { id: "wallet", capital: cap, resetAt, note }, update: { capital: cap, resetAt, note } }),
       ]);
       await resetSettledWallet(cap);
@@ -241,40 +261,33 @@ if (body.action !== "close") {
   const exitPrice = num(body.exitPrice, 0, Infinity, 0);
   if (exitPrice <= 0) return NextResponse.json({ error: "exitPrice required" }, { status: 400 });
   const exitKind =
-    body.exitKind === "tp" ? "tp" : body.exitKind === "sl" ? "sl" : body.exitKind === "flip" ? "flip" : body.exitKind === "trail" ? "trail" : "manual";
+    body.exitKind === "tp" ? "tp" as const : body.exitKind === "sl" ? "sl" as const : body.exitKind === "flip" ? "flip" as const : body.exitKind === "trail" ? "trail" as const : "manual" as const;
 
-  // signed % price move in the position's direction, then ROI = move × leverage
-  const movePct =
-    row.side === "SHORT" ? ((row.entryPrice - exitPrice) / row.entryPrice) * 100 : ((exitPrice - row.entryPrice) / row.entryPrice) * 100;
-  // ROI SAU PHÍ (0.2.77) — giữ nguyên bit công thức với closeTradeDirect của
-  // engine.ts (một settlement, hai cửa vào): trừ round-trip 2 bên phí giao
-  // dịch, thanh lý vẫn −100, phí không kéo ROI xuống dưới đáy −100.
-  let remPnl = Math.round((movePct * row.leverage - feeRoi(row.leverage)) * 100) / 100;
-  // liquidation guard: an adverse move of 100/leverage % wipes the margin
-  const adverse = row.side === "SHORT" ? -movePct : movePct;
-  if (row.leverage > 1 && adverse <= -(100 / row.leverage)) remPnl = -100;
-  else if (remPnl < -100) remPnl = -100;
-  // 0.3.3 — COMBINE CLOSE: lệnh đã qua TP1 partial → total ROI = share×p1 + (1−share)×rem
-  const pnlPct = combineClosePnl(row.p1Pct, row.p1Share, remPnl);
-
-  const stakeAmtClose = (row as any).stakeAmt ?? 0;
-  // SINGLE LEDGER: dong tra stake + PnL qua staking (doi xung voi POST open stake)
-  const stakePct = row.stakePct ?? 100;
-  const capitalAfter = await settleToWallet(stakeAmtClose, pnlPct); // settleClose -> B
-
-  const updated = await db.autoTrade.update({
-    where: { id },
-    data: { status: "closed", exitPrice, exitTime: new Date(), pnlPct, exitKind },
-  });
-  // giải phẫu lệnh đóng thủ công cũng như lệnh engine đóng — fire-and-forget
-  void autopsyClosedTrade(updated);
-  return NextResponse.json({ trade: serialize(updated) });
+  // H2/M2 — một settlement, MỘT cửa vào: PATCH close gọi thẳng closeTradeDirect
+  // của engine (claim-first + clamp thanh lý C1 + settle). Trước đây khối này
+  // nhân bản logic đóng của engine (kể cả bug C1) và settle/update theo thứ tự
+  // riêng — hai đường có thể đóng trùng một lệnh.
+  const closed = await closeTradeDirect(id, exitPrice, exitKind);
+  if (!closed) return NextResponse.json({ error: "already closed" }, { status: 409 });
+  void autopsyClosedTrade({ ...closed, status: "closed" } as any);
+  return NextResponse.json({ trade: closed });
 }
 
 export async function DELETE(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id") ?? "";
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+  // M8 — xoá lệnh ĐANG MỞ phải hoàn stake trước: tiền đã bị trừ lúc mở,
+  // xoá không hoàn thì stake mất vĩnh viễn khỏi ví single-ledger.
   try {
+    const row = await db.autoTrade.findUnique({ where: { id } }).catch(() => null);
+    if (row && row.status === "open") {
+      const stakeAmt = Number((row as any).stakeAmt ?? 0);
+      if (stakeAmt > 0) {
+        await settleToWallet(stakeAmt, 0).catch((e) =>
+          console.error(`[autotrade] DELETE refund failed for ${id} (stake ${stakeAmt}): ${e instanceof Error ? e.message : e}`),
+        );
+      }
+    }
     await db.autoTrade.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch {

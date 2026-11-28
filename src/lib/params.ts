@@ -253,7 +253,16 @@ export function clampLev(lev: number): number {
   return cap > 0 && lev > cap ? cap : lev;
 }
 /** Effective stake per entry = clamp(pct, 5, 10). Stake range 5-10% per trade. */
-export function clampStake(riskPct: number) { const v = Math.max(5, Math.min(10, riskPct)); if (v !== riskPct) console.warn(`[risk] clampStake ${riskPct}% -> ${v}% (stake range 5-10%)`); return v; }
+export function clampStake(riskPct: number) {
+  // L1 fix — MỘT điểm validate stake cho cả engine/flip/route/audit-repair.
+  // Trước đây kẹp [5,10] (phần dư thiết kế 0.2.x) khiến RISK_CHOICES
+  // [10,20,30,50] của panel bị bóp câm về 10% một cách im lặng, còn log lại
+  // đổ lỗi cho "trần RISK_MAX_STAKE 50%". Envelope chuẩn: [0.5 .. RISK_MAX_STAKE].
+  const cap = pval("RISK_MAX_STAKE", RISK_MAX_STAKE);
+  const v = Math.max(0.5, Math.min(cap, riskPct));
+  if (v !== riskPct) console.warn(`[risk] clampStake ${riskPct}% -> ${v}% (envelope 0.5-${cap}%)`);
+  return v;
+}
 /** Bù DCA có được phép không — tổng stake (đã cam + bù mới) phải nằm trong
  *  trần RISK_MAX_STAKE. eps chống sai số dấu phẩy động khi tổng == trần. */
 export function allowDcaAdd(curStake: number, addStake: number): boolean {

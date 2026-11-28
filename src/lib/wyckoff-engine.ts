@@ -32,6 +32,7 @@ import { fmtPrice } from "./i18n";
 import { buildTradeHeader } from "./tg-msgs";
 import { readUnifiedSettled } from "./unified-balance";
 import { stake as stakeFromWallet, settle as settleToWallet } from "./staking";
+import { liquidationClampPnl } from "./liquidation";
 import { fetchKlinesDirect } from "./klines-direct";
 import { feeRoi, pval } from "./params";
 import {
@@ -579,22 +580,18 @@ async function wyckoffTick(): Promise<void> {
         const price = d[d.length - 1].c;
         const raw = (price - openRow.entryPrice) / openRow.entryPrice;
         const movePct = Math.round(raw * 100 * 100) / 100;
-        const pnlPct = Math.round((movePct * WYC_LEV - feeRoi(WYC_LEV)) * 100) / 100;
+        // L4 fix — clamp -100% thanh lý (đồng bộ helper chung với sổ A/B/D)
+        const rawPnl = Math.round((movePct * WYC_LEV - feeRoi(WYC_LEV)) * 100) / 100;
+        const liq = liquidationClampPnl("LONG", movePct, WYC_LEV);
+        const pnlPct = liq !== null ? liq : Math.max(-100, rawPnl);
         const stakeAmtC = (openRow as any).stakeAmt ?? 0;
-        const after = await settleToWallet(stakeAmtC, pnlPct);
-        await db.wyckoffBook.update({
-          where: { id: openRow.id },
-          data: {
-            status: "closed",
-            exitPrice: price,
-            exitTime: new Date(),
-            exitKind,
-            exitReason,
-            movePct,
-            pnlPct,
-
-          },
+        // H2/M2 — claim-first: path nào đổi được status=open mới được settle
+        const claim = await db.wyckoffBook.updateMany({
+          where: { id: openRow.id, status: "open" },
+          data: { status: "closed", exitPrice: price, exitTime: new Date(), exitKind, exitReason, movePct, pnlPct },
         });
+        if (claim.count === 0) return; // đã đóng ở nhịp khác — không settle lần hai
+        const after = await settleToWallet(stakeAmtC, pnlPct).catch((e) => { console.error(`[wyckoff-C] SETTLE FAIL ${openRow.symbol} id=${openRow.id}: ${e instanceof Error ? e.message : e}`); return 0; });
         // settle qua staking.ts
         console.log(`[wyckoff-C] CLOSE LONG ${openRow.symbol} @ ${price} (${exitKind}) move ${movePct}% ROI ${pnlPct}% vốn S=${stakeAmtC} → B=${after} — ${exitReason}`);
         // D4 — Telegram CLOSE sổ C (fire-and-forget, cùng style OPEN C)
@@ -674,6 +671,7 @@ async function wyckoffTick(): Promise<void> {
   const pick = candidates[0];
   const d = dailies.get(pick.sym + ":" + pick.tf)!;
   const head = await wyckoffChainHead();      const S = await stakeFromWallet(pval("WYC_STAKE_PCT", WYC_STAKE_PCT)); // SINGLE LEDGER: mo tru stake
+  // H2 — create fail thì hoàn stake; created tạo trong try bên dưới
 
   const entry = d[d.length - 1].c;
   const accumLow = Math.min(...d.slice(-60).map((k) => k.l));
@@ -684,7 +682,7 @@ async function wyckoffTick(): Promise<void> {
     peak: Math.max(...d.slice(-10).map((k) => k.h)),
     trailArmed: false,
   });
-  await db.wyckoffBook.create({
+  const createdP = db.wyckoffBook.create({
     data: {
       symbol: pick.sym,
       side: "LONG",
@@ -700,7 +698,12 @@ async function wyckoffTick(): Promise<void> {
       trailArmed: false,
       stakeAmt: S,
     },
-  });
+    }).catch(async (e) => {
+      // H2 — create fail thì hoàn stake bù đã trừ
+      await settleToWallet(S, 0).catch((re) => console.error(`[wyckoff-C] REFUND FAIL ${pick.sym} S=${S}: ${re instanceof Error ? re.message : re}`));
+      throw e;
+    });
+  const created = await createdP;
   console.log(`[wyckoff-C] OPEN LONG ${pick.sym} @ ${entry} trigger ${pick.trig.kind} score ${pick.trig.score.toFixed(2)} stop ${stop.toPrecision(6)} (đáy ${accumLow.toPrecision(6)}) vốn ${head} · ${pick.note}${candidates.length > 1 ? ` · ${candidates.length} ứng viên, chọn score cao nhất` : ""}`);
     const unifiedBalC = await readUnifiedSettled().then((u) => u.balance).catch(() => undefined);
     void tgSendMessage(

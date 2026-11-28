@@ -154,6 +154,8 @@ import {
 import { AGENT_PRESETS, type AgentId } from "./agent-presets";
 import { entryPriceDecision } from "./entry-funnel";
 import { createCycleCoordinator } from "./cycle-coordinator";
+import { liquidationClampPnl } from "./liquidation";
+import { holdEngineLease } from "./engine-lease";
 
 // ─── engine state (global + persisted) ───────────────────────────────────────
 
@@ -222,6 +224,11 @@ interface EngineGlobal {
 const g = globalThis as EngineGlobal;
 let scanPriceWatchAt = 0;
 const attemptedScanPriceCombos = new Set<string>();
+
+// M2 — in-flight guard cho đường đóng: cùng process, hai luồng (watcher/cycle/
+// setTimeout flip) không bao giờ cùng vào phần settle của MỘT lệnh. Cross-
+// process chặn bằng claim UPDATE WHERE status="open" bên dưới.
+const closingInFlight = new Set<string>();
 
 /** per-trade warned: lay/tape entry theo tradeId - khong bao gio ghi de lenh khac */
 function warnedOf(id: string): { tp: boolean; sl: boolean } {
@@ -592,7 +599,7 @@ async function persistTrainResult(
  *  = p1Share × p1Pct (phần banked tại TP1, SAU PHÍ riêng) + (1−p1Share) × phần
  *  còn lại (SAU PHÍ round-trip riêng) — một lệnh vẫn một dòng sổ, chuỗi vốn
  *  capitalBefore/After không phá vỡ. */
-async function closeTradeDirect(
+export async function closeTradeDirect(
   id: string,
   exitPrice: number,
   exitKind: "tp" | "sl" | "manual" | "flip" | "trail",
@@ -600,6 +607,9 @@ async function closeTradeDirect(
 ): Promise<AutoTradeRow | null> {
   const row = await db.autoTrade.findUnique({ where: { id } });
   if (!row || row.status !== "open") return null;
+  if (closingInFlight.has(id)) return null; // luồng khác đang đóng lệnh này
+  closingInFlight.add(id);
+  try {
   // EXIT = lastPrice. Entry stays mark. triggerPrice = mark luc trigger, effExit = last luc fill.
   const triggerPrice = exitPrice;
   const exitLast = await exitPriceOf(row.symbol, row.interval, triggerLast).catch(() => 0); // name kept, value is now lastPrice
@@ -613,20 +623,37 @@ async function closeTradeDirect(
   // trả lúc mở + exit trả ngay lúc này). Thanh lý vẫn −100 (margin đã sạch —
   // phí chẳng còn gì để trừ); phí cũng không kéo ROI xuống dưới đáy −100.
   let remPnl = Math.round((movePct * row.leverage - feeRoi(row.leverage)) * 100) / 100;
-  const adverse = row.side === "SHORT" ? -movePct : movePct;
-  if (row.leverage > 1 && adverse <= -(100 / row.leverage)) remPnl = -100;
+  // C1 fix — liquidation clamp qua helper chung: movePct đã đánh dấu chiều theo
+  // vị thế (dương = lãi) nên thanh lý là movePct <= -100/lev cho CẢ HAI phía.
+  // Code cũ đảo dấu cho SHORT (adverse = -movePct) khiến SHORT THẮNG đủ lớn
+  // bị book thành lỗ -100% (một lệnh thắng bị nuốt toàn bộ stake).
+  const liqClamp = liquidationClampPnl(row.side === "SHORT" ? "SHORT" : "LONG", movePct, row.leverage);
+  if (liqClamp !== null) remPnl = liqClamp;
   else if (remPnl < -100) remPnl = -100;
   // 0.3.3 — hợp nhất phần đã bank tại TP1 (p1Pct đã sau phí riêng) với phần runner
   const pnlPct = combineClosePnl(row.p1Pct, row.p1Share, remPnl);
   const stakeAmt = (row as any).stakeAmt ?? 0;
   const stakePct = row.stakePct ?? 100;
-  // SINGLE LEDGER: close lay S tu row.stakeAmt
-  // Guard status == "open" o dau ham da dam bao settle chi goi 1 lan / 1 lenh
-  const capitalAfter = await settleToWallet(stakeAmt, pnlPct).catch(() => 0); // settleClose -> B
-  const updated = await db.autoTrade.update({
-    where: { id },
+  // M2 — CLAIM-FIRST: UPDATE ... WHERE status="open" CHẠM TRƯỚC khi settle.
+  // Watcher + cycleTick + setTimeout flip có thể cùng gọi đóng một lệnh: path
+  // nào đổi được status (count=1) mới được settle; path kia nhận count=0 và
+  // thoát — hết risk settle hai lần cộng PnL hài lầm (H2/M2).
+  const claim = await db.autoTrade.updateMany({
+    where: { id, status: "open" },
     data: { status: "closed", exitPrice, exitTime: new Date(), pnlPct, exitKind, exitBasis: "last", exitTriggerPrice: triggerPrice, exitFillPrice: effExit },
   });
+  if (claim.count === 0) return null; // đã đóng ở path khác — KHÔNG settle lần nữa
+  // SINGLE LEDGER: close lay S tu row.stakeAmt. Settle sau claim: nếu settle
+  // fail thì lệnh đã closed mà ví thiếu credit → log đỏ + Telegram (thấy ngay,
+  // sửa tay được) thay vì nuốt lỗ im lặng (H4).
+  try {
+    await settleToWallet(stakeAmt, pnlPct); // settleClose -> B
+  } catch (se) {
+    console.error(`[engine] SETTLE FAIL after close ${row.symbol} ${row.side} id=${id} S=${stakeAmt} pnl=${pnlPct}% — ví thiếu ${stakeAmt + (stakeAmt * pnlPct) / 100} USDT: ${se instanceof Error ? se.message : se}`);
+    if (tgReady()) void tgSendMessage(`⚠️ <b>SETTLE FAIL</b> ${row.symbol} ${row.side} (${exitKind}) — trade closed nhưng ví chưa cộng ${stakeAmt + (stakeAmt * pnlPct) / 100} USDT. Cần repair thủ công.`, "HTML").catch(() => {});
+  }
+  const updated = await db.autoTrade.findUnique({ where: { id } });
+  if (!updated) return null; // row bị xoá giữa chừng (housekeeping) — state dọn ở finally
   // trailing state của lệnh vừa đóng hết giá trị — dọn ngay để snapshot không
   // hiển thị đỉnh cũ (new order có id khác thì updateTrail cũng tự reset)
   // trail/slPending per-trade cua lenh vua dong - dropTradeState ben duoi xoa
@@ -642,6 +669,9 @@ async function closeTradeDirect(
   // sàn. Fire-and-forget, lỗi chỉ log: live không bao giờ giết dry-run.
   mirrorLiveClose(updated.symbol, updated.side === "SHORT" ? "SHORT" : "LONG", id, exitKind);
   return serialize(updated);
+  } finally {
+    closingInFlight.delete(id);
+  }
 }
 
 // ─── LIVE MIRROR (0.2.97) — sổ giấy quyết định, sàn thật khớp theo ───────────
@@ -1428,7 +1458,8 @@ async function llmGate(
   /** isFlip=true khi duyệt FLIP (tryFlip) — lúc này engine nạp thêm
    *  recentFlipLessons (exitKind="flip" của cặp này) và truyền vào LlmSetup.
    *  flipLessons để LLM thấy hậu quả flip cụ thể thay vì chỉ entry lessons chung. */
-  opts?: { isFlip?: boolean },
+  /** M3 — tradeLev = đòn bẩy THẬT lệnh sẽ mở (thiếu thì fallback p.leverage) */
+  opts?: { isFlip?: boolean; tradeLev?: number },
 ): Promise<{ verdict: LlmVerdict | null; vetoed: boolean }> {
   const { p, v } = eng();
   const c = p.cfg;
@@ -1466,7 +1497,10 @@ async function llmGate(
         acc: row.acc,
         slPct,
         tpPct,
-        leverage: p.leverage,
+        // M3 fix — Risk Officer phán trên đòn bẩy THẬT lệnh sẽ mở (tradeLev sau
+        // clampLev+stakeCompLev), không phải p.leverage của cfg — liq_check/fee_check
+        // trước đây đánh giá sai hoàn toàn.
+        leverage: opts?.tradeLev ?? p.leverage,
         // RISK ENVELOPE — Risk Officer thấy ĐÚNG stake engine sẽ cam (sau kẹp
         // trần), không phải số trên panel; prompt dòng risk phản ánh số thật.
         stakePct: clampStake(c.riskPct),
@@ -1677,17 +1711,21 @@ async function cycleTick(): Promise<void> {
 
     // 2) no open position → rank the scan and enter the best tradeable row
     let rows = v.scan?.rows ?? [];
+    // N1 — chốt phiên bản scan cycle này tiêu thụ NGAY LÚC ĐỌC rows; nếu scan
+    // mới lưu về sau dòng này thì markScanConsumed sẽ giữ queued cho nhịp sau.
+    let consumedScanAt = v.scan?.at ?? 0;
     if (rows.length === 0 || Date.now() - (v.scan?.at ?? 0) > SCAN_TTL) {
       v.lastCycleStatus = "Scanning";
       try {
         await submitScan(undefined, false).promise;
         rows = v.scan?.rows ?? [];
+        consumedScanAt = v.scan?.at ?? 0; // rescan xong — cycle tiêu thụ scan mới này
       } catch {
         v.lastCycleStatus = "Scan failed";
         return;
       }
     }
-    cycleCoordinator.markScanConsumed();
+    cycleCoordinator.markScanConsumed(consumedScanAt);
     if (rows.length === 0) {
       v.lastCycleStatus = "Scan returned no candidates";
       return;
@@ -1958,12 +1996,22 @@ async function cycleTick(): Promise<void> {
       closedN > 0
         ? `${st.stats.wins}W/${closedN - st.stats.wins}L · win rate ${st.stats.winRate.toFixed(2)}% · net ${st.stats.netPnlPct >= 0 ? "+" : ""}${st.stats.netPnlPct.toFixed(2)}% ROI (${closedN} paper trades)`
         : undefined;
+    // RISK ENVELOPE + STAKE THEO TIN CẬY — dời LÊN TRƯỚC LLM review (M3) để
+    // Risk Officer thấy đúng lev/stake lệnh sẽ mở: stake = min(cfg.riskPct,
+    // RISK_MAX_STAKE); score yếu hạ về RISK_TIER_MIN; RISK_TIER_SCORE = 0 → tắt.
+    const tierExtra = pval("RISK_TIER_SCORE", RISK_TIER_SCORE);
+    const tierMin = pval("RISK_TIER_MIN", RISK_TIER_MIN);
+    const strong = tierExtra <= 0 || best.score >= c.minScore + tierExtra;
+    const stakeWanted = strong ? c.riskPct : Math.min(c.riskPct, Math.max(0.5, tierMin));
+    const stakeUsed = clampStake(stakeWanted);
+    tradeLev = clampLev(stakeCompLev(tradeLev, stakeUsed));
     const { verdict: lastVerdict, vetoed } = await llmGate(
       best,
       best.bias as "LONG" | "SHORT",
       finalSl,
       finalTp,
       track,
+      { tradeLev },
     );
     if (vetoed) {
       v.lastCycleStatus = `${best.symbol} ${best.interval} filtered out by the LLM risk review`;
@@ -2005,19 +2053,7 @@ async function cycleTick(): Promise<void> {
     const capitalNow = stNow.capital ?? c.capital;
     const usedMargin = await getLockedMargin().catch(() => 0); // real wallet: locked across ALL books, not just Book B
     // multi-position: von gioi han = tong margin, khong gioi han so lenh
-    // RISK ENVELOPE (0.2.79) — stake cam = min(cfg.riskPct, RISK_MAX_STAKE):
-    // lệnh ghi số ĐÃ KẸP (equity impact của lệnh = capitalBefore × stakePct ×
-    // pnlPct), kẹp bị ghi rõ log + status + note Telegram — không âm thầm.
-    // STAKE THEO TIN CẬY (0.2.86) — score ≥ minScore + RISK_TIER_SCORE mới được
-    // dùng trần stake của panel; dưới đó hạ về RISK_TIER_MIN (không bao giờ lớn
-    // hơn cfg.riskPct): tín hiệu "vừa đủ gate" rủi ro nhỏ hơn tín hiệu mạnh.
-    // RISK_TIER_SCORE = 0 → tắt (stake phẳng như cũ).
-    const tierExtra = pval("RISK_TIER_SCORE", RISK_TIER_SCORE);
-    const tierMin = pval("RISK_TIER_MIN", RISK_TIER_MIN);
-    const strong = tierExtra <= 0 || best.score >= c.minScore + tierExtra;
-    const stakeWanted = strong ? c.riskPct : Math.min(c.riskPct, Math.max(0.5, tierMin));
-    const stakeUsed = clampStake(stakeWanted);
-    tradeLev = clampLev(stakeCompLev(tradeLev, stakeUsed));
+    // (khối tier/stake đã dời lên trước LLM review — xem M3 phía trên)
   // tinh lai SL/TP theo lev moi - lev cu x5 tinh SL/TP sai ROI-at-SL
   levScale = c.tpMode === "manual" ? 1 : levNormScale(tradeLev);
   adj = levAdjSlTp(entrySl, entryTp, levScale, tradeLev);
@@ -2045,8 +2081,12 @@ async function cycleTick(): Promise<void> {
       );
     }
     // SINGLE LEDGER: tru stake THAT truoc khi create - neu khong tru thi dong cong lai stake ma
+    // H2 — create fail (SQLite busy / ràng buộc) thì HOÀN stake ngay: tiền ảo
+    // không bốc hơi cách im lặng nữa.
     const S = await stakeFromWallet(stakeUsed); // settleOpen -> S, B giu nguyen
-    const created = await db.autoTrade.create({
+    let created: Awaited<ReturnType<typeof db.autoTrade.create>>;
+    try {
+      created = await db.autoTrade.create({
       data: {
         status: "open", // MARK IMMEDIATE: entry = mark lúc vào, SL/TP suy ra từ entry này
         symbol: best.symbol,
@@ -2069,7 +2109,14 @@ async function cycleTick(): Promise<void> {
         llmVerdict: lastVerdict ? lastVerdict.verdict : "unreachable",
         llmReason: lastVerdict?.reasons[0] ? lastVerdict.reasons[0].slice(0, 180) : null,
       },
-    });
+      });
+    } catch (e) {
+      // H2 — hoàn nguyên settleOpen khi create fail (settleClose với PnL 0)
+      await settleToWallet(S, 0).catch((re) =>
+        console.error(`[engine] REFUND FAIL after create error ${best.symbol} ${best.interval} S=${S}: ${re instanceof Error ? re.message : re}`),
+      );
+      throw e;
+    }
     const trade = serialize(created);
     mirrorLiveOpen(trade.symbol, trade.side === "SHORT" ? "SHORT" : "LONG", trade.id, tradeLev, stakeUsed); // MARK: stake ngay
     v.lastCycleStatus = `${trade.symbol} ${trade.interval} ${trade.side} @ ${trade.entryPrice}${stakeUsed < c.riskPct ? ` · stake ${stakeUsed}%` : ""}`;
@@ -2210,8 +2257,11 @@ async function tryFlip(open: AutoTradeRow, row: ScanRow, price: number): Promise
     console.log(`[engine] stake (flip) ${c.riskPct}% → ${stakeUsed}% (trần RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}%)`);
   }
   // SINGLE LEDGER (flip): lenh cu da settle o buoc truoc, gio tru stake lenh moi THAT
+  // H2 — flip cũng hoàn stake nếu create fail (cùng cơ chế với luồng mở thường)
   const SFlip = await stakeFromWallet(stakeUsed); // settleOpen flip -> SFlip
-  const created = await db.autoTrade.create({
+  let createdFlip: Awaited<ReturnType<typeof db.autoTrade.create>>;
+  try {
+    createdFlip = await db.autoTrade.create({
     data: {
       status: "open", // MARK IMMEDIATE (flip): entry = mark at flip
       symbol: row.symbol,
@@ -2232,7 +2282,15 @@ async function tryFlip(open: AutoTradeRow, row: ScanRow, price: number): Promise
       llmVerdict: lastVerdict ? lastVerdict.verdict : "unreachable",
       llmReason: lastVerdict?.reasons[0] ? lastVerdict.reasons[0].slice(0, 180) : null,
     },
-  });
+    });
+  } catch (e) {
+    // H2 — hoàn stake flip khi create fail
+    await settleToWallet(SFlip, 0).catch((re) =>
+      console.error(`[engine] REFUND FAIL after flip create error ${row.symbol} S=${SFlip}: ${re instanceof Error ? re.message : re}`),
+    );
+    throw e;
+  }
+  const created = createdFlip;
   const trade = serialize(created);
   mirrorLiveOpen(trade.symbol, trade.side === "SHORT" ? "SHORT" : "LONG", trade.id, p.leverage, stakeUsed); // MARK flip: stake ngay
   v.lastCycleStatus = `${trade.symbol} ${trade.interval} ${trade.side} @ ${trade.entryPrice} (flipped from ${from})${stakeUsed < c.riskPct ? ` · stake ${stakeUsed}% (capped below ${c.riskPct}%)` : ""}`;
@@ -2322,10 +2380,20 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
   const newStakePct = Math.round(((open.stakePct ?? c.riskPct) + stake0) * 100) / 100;
   (dcaSt as any).busy = true;
   dcaSt.count = count + 1; dcaSt.stake0 = stake0; dcaSt.prices = [...tranchePrices, price];
+  let SDca = 0;
   try {
+    // H3 — DCA cam margin THAT tu ledger: stake tranche bù trước khi update.
+    // Trước đây phần bù là margin ảo không tồn trong Locked, đóng lệnh chỉ
+    // settle stake gốc → lệnh DCA thắng được cộng thừa tiền, thua không ai chịu lỗ.
+    SDca = await stakeFromWallet(stake0);
+    if (!(SDca > 0)) {
+      dcaSt.count = count; // không đủ Free để bù — hoàn tác đếm, lần sau thử lại
+      console.info(`[engine] DCA ${open.symbol} ${open.interval} bỏ: Free không đủ stake bù ${stake0}%`);
+      return false;
+    }
     const updated = await db.autoTrade.update({
       where: { id: open.id },
-      data: { entryPrice: avgEntry, stakePct: newStakePct, slPct: Math.round((open.slPct + (c.dcaTp1SlExtra ?? 1)) * 100) / 100 },
+      data: { entryPrice: avgEntry, stakePct: newStakePct, slPct: Math.round((open.slPct + (c.dcaTp1SlExtra ?? 1)) * 100) / 100, stakeAmt: { increment: SDca } },
     });
     const trade = serialize(updated);
     Object.assign(warnedOf(open.id), { tp: false, sl: false }); // new levels → fresh warns
@@ -2343,6 +2411,7 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
     return true;
   } catch (e) {
     dcaSt.count = count; // DB lỗi → hoàn tác, để lần sau thử lại đúng số
+    if (SDca > 0) await settleToWallet(SDca, 0).catch((re) => console.error(`[engine] DCA REFUND FAIL ${open.symbol} S=${SDca}: ${re instanceof Error ? re.message : re}`)); // H2 — hoàn stake bù khi update fail
     console.error(`[engine] DCA failed: ${e instanceof Error ? e.message : e}`);
     return false;
   } finally {
@@ -2777,6 +2846,7 @@ export function engineSnapshot(): {
 // ─── scheduler ────────────────────────────────────────────────────────────────
 
 let started = false;
+let leaseRetry: ReturnType<typeof setInterval> | null = null;
 
 // ─── Tự tiến hoá (0.2.54) — bridge + lịch chạy ────────────────────────────────
 // Vòng khép kín: Strategy Lab + LLM đề xuất → backtest nến thật → áp kẻ thắng
@@ -2837,8 +2907,25 @@ export async function getEvolveInfo() {
 }
 
 /** Idempotent — global flag survives dev-mode module reloads. */
-export function startEngineScheduler(): void {
+export async function startEngineScheduler(): Promise<void> {
   if (process.env.NEXT_PHASE === "phase-production-build") return;
+  // M1 — cross-process lease: chỉ MỘT process Node được chạy scheduler (pm2
+  // cluster / 2 deployment trước đây = 2 engine mở lệnh trùng nhau). Lỗi lease
+  // fail-open để deployment đơn lẻ không mất engine. Chưa có lease → thử lại
+  // mỗi 30s (leader chết, instance này tiếp quản trong 1 TTL).
+  const held = await holdEngineLease().catch((e) => {
+    console.warn(`[engine] lease check failed (fail-open): ${e instanceof Error ? e.message : e}`);
+    return true;
+  });
+  if (!held) {
+    if (!leaseRetry) {
+      console.log("[engine] another process holds the engine lease — scheduler idle, retrying every 30s");
+      leaseRetry = setInterval(() => void startEngineScheduler(), 30_000);
+      leaseRetry.unref?.();
+    }
+    return;
+  }
+  if (leaseRetry) { clearInterval(leaseRetry); leaseRetry = null; }
   const gg = globalThis as { __elliottEngineSched?: boolean };
   if (started || gg.__elliottEngineSched) return;
   started = true;
@@ -2879,6 +2966,9 @@ export function startEngineScheduler(): void {
 
   const tick = async (): Promise<void> => {
     const { p } = eng();
+    // M1 — renew lease mỗi tick (TTL 90s > nhịp 60s); mất lease chỉ log, không
+    // giết engine (fail-open — trường hợp thật chỉ xảy ra khi DB đóng băng).
+    void holdEngineLease().catch(() => {});
     // autopsy backfill — nằm TRƯỚC cổng syncedAt: mổ bổ sung chỉ cần DB +
     // klines + LLM, không phụ thuộc cfg engine sync từ trình duyệt (0.2.33)
     if (Date.now() - lastAutopsyBf.at >= AUTOPSY_BACKFILL_MS) {

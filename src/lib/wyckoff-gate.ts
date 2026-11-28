@@ -272,7 +272,11 @@ export async function wyckoffLongGate(symbol: string, universe: string[], interv
   const sym = symbol.toUpperCase();
   const base: Omit<WyckoffVerdict, "ok" | "reason" | "trigger" | "range" | "breadth" | "regime" | "upthrust" | "suggestedStopPct" | "failOpen"> = { side: "LONG", symbol: sym };
   if (!pval("WYCKOFF_GATE", WYCKOFF_GATE)) {
-    return { ...base, ok: true, reason: "gate off (WYCKOFF_GATE=0)", trigger: "none", range: null, breadth: null, regime: "unknown", upthrust: false, suggestedStopPct: null, failOpen: false };
+    // H6 fix — failOpen:true: gate OFF là một trạng thái "không có tín hiệu C",
+    // KHÔNG phải "sổ C có tích luỹ". Trước đây failOpen:false khiến nhánh
+    // INVERSE gate cho SHORT (engine: if (wy.ok && !failOpen) BLOCK) hiểu
+    // gate-off thành tín hiệu phân phối → tắt gate vô tình chặn toàn bộ SHORT.
+    return { ...base, ok: true, reason: "gate off (WYCKOFF_GATE=0)", trigger: "none", range: null, breadth: null, regime: "unknown", upthrust: false, suggestedStopPct: null, failOpen: true };
   }
   try {
     const now = Date.now();

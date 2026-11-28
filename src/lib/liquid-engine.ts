@@ -15,6 +15,7 @@ import { fmtPrice } from "./i18n";
 import { buildTradeHeader } from "./tg-msgs";
 import { readUnifiedSettled } from "./unified-balance";
 import { stake as stakeFromWallet, settle as settleToWallet } from "./staking";
+import { liquidationClampPnl } from "./liquidation";
 
 // Pair lấy từ pair scan / Universe — KHÔNG hardcode, KHÔNG fallback.
 // startLiquidEngine(symbols: string[]) nhận symbols từ scheduler, scan fail -> STANDBY.
@@ -116,8 +117,16 @@ export async function startLiquidEngine(symbols: string[]) {
           else if (Date.now() - new Date(o.entryTime).getTime() > 72 * 3600 * 1000) exitKind = "time";
         }
         if (exitKind) {
-          const pnlPct = -movePct * 3 - (0.05 * 3 * 2) // feeRoi(3) = 0.05*lev*2, giong B/C; // lev 3, SHORT: gia giam -> pnl duong
-          const marginD = Number((o as any).stakeAmt ?? 0); const capAfterD = await settleToWallet(marginD, pnlPct); await db.liquidBook.update({ where: { id: o.id }, data: { status: "closed", exitPrice: mark, exitTime: new Date(), exitKind, exitReason: exitKind === "tp" ? "TP RR 1.4" : exitKind === "trail" ? "Trailing 2% tu day" : exitKind === "time" ? "Time-exit 72h" : "SL", movePct, pnlPct, stakeAmt: marginD } });
+          // L4 fix — clamp -100% thanh lý: movePct là RAW (SHORT: giá tăng = lỗ),
+          // movePct đánh dấu chiều = -movePct; thanh lý khi -movePct <= -100/3.
+          const rawPnl = -movePct * 3 - (0.05 * 3 * 2) // feeRoi(3) = 0.05*lev*2, giong B/C
+          const liq = liquidationClampPnl("SHORT", -movePct, 3);
+          const pnlPct = liq !== null ? liq : Math.max(-100, rawPnl);
+          const marginD = Number((o as any).stakeAmt ?? 0);
+          // H2/M2 — claim-first: UPDATE WHERE status="open" chạm trước khi settle
+          const claim = await db.liquidBook.updateMany({ where: { id: o.id, status: "open" }, data: { status: "closed", exitPrice: mark, exitTime: new Date(), exitKind, exitReason: exitKind === "tp" ? "TP RR 1.4" : exitKind === "trail" ? "Trailing 2% tu day" : exitKind === "time" ? "Time-exit 72h" : "SL", movePct, pnlPct, stakeAmt: marginD } });
+          if (claim.count === 0) continue; // đã đóng ở nhịp khác — không settle lần hai
+          const capAfterD = await settleToWallet(marginD, pnlPct).catch((e) => { console.error(`[liquid] SETTLE FAIL ${o.symbol} id=${o.id}: ${e instanceof Error ? e.message : e}`); return 0; });
           console.log(`[liquid] CLOSE ${exitKind.toUpperCase()} ${o.symbol} @ ${mark} · pnl ${pnlPct.toFixed(2)}%`);
           // D4 — Telegram CLOSE sổ D (fire-and-forget) — sổ D đã có chuỗi vốn +
           // phí round-trip, nên message đủ 4 dòng như A/C
@@ -157,7 +166,14 @@ export async function startLiquidEngine(symbols: string[]) {
             if (!existing) {
               const stopPrice = entry * (1 + dec.stopPct / 100);
               const tpPrice = entry * (1 - (dec.stopPct * 1.4) / 100);
-              const { getWallet } = await import("./staking"); const equityD = await getWallet(); const S = await stakeFromWallet(10); _lastDOpenAt = Date.now(); openedThisScan++; await db.liquidBook.create({ data: { symbol: sym, side: "SHORT", stakeAmt: S, trigger: ("[" + tf + "] " + dec.reason).slice(0, 80), score: 0, breadth, entryPrice: entry, status: "open", stopPrice, tpPrice } });
+              const { getWallet } = await import("./staking"); const equityD = await getWallet(); const S = await stakeFromWallet(10); _lastDOpenAt = Date.now(); openedThisScan++;
+              // H2 — create fail thì hoàn stake D
+              try {
+                await db.liquidBook.create({ data: { symbol: sym, side: "SHORT", stakeAmt: S, trigger: ("[" + tf + "] " + dec.reason).slice(0, 80), score: 0, breadth, entryPrice: entry, status: "open", stopPrice, tpPrice } });
+              } catch (e) {
+                await settleToWallet(S, 0).catch((re) => console.error(`[liquid] REFUND FAIL ${sym} S=${S}: ${re instanceof Error ? re.message : re}`));
+                throw e;
+              }
               console.log(`[liquid] OPEN SHORT ${sym} [${tf}] @ ${entry} · SL ${stopPrice.toFixed(2)} · TP ${tpPrice.toFixed(2)} · ${dec.reason}`);
     const unifiedBalD = await readUnifiedSettled().then((u) => u.balance).catch(() => undefined);
     void tgSendMessage(

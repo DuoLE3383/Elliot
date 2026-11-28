@@ -20,6 +20,7 @@ import { fmtPrice } from "./i18n";
 import { buildTradeHeader } from "./tg-msgs";
 import { readUnifiedSettled } from "./unified-balance";
 import { stake as stakeFromWallet, settle as settleToWallet, getWallet } from "./staking";
+import { liquidationClampPnl } from "./liquidation";
 import { fetchKlinesDirect } from "./klines-direct";
 import { feeRoi, pval, VUL_ATR_STOP_MULT, VUL_VOL_FACTOR } from "./params";
 import { readWallet } from "./autostate";
@@ -192,21 +193,20 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
     const raw =
       open.side === "LONG" ? (action.price - open.entry) / open.entry : (open.entry - action.price) / open.entry;
     const movePct = Math.round(raw * 100 * 100) / 100;
-    const roePct = Math.round((movePct * VULCAN_LEV - feeRoi(VULCAN_LEV)) * 100) / 100;
+    // L4 fix — clamp -100% thanh lý giống sổ B: movePct đã đánh dấu chiều, gap giá
+    // vượt 100/lev là thanh lý, ROI không thể sâu hơn -100%.
+    const rawRoe = Math.round((movePct * VULCAN_LEV - feeRoi(VULCAN_LEV)) * 100) / 100;
+    const liq = liquidationClampPnl(open.side === "SHORT" ? "SHORT" : "LONG", movePct, VULCAN_LEV);
+    const roePct = liq !== null ? liq : Math.max(-100, rawRoe);
     const stakeAmt = (openRow as any).stakeAmt ?? 0;
-    const after = await settleToWallet(stakeAmt, roePct);
-    await db.vulcanBook.update({
-      where: { id: openRow.id },
-      data: {
-        status: "closed",
-        exitPrice: action.price,
-        exitTime: new Date(now),
-        exitKind: action.exitKind,
-        movePct,
-        roePct,
-        stakeAmt,
-      },
+    // H2/M2 — claim-first: UPDATE WHERE status="open" chạm trước, path nào đổi
+    // được status mới được settle (chống đóng trùng giữa watcher và cycle).
+    const claim = await db.vulcanBook.updateMany({
+      where: { id: openRow.id, status: "open" },
+      data: { status: "closed", exitPrice: action.price, exitTime: new Date(now), exitKind: action.exitKind, movePct, roePct, stakeAmt },
     });
+    if (claim.count === 0) return; // đã đóng ở nhịp khác — không settle lần hai
+    const after = await settleToWallet(stakeAmt, roePct).catch((e) => { console.error(`[vulcan] SETTLE FAIL ${symbol} id=${openRow.id}: ${e instanceof Error ? e.message : e}`); return 0; });
     // settle qua staking.ts
     console.log(`[vulcan] CLOSE ${open.side} ${symbol} @ ${action.price} (${action.exitKind}) move ${movePct}% ROI ${roePct}% vốn S=${stakeAmt} → B=${after}`);
     // D4 — Telegram CLOSE sổ A (fire-and-forget — lỗi mạng không chặn settlement)
@@ -227,9 +227,12 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
     // cờ sổ A tắt → chỉ quản lý exit, không mở lệnh mới (toggle chiến lược /auto)
     if (!bookAOn()) return;
     // SINGLE LEDGER: tru stake THAT truoc create - chainHead cu bo
-    const head = await getWallet();
+    // H2 — create fail thì hoàn stake (settleClose với PnL 0)
+    const head = await getWallet().catch(() => 0);
     const S = await stakeFromWallet(VULCAN_STAKE_PCT);
-    const created = await db.vulcanBook.create({
+    let created: any;
+    try {
+      created = await db.vulcanBook.create({
       data: {
         symbol,
         side: action.side,
@@ -241,7 +244,11 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
         trailArmed: false,
         stakeAmt: S,
       },
-    });
+      });
+    } catch (e) {
+      await settleToWallet(S, 0).catch((re) => console.error(`[vulcan] REFUND FAIL ${symbol} S=${S}: ${re instanceof Error ? re.message : re}`));
+      throw e;
+    }
     console.log(`[vulcan] OPEN ${action.side} ${symbol} @ ${action.entry} stop ${action.stopPrice.toFixed(2)} (ATR×${vulcanLiveParams().atrStopMult}) vốn ${head} id=${created.id}`);
     const unifiedBalA = await readUnifiedSettled().then((u) => u.balance).catch(() => undefined);
     void tgSendMessage(
