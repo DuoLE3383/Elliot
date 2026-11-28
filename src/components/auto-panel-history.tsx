@@ -3,6 +3,31 @@ import { fetchForceStats, shouldWarnForce } from "@/lib/force-learn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RotateCcw } from "lucide-react";
+import { useEffect, useState } from "react";
+
+function GateTicker({ lang }: { lang: string }) {
+  const [g, setG] = useState<any>(null);
+  useEffect(() => { let on = true; const f = async () => { try { const r = await fetch("/api/engine", { cache: "no-store" }); const j = await r.json(); if (on) setG(j); } catch {} }; f(); const id = setInterval(f, 30000); return () => { on = false; clearInterval(id); }; }, []);
+  const pass = g?.lastGatePass; const block = g?.lastGateBlock;
+  const fmt = (x: any, label: string) => x ? `${label}: ${x.symbol} ${x.interval} ${x.side} \u00b7 Score ${Number(x.score ?? 0).toFixed(2)} \u00b7 Gate ${x.gate} ${x.gateName} ${label === "Gate Pass" ? "PASS" : "BLOCK"} \u00b7 ${new Date(x.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit" })}` : "";
+  const line = [fmt(pass, "Gate Pass"), fmt(block, "Gate Block")].filter(Boolean).join("  \u00b7  Next waiting gate: " + (block ? `${block.symbol} ${block.interval} ${block.side}` : "—"));
+  if (!line) return null;
+  return (<div className="overflow-hidden border-b border-zinc-800 px-4 py-1.5"><style>{`.gate-marquee{display:inline-block;white-space:nowrap;animation:gate-scroll 28s linear infinite}.gate-marquee:hover{animation-play-state:paused}@keyframes gate-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}`}</style><div className="gate-marquee font-mono text- text-zinc-300"><span>{line} &nbsp;\u00b7&nbsp; </span><span>{line}</span></div></div>);
+}
+
+
+function CycleStatus({ lang }: { lang: string }) {
+  const [c, setC] = useState<any>(null);
+  useEffect(() => { let on = true; const f = async () => { try { const r = await fetch("/api/engine", { cache: "no-store" }); const j = await r.json(); if (on) setC(j?.cycle ?? null); } catch {} }; f(); const id = setInterval(f, 30000); return () => { on = false; clearInterval(id); }; }, []);
+  const message = !c
+    ? "Cycle: waiting for engine..."
+    : `Next cycle in ${c.nextAt ? Math.max(0, Math.round((c.nextAt - Date.now()) / 60000)) : 0}m - ${c.status ?? "waiting"}`;
+  return (
+    <div className="cycle-status-marquee overflow-hidden whitespace-nowrap font-mono text-[10px] text-zinc-500" role="status" aria-label={message}>
+      <span aria-hidden="true">{message} &nbsp;·&nbsp; {message}</span>
+    </div>
+  );
+}
 
 // Tach tu auto-panel.tsx - CAPITAL + AUDIT + WIN RATE + RESET + BYCOMBO + HISTORY (Card 1510).
 // Props any de tsc khong ket type. Chi tiet lenh se them vao day, khong phinh file cu.
@@ -27,8 +52,9 @@ export function AutoHistory(props: any) {
             <span className="font-mono text-[10px] text-zinc-500">{closedHist.length}×</span>
           )}
         </div>
-        <p className="text-[11px] leading-relaxed text-zinc-500">{t(lang, "auto2.recentSub")}</p>
+        <CycleStatus lang={lang} />
       </CardHeader>
+      <GateTicker lang={lang} />
       <CardContent className="space-y-3 px-3 pt-0">
         {/* capital + stats */}
         <div className="hidden grid grid-cols-3 gap-2">
@@ -460,7 +486,7 @@ export function AutoHistory(props: any) {
                       {c.netPnlPct >= 0 ? "+" : ""}
                       {c.netPnlPct.toFixed(2)}%
                     </span>
-                    <span className={`text-right ${((() => { const _t = (closedHist ?? []).filter((x: any) => x.symbol === c.symbol && x.interval === c.interval).reduce((s: number, x: any) => s + (x.capitalAfter != null && x.capitalBefore != null ? x.capitalAfter - x.capitalBefore : ((x.pnlPct ?? 0) / 100) * (((x.capitalBefore ?? capitalNow) * (x.stakePct ?? 100)) / 100)), 0); return _t; })()) >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{((() => { const _t = (closedHist ?? []).filter((x: any) => x.symbol === c.symbol && x.interval === c.interval).reduce((s: number, x: any) => s + (x.capitalAfter != null && x.capitalBefore != null ? x.capitalAfter - x.capitalBefore : ((x.pnlPct ?? 0) / 100) * (((x.capitalBefore ?? capitalNow) * (x.stakePct ?? 100)) / 100)), 0); return _t; })()) >= 0 ? "+$" : "-$"}{Math.abs((() => { const _t = (closedHist ?? []).filter((x: any) => x.symbol === c.symbol && x.interval === c.interval).reduce((s: number, x: any) => s + (x.capitalAfter != null && x.capitalBefore != null ? x.capitalAfter - x.capitalBefore : ((x.pnlPct ?? 0) / 100) * (((x.capitalBefore ?? capitalNow) * (x.stakePct ?? 100)) / 100)), 0); return _t; })()).toFixed(2)}</span>
+                    <span className="text-right text-zinc-300">{(() => { const _t = (closedHist ?? []).filter((x: any) => x.symbol === c.symbol && x.interval === c.interval).reduce((s: number, x: any) => s + ((x.stakeAmt ?? ((x.capitalBefore ?? capitalNow) * (x.stakePct ?? 100) / 100)) * ((x.pnlPct ?? 0) / 100)), 0); return `${_t >= 0 ? "+$" : "-$"}${Math.abs(_t).toFixed(2)}`; })()}</span>
                   </button>
                 ))}
               </div>
@@ -480,8 +506,8 @@ export function AutoHistory(props: any) {
                 const entry = r.entryPrice ?? null;
                 const exit = r.exitPrice ?? null;
                 const lev = r.leverage ?? null;
-                const margin = r.stakePct != null && r.capitalBefore != null ? (r.stakePct / 100) * r.capitalBefore : null;
-                const pnlUsd = r.pnlPct != null && margin != null ? (r.pnlPct / 100) * margin : (r.capitalAfter != null && r.capitalBefore != null ? r.capitalAfter - r.capitalBefore : null);
+                const margin = r.stakeAmt ?? (r.stakePct != null && capitalNow ? (r.stakePct / 100) * capitalNow : null);
+                const pnlUsd = r.pnlPct != null && margin != null ? (r.pnlPct / 100) * margin : null;
                 const t0 = r.entryTime ? new Date(r.entryTime).getTime() : 0;
                 const t1 = r.exitTime ? new Date(r.exitTime).getTime() : 0;
                 const holdMs = t0 && t1 ? Math.max(0, t1 - t0) : 0;

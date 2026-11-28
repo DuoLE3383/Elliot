@@ -271,19 +271,6 @@ const postEngine = async (body: Record<string, unknown>): Promise<{ ok: boolean;
   }
 };
 
-/** humanize a seconds count — "45s" · "12m" · "2h 15m" · "3d 6h" (unit-neutral) */
-const fmtLeft = (s: number): string => {
-  if (s < 60) return `${s}s`;
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  const rm = m % 60;
-  if (h < 24) return rm ? `${h}h ${rm}m` : `${h}h`;
-  const d = Math.floor(h / 24);
-  const rh = h % 24;
-  return rh ? `${d}d ${rh}h` : `${d}d`;
-};
-
 // ─── Telegram builders live in src/lib/tg-msgs (shared with the backend engine)
 
 const TEST_MSG =
@@ -317,8 +304,6 @@ export function AutoPanel({ lang, pairs, leverage, onLeverageChange, tickers, se
   const [tgDetail, setTgDetail] = useState<string | null>(null);
   const [tgChatId, setTgChatId] = useState<string | null>(null); // effective channel
   const [tgChatSrc, setTgChatSrc] = useState<"env" | null>(null); // where the channel id came from
-  const [status, setStatus] = useState<string>("");
-  const [countdown, setCountdown] = useState<number | null>(null);
   // 0.3.2 — sàn chất lượng HIỆU LỰC của engine (DQF tự học / cfg passthrough):
   // bảng scan + tooltip funnel tô màu theo ĐÚNG sàn engine đang lọc, không phải
   // cfg panel mà user có thể đã sửa tay.
@@ -501,7 +486,7 @@ const langRef = useRef(lang);
 
   // ── engine poll — the single source of truth for everything on screen ──────
   // rows / scan age / scan progress (incl. queue position) / universe /
-  // cycle status + countdown / llm review — all from GET /api/engine.
+  // llm review — all from GET /api/engine.
   useEffect(() => {
     let alive = true;
     const poll = async () => {
@@ -527,11 +512,7 @@ const langRef = useRef(lang);
         setBcastSnap(snap.bcast ?? null);
         setLiveState(snap.live ?? null);
         setWyStatus(snap.wyckoff ?? null);
-        setStatus(snap.cycle?.status ?? "");
         setEffFloors(snap.floors ? { minScore: snap.floors.minScore, minAuc: snap.floors.minAuc, minAcc: snap.floors.minAcc, src: snap.floors.src } : null);
-        setCountdown(
-          snap.cfg?.on && snap.cycle?.nextAt > 0 ? Math.max(0, Math.round((snap.cycle.nextAt - Date.now()) / 1000)) : null,
-        );
         setLlmLast(snap.llmLast ?? null);
         setEngineTrail(snap.trail ?? null);
         setEngineInfo(snap.workers ?? null);
@@ -1600,17 +1581,6 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                 )}
               </div>
             )}
-
-            {/* cycle status — luôn thấy dù đang tab nào */}
-            {cfg.on && countdown != null && (
-              <p className="text-[11px] text-zinc-500">
-                {countdown < 120
-                  ? t(lang, "auto.cycle.next", { s: countdown })
-                  : t(lang, "auto.cycle.nextH", { t: fmtLeft(countdown) })}
-                {status && <span className="font-mono text-zinc-400">· {status}</span>}
-              </p>
-            )}
-            {!cfg.on && status && <p className="font-mono text-[11px] text-zinc-500">{status}</p>}
 
           </CardContent>
         </Card>

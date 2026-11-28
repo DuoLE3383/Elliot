@@ -2669,6 +2669,7 @@ export function engineSnapshot(): {
 } {
   const { p, v } = eng();
   return {
+    ...( { lastGatePass: (v as any).lastGatePass ?? null, lastGateBlock: (v as any).lastGateBlock ?? null } as any ),
     synced: p.syncedAt != null,
     syncedAt: p.syncedAt,
     cfg: p.cfg,

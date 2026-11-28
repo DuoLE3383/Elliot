@@ -34,7 +34,9 @@ export function decideLiquidShort(
   breadthMin: number,
   interval = "1d"
 ): LiquidDecision {
-  if (breadth !== null && breadth >= breadthMin)
+  if (breadth === null)
+    return { action: "WAIT", reason: "breadth null - no SHORT khi khong do duoc thi truong" };
+  if (breadth >= breadthMin)
     return { action: "WAIT", reason: `RISK_ON (breadth ${breadth}%) - no SHORT while market recovers` };
   const tfScale = { "1h": { rangeMin: 1.5, driftMax: 10 }, "4h": { rangeMin: 2.5, driftMax: 15 }, "1d": { rangeMin: 3.0, driftMax: 25 } } as Record<string, { rangeMin: number; driftMax: number }>;
   const scale = tfScale[interval] ?? tfScale["1d"];
@@ -45,6 +47,12 @@ export function decideLiquidShort(
   const dist = detectDistribution(d);
   if (!up && !dist)
     return { action: "WAIT", reason: "no Upthrust / Distribution - waiting for distribution confirmation" };
+  // CHAT DIST: dist 1 minh (bias + vol kho) chua du - phai dong DUOI resistance moi la breakdown that
+  if (!up && dist) {
+    const lastC = Number((d[d.length-1] as any)?.close ?? (d[d.length-1] as any)?.c ?? 0);
+    const res = (range as any)?.resistance ?? 0;
+    if (!res || lastC >= res) return { action: "WAIT", reason: `Distribution chua breakdown - close ${lastC} van >= resistance ${res}` };
+  }
   const last: any = d[d.length - 1];
   const entry = Number(last?.close ?? last?.c ?? last?.closePrice ?? 0);
   if (!entry || entry <= 0) return { action: "WAIT", reason: "invalid entry price" };
@@ -68,6 +76,13 @@ export function decideLiquidShort(
 // ─── Scheduler entry — mirror C, nhưng SHORT ───
 let _liquidTimer: any = null;
 let _liquidStatus = { state: "STANDBY", reason: "not scanned yet", lastScan: "" };
+let _lastDOpenAt = 0; // cooldown D: 15 phut / 1 lenh
+export function gateLiquidForLong(d: any[], breadth: number | null, interval = "1d"): { pass: boolean; reason: string } {
+  const dec = decideLiquidShort(d, breadth, 60, interval);
+  if (dec.action === "SHORT") return { pass: false, reason: `D Liquid: ${dec.reason} - block LONG` };
+  return { pass: true, reason: `D Liquid: ${dec.reason} - pass LONG` };
+}
+
 export function liquidEngineStatus() { return { ..._liquidStatus }; }
 export async function startLiquidEngine(symbols: string[]) {
   console.log(`[liquid] engine D starting — ${symbols.length} symbol (từ Universe rank) 1d, lev 3, stake 10%, SHORT phân phối`);
@@ -90,9 +105,19 @@ export async function startLiquidEngine(symbols: string[]) {
         let exitKind: string | null = null;
         if (mark <= o.tpPrice) exitKind = "tp";
         else if (mark >= o.stopPrice) exitKind = "sl";
+        // TRAILING D: theo doi day thap nhat (peak), hoi len 2% tu day + dang lai -> chot
+        else {
+          const peakLow = (o as any).peak && (o as any).peak > 0 ? (o as any).peak : mark;
+          const newPeak = Math.min(peakLow, mark);
+          if (newPeak !== peakLow) { try { await db.liquidBook.update({ where: { id: o.id }, data: { peak: newPeak } }); } catch {} }
+          const profitPct = -movePct * 3;
+          if (profitPct > 2 && mark >= newPeak * 1.02) exitKind = "trail";
+          // TIME-EXIT: qua 72h khong TP/SL -> dong, khong treo mai
+          else if (Date.now() - new Date(o.entryTime).getTime() > 72 * 3600 * 1000) exitKind = "time";
+        }
         if (exitKind) {
           const pnlPct = -movePct * 3 - (0.05 * 3 * 2) // feeRoi(3) = 0.05*lev*2, giong B/C; // lev 3, SHORT: gia giam -> pnl duong
-          const marginD = Number((o as any).stakeAmt ?? 0); const capAfterD = await settleToWallet(marginD, pnlPct); await db.liquidBook.update({ where: { id: o.id }, data: { status: "closed", exitPrice: mark, exitTime: new Date(), exitKind, exitReason: exitKind === "tp" ? "TP RR 1.4" : "SL", movePct, pnlPct, stakeAmt: marginD } });
+          const marginD = Number((o as any).stakeAmt ?? 0); const capAfterD = await settleToWallet(marginD, pnlPct); await db.liquidBook.update({ where: { id: o.id }, data: { status: "closed", exitPrice: mark, exitTime: new Date(), exitKind, exitReason: exitKind === "tp" ? "TP RR 1.4" : exitKind === "trail" ? "Trailing 2% tu day" : exitKind === "time" ? "Time-exit 72h" : "SL", movePct, pnlPct, stakeAmt: marginD } });
           console.log(`[liquid] CLOSE ${exitKind.toUpperCase()} ${o.symbol} @ ${mark} · pnl ${pnlPct.toFixed(2)}%`);
           // D4 — Telegram CLOSE sổ D (fire-and-forget) — sổ D đã có chuỗi vốn +
           // phí round-trip, nên message đủ 4 dòng như A/C
@@ -112,16 +137,19 @@ export async function startLiquidEngine(symbols: string[]) {
     let breadth: number | null = null;
     try { const b: any = await (breadthPct as any)(list); breadth = b?.pct ?? null; } catch { breadth = null; }
     let lastReason = "scanning";
+    let openedThisScan = 0; // toi da 1 lenh D / scan
     const reasonCount: Record<string, number> = {};
     for (const tf of ["1h", "4h", "1d"]) for (const sym of list) {
       try {
-        const d = await fetchKlinesDirect(sym, tf, 120);
-        if (!d || d.length < 90) continue;
+        const d = await fetchKlinesDirect(sym, tf, 250); // D quet sau: detector can 201/220 nen
+        if (!d || d.length < 220) continue; // du nen cho ca 2 detector
         const dec = decideLiquidShort(d, breadth, 60, tf);
         lastReason = `${sym}: ${dec.reason}`;
         const key = dec.reason.split(" — ")[0].slice(0, 40);
         reasonCount[key] = (reasonCount[key] ?? 0) + 1;
-        if (dec.action === "SHORT") {
+        if (dec.action === "SHORT" && openedThisScan >= 1) { console.log(`[liquid] SKIP ${sym} - da mo 1 lenh D trong scan nay`); }
+        else if (dec.action === "SHORT" && Date.now() - _lastDOpenAt < 15 * 60 * 1000) { console.log(`[liquid] SKIP ${sym} - D cooldown 15p`); }
+        else if (dec.action === "SHORT") {
           const last: any = d[d.length - 1];
           const entry = Number(last?.close ?? last?.c ?? last?.closePrice ?? 0);
           if (entry > 0) {
@@ -129,7 +157,7 @@ export async function startLiquidEngine(symbols: string[]) {
             if (!existing) {
               const stopPrice = entry * (1 + dec.stopPct / 100);
               const tpPrice = entry * (1 - (dec.stopPct * 1.4) / 100);
-              const { getWallet } = await import("./staking"); const equityD = await getWallet(); const S = await stakeFromWallet(10); await db.liquidBook.create({ data: { symbol: sym, side: "SHORT", stakeAmt: S, trigger: ("[" + tf + "] " + dec.reason).slice(0, 80), score: 0, breadth, entryPrice: entry, status: "open", stopPrice, tpPrice } });
+              const { getWallet } = await import("./staking"); const equityD = await getWallet(); const S = await stakeFromWallet(10); _lastDOpenAt = Date.now(); openedThisScan++; await db.liquidBook.create({ data: { symbol: sym, side: "SHORT", stakeAmt: S, trigger: ("[" + tf + "] " + dec.reason).slice(0, 80), score: 0, breadth, entryPrice: entry, status: "open", stopPrice, tpPrice } });
               console.log(`[liquid] OPEN SHORT ${sym} [${tf}] @ ${entry} · SL ${stopPrice.toFixed(2)} · TP ${tpPrice.toFixed(2)} · ${dec.reason}`);
     const unifiedBalD = await readUnifiedSettled().then((u) => u.balance).catch(() => undefined);
     void tgSendMessage(
@@ -150,7 +178,7 @@ export async function startLiquidEngine(symbols: string[]) {
               console.log(`[liquid] SKIP ${sym} - already has open order`);
             }
           }
-          break;
+          if (openedThisScan >= 1) break;
         }
       } catch { continue; }
     }
