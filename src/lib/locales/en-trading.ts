@@ -129,5 +129,5 @@ export const enTrading: Record<string, string> = {
 "uni.add": "Add to watchlist",
 "uni.inList": "Already in watchlist",
 "open.strip.tip": "Click to open this position's pair + timeframe on the chart",
-"flow.hint": "Deduction map: current runs along the arrows · processing nodes glow with a halo and their feed line runs hot · click a node → the page auto-expands that stage, scrolls to it and flashes",
+"flow.hint": "Closed-trade outcomes feed model training and risk lessons; reliability is historical monitoring, not a live gate. Validated strategy changes guide future engine cycles.",
 };

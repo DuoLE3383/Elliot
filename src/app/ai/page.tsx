@@ -552,20 +552,20 @@ export default function AiPage() {
   const winRate = data && data.autoStats.closed > 0 ? (data.autoStats.wins / data.autoStats.closed) * 100 : null;
   const unsynced = data?.engine ? !data.engine.synced : false;
 
-  // 0.2.85 — trạng thái "đang suy diễn/xử lý" cho PipeMap: engine đang scan,
-  // LLM vừa ra verdict (<10 phút) hoặc đang test/dive, vòng evo đang chạy
-  const engineBusy = /scanning/i.test(data?.engine?.cycle?.status ?? "") || loading;
+  const engineBusy = /scanning/i.test(data?.engine?.cycle?.status ?? "");
   const llmLastFresh = at > 0 && !!data?.engine?.llmLast && at - data.engine.llmLast.at < 10 * 60_000;
 
-  // node PipeMap — id = element id của trạm; "settings" = mở popup
-  const aiFlowNodes: PipeNodeDef[] = [
-    { id: "ai-data", label: t(lang, "ai.node.data.t"), sub: t(lang, "ai.node.data.sub"), tone: "sky", active: loading },
-    { id: "ai-data", label: t(lang, "ai.node.train.t"), sub: t(lang, "ai.node.train.sub"), tone: "violet", active: loading },
-    { id: "ai-rel", label: t(lang, "ai.node.rel.t"), sub: t(lang, "ai.node.rel.sub"), tone: "blue", active: loading },
+  const aiLoopNodes: PipeNodeDef[] = [
+    { id: "ai-data", label: t(lang, "ai.node.data.t"), sub: t(lang, "ai.node.data.sub"), tone: "sky" },
+    { id: "ai-data", label: t(lang, "ai.node.train.t"), sub: t(lang, "ai.node.train.sub"), tone: "violet" },
+    { id: "ai-rel", label: t(lang, "ai.node.rel.t"), sub: t(lang, "ai.node.rel.sub"), tone: "blue" },
     { id: "ai-engine", label: t(lang, "ai.node.engine.t"), sub: t(lang, "ai.node.engine.sub"), tone: "emerald", active: engineBusy },
-    { id: "ai-llm", label: t(lang, "ai.node.llm.t"), sub: t(lang, "ai.node.llm.sub"), tone: "teal", active: llmTestBusy || statsDiveBusy || llmLastFresh },
+    { id: "ai-llm", label: t(lang, "ai.node.llm.t"), sub: t(lang, "ai.node.llm.sub"), tone: "teal", active: llmTestBusy },
     { id: "ai-autopsy", label: t(lang, "ai.node.autopsy.t"), sub: t(lang, "ai.node.autopsy.sub"), tone: "rose" },
-    { id: "ai-evo", label: t(lang, "ai.node.evo.t"), sub: t(lang, "ai.node.evo.sub"), tone: "indigo", active: evoBusy || !!evo?.active },
+    { id: "ai-evo", label: t(lang, "ai.node.evo.t"), sub: t(lang, "ai.node.evo.sub"), tone: "indigo", active: evoBusy },
+  ];
+
+  const aiToolNodes: PipeNodeDef[] = [
     { id: "ai-dive", label: t(lang, "ai.node.dive.t"), sub: t(lang, "ai.node.dive.sub"), tone: "fuchsia", active: statsDiveBusy },
     { id: "settings", label: t(lang, "ai.node.settings.t"), sub: t(lang, "ai.node.settings.sub"), tone: "zinc" },
   ];
@@ -635,19 +635,15 @@ export default function AiPage() {
         </div>
       </header>
 
-      <div className="space-y-4 p-3 sm:p-5">
-        {/* ── 0.2.85 — PipeMap: sơ đồ suy diễn AI — line điện chạy theo hướng
-            mũi tên; node đang suy diễn glow + halo; bấm node → trạm tự mở;
-            node Settings mở popup.
-            Layout: map chiếm 3/4 bề ngang, 1/4 bên phải là rail trạng thái
-            vòng AI (bấm dòng = bấm node trên map) — mobile xếp dọc ── */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
-          <Card className="border-zinc-800 bg-zinc-900/60">
-            <CardContent className="py-3">
-              <PipeMap nodes={aiFlowNodes} onNodeClick={goTo} hint={t(lang, "flow.hint")} />
+      <div className="grid items-start gap-3 p-3 sm:p-5 lg:grid-cols-[minmax(0,30fr)_minmax(0,51fr)_minmax(0,18fr)]">
+        {/* Stage list, circular process flow, and AI loop rail; mobile stacks. */}
+        <div className="contents">
+          <Card className="order-2 min-w-0 border-zinc-800 bg-zinc-900/60 lg:col-start-2 lg:row-start-1 lg:order-none lg:h-[calc(100dvh-180px)]">
+            <CardContent className="min-w-0 py-3">
+              <PipeMap nodes={aiLoopNodes} onNodeClick={goTo} hint={t(lang, "flow.hint")} />
             </CardContent>
           </Card>
-          <Card className="border-zinc-800 bg-zinc-900/60">
+          <Card className="order-3 min-w-0 border-zinc-800 bg-zinc-900/60 lg:col-start-3 lg:row-start-1 lg:order-none lg:h-[calc(100dvh-180px)]">
             <CardContent className="py-3">
               <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-500">
                 <BrainCircuit className="h-3.5 w-3.5 text-teal-400" />
@@ -662,7 +658,7 @@ export default function AiPage() {
                 </p>
               ) : null}
               <ul className="mt-2 space-y-1">
-                {aiFlowNodes.map((nd, i) => {
+                {aiLoopNodes.map((nd, i) => {
                   const col = RAIL_TONE[nd.tone];
                   return (
                     <li key={`${nd.id}-rail-${i}`}>
@@ -693,27 +689,55 @@ export default function AiPage() {
                   );
                 })}
               </ul>
+              <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-600">Tools</p>
+              <ul className="mt-1 space-y-1">
+                {aiToolNodes.map((nd, i) => {
+                  const col = RAIL_TONE[nd.tone];
+                  return (
+                    <li key={`${nd.id}-tool-${i}`}>
+                      <button
+                        type="button"
+                        onClick={() => goTo(nd.id)}
+                        className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-zinc-800/60 ${
+                          nd.active ? "bg-zinc-800/80" : ""
+                        }`}
+                      >
+                        <span
+                          aria-hidden
+                          className={`h-2 w-2 shrink-0 rounded-full ${nd.active ? "animate-pulse" : ""} ${nd.dim ? "opacity-40" : ""}`}
+                          style={{ background: col, boxShadow: nd.active ? `0 0 8px ${col}` : undefined }}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className={`block truncate text-[12px] font-semibold leading-tight ${nd.active ? "text-zinc-100" : "text-zinc-300"}`}>
+                            {nd.label}
+                          </span>
+                          <span className="block truncate text-[10px] leading-tight text-zinc-500">{nd.sub}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </CardContent>
           </Card>
         </div>
 
-        {/* nút gom/mở toàn bộ — mặc định trang thu gọn cho hết dàn trải */}
-        <div className="flex items-center justify-end">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 gap-1 px-2 text-[11px] text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
-            onClick={() => {
-              const next: Record<string, boolean> = {};
-              if (!allOpen) for (const id of AI_STAGE_IDS) next[id] = true;
-              setOpen(next);
-            }}
-          >
-            {allOpen ? t(lang, "ui.collapseAll") : t(lang, "ui.expandAll")}
-          </Button>
-        </div>
+        <section className="order-1 min-w-0 space-y-2 lg:col-start-1 lg:row-start-1 lg:order-none lg:h-[calc(100dvh-180px)] lg:overflow-y-auto rail-scroll">
+          <div className="sticky top-0 z-10 flex items-center justify-end bg-[#020617]/90 py-1 backdrop-blur">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 gap-1 px-2 text-[11px] text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
+              onClick={() => {
+                const next: Record<string, boolean> = {};
+                if (!allOpen) for (const id of AI_STAGE_IDS) next[id] = true;
+                setOpen(next);
+              }}
+            >
+              {allOpen ? t(lang, "ui.collapseAll") : t(lang, "ui.expandAll")}
+            </Button>
+          </div>
 
-        <div className="space-y-2">
           {/* ── Trạm 1+2 · Dữ liệu đã học (runs + champions) ── */}
           <Stage
             id="ai-data"
@@ -1354,7 +1378,7 @@ export default function AiPage() {
               </div>
             </div>
           </Stage>
-        </div>
+        </section>
       </div>
 
       {/* ── Settings popup (0.2.76) — mọi thứ chỉnh được sống ở đây, không còn

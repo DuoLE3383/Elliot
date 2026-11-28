@@ -1,19 +1,6 @@
 "use client";
 
-// ─── PipeMap — sơ đồ suy diễn hình chữ S (0.2.85, thay FlowMap 0.2.84) ───────
-// Yêu cầu user: line sáng CHẠY rõ ràng về các modal/chức năng liên quan, node
-// đang suy diễn/xử lý PHÁT SÁNG. FlowMap cũ chỉ là hàng pill nối line 20px —
-// gần như vô hình → vẽ lại thành sơ đồ SVG thật:
-//  - 2 hàng zigzag (S-flow): hàng 1 chạy trái→phải, bò xuống mép phải, hàng 2
-//    chạy phải→trái. Toạ độ node tính từ danh sách → SSR/client giống hệt nhau.
-//  - Connector = đường elbow có DÒNG ĐIỆN CHẠY (dash trượt theo hướng vẽ, CSS
-//    thuần — cùng ngôn ngữ circuit nền 0.2.83) + mũi tên chỉ hướng suy diễn.
-//    Line tô MÀU CỦA NODE ĐÍCH — điện "đổ về" nơi nó nối.
-//  - Node ĐANG XỬ LÝ (active): viền + glow drop-shadow + halo nhấp nháy; line
-//    VÀO nó chuyển xung nhanh dày hơn → nhìn là biết đang suy diễn tới đâu.
-//  - Bấm node → onNodeClick(id): trang tự MỞ accordion trạm đó, cuộn tới và
-//    phát vòng sáng; id đặc biệt có thể mở popup / nhảy trang khác.
-// Không measure DOM, không random — render máy chủ = máy khách.
+// Circular feedback map with deterministic geometry for matching server/client renders.
 
 export type PipeTone =
   | "cyan"
@@ -57,18 +44,30 @@ const C: Record<PipeTone, string> = {
   zinc: "#a1a1aa",
 };
 
-// hình học lưới (viewBox 1000 — svg scale theo bề rộng, mobile cuộn ngang)
-const PAD = 10;
-const NW = 170; // bề rộng node
-const NH = 54; // bề cao node
-const GAP_Y = 38; // khoảng dọc 2 hàng (chỗ bò xuống)
+const NW = 220;
+const NH = 70;
 const W = 1000;
+const H = 650;
+const CX = W / 2;
+const CY = H / 2;
+const RX = 340;
+const RY = 235;
 
 interface Conn {
   d: string;
   col: string;
   hot: boolean;
   arrow: string;
+}
+
+function edgePoint(origin: { x: number; y: number }, target: { x: number; y: number }) {
+  const dx = target.x - origin.x;
+  const dy = target.y - origin.y;
+  const scale = Math.min(
+    dx === 0 ? Number.POSITIVE_INFINITY : NW / 2 / Math.abs(dx),
+    dy === 0 ? Number.POSITIVE_INFINITY : NH / 2 / Math.abs(dy),
+  );
+  return { x: origin.x + dx * scale, y: origin.y + dy * scale };
 }
 
 export function PipeMap({
@@ -81,59 +80,62 @@ export function PipeMap({
   hint?: string;
 }) {
   const n = nodes.length;
-  const slots = Math.ceil(n / 2); // mỗi hàng tối đa `slots` node
-  const gapX = slots > 1 ? (W - 2 * PAD - slots * NW) / (slots - 1) : 0;
-  const rowY = [PAD, PAD + NH + GAP_Y];
-  const H = rowY[1] + NH + PAD;
-
-  // toạ độ node: hàng 1 trái→phải, hàng 2 PHẢI→TRÁI (hình chữ S)
+  const step = n > 0 ? (Math.PI * 2) / n : 0;
   const pos = nodes.map((_, i) => {
-    if (i < slots) return { x: PAD + i * (NW + gapX), y: rowY[0] };
-    const j = i - slots;
-    return { x: W - PAD - NW - j * (NW + gapX), y: rowY[1] };
+    const angle = -Math.PI / 2 + i * step;
+    return {
+      x: CX + RX * Math.cos(angle),
+      y: CY + RY * Math.sin(angle),
+      angle,
+    };
   });
 
-  // connector i → i+1: ngang trong hàng, bò xuống ở.rung hàng
   const conns: Conn[] = [];
-  for (let i = 0; i < n - 1; i++) {
-    const b = nodes[i + 1];
-    const pa = pos[i];
-    const pb = pos[i + 1];
-    const col = C[b.tone];
-    const hot = !!b.active;
-    if (i === slots - 1) {
-      // bò xuống: đáy node cuối hàng 1 → đỉnh node đầu hàng 2
-      const x1 = pa.x + NW / 2;
-      const y1 = pa.y + NH;
-      const x2 = pb.x + NW / 2;
-      const y2 = pb.y;
-      const midY = pa.y + NH + GAP_Y / 2;
-      const d =
-        Math.abs(x1 - x2) < 1
-          ? `M ${x1} ${y1} V ${y2}`
-          : `M ${x1} ${y1} V ${midY} H ${x2} V ${y2}`;
-      conns.push({ d, col, hot, arrow: `${x2},${y2} ${x2 - 5},${y2 - 8} ${x2 + 5},${y2 - 8}` });
-    } else if (i < slots - 1) {
-      // hàng 1: chạy sang phải
-      const y = pa.y + NH / 2;
-      const x1 = pa.x + NW;
-      const x2 = pb.x;
-      conns.push({ d: `M ${x1} ${y} H ${x2}`, col, hot, arrow: `${x2},${y} ${x2 - 8},${y - 5} ${x2 - 8},${y + 5}` });
-    } else {
-      // hàng 2: chạy sang trái
-      const y = pa.y + NH / 2;
-      const x1 = pa.x;
-      const x2 = pb.x + NW;
-      conns.push({ d: `M ${x1} ${y} H ${x2}`, col, hot, arrow: `${x2},${y} ${x2 + 8},${y - 5} ${x2 + 8},${y + 5}` });
+  if (n > 1) {
+    for (let i = 0; i < n; i++) {
+      const next = (i + 1) % n;
+      const from = pos[i];
+      const to = pos[next];
+      const fromEdge = edgePoint(from, to);
+      const toEdge = edgePoint(to, from);
+      const tangent = (angle: number) => {
+        const x = -RX * Math.sin(angle);
+        const y = RY * Math.cos(angle);
+        const length = Math.hypot(x, y);
+        return { x: x / length, y: y / length };
+      };
+      const fromTangent = tangent(from.angle);
+      const toTangent = tangent(from.angle + step);
+      const handle = Math.min(92, Math.hypot(to.x - from.x, to.y - from.y) * 0.3);
+      const control1 = { x: fromEdge.x + fromTangent.x * handle, y: fromEdge.y + fromTangent.y * handle };
+      const control2 = { x: toEdge.x - toTangent.x * handle, y: toEdge.y - toTangent.y * handle };
+      const directionLength = Math.hypot(toEdge.x - control2.x, toEdge.y - control2.y) || 1;
+      const direction = { x: (toEdge.x - control2.x) / directionLength, y: (toEdge.y - control2.y) / directionLength };
+      const arrowBase = { x: toEdge.x - direction.x * 13, y: toEdge.y - direction.y * 13 };
+      const normal = { x: -direction.y * 5, y: direction.x * 5 };
+      const col = C[nodes[next].tone];
+
+      conns.push({
+        d: `M ${fromEdge.x} ${fromEdge.y} C ${control1.x} ${control1.y}, ${control2.x} ${control2.y}, ${toEdge.x} ${toEdge.y}`,
+        col,
+        hot: !!nodes[next].active,
+        arrow: `${toEdge.x},${toEdge.y} ${arrowBase.x + normal.x},${arrowBase.y + normal.y} ${arrowBase.x - normal.x},${arrowBase.y - normal.y}`,
+      });
     }
   }
 
   return (
     <div>
       <div className="rail-scroll overflow-x-auto">
-        <div className="min-w-[840px]">
-          <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="pipeline map">
-            {/* line nền mờ cho liền mạch + dash chạy + mũi tên chỉ hướng */}
+        <div className="min-w-[600px]">
+          <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="AI feedback cycle">
+            <circle cx={CX} cy={CY} r={67} fill="#090d16" stroke="#2dd4bf" strokeOpacity={0.28} />
+            <text x={CX} y={CY - 4} textAnchor="middle" fontSize={13} fontWeight={700} letterSpacing={1.2} fill="#99f6e4">
+              FEEDBACK LOOP
+            </text>
+            <text x={CX} y={CY + 16} textAnchor="middle" fontSize={10} fill="#71717a">
+              OUTCOMES → NEXT CYCLE
+            </text>
             {conns.map((c, i) => (
               <g key={i}>
                 <path d={c.d} fill="none" stroke={c.col} strokeOpacity={0.15} strokeWidth={2.4} strokeLinecap="round" />
@@ -149,17 +151,14 @@ export function PipeMap({
                 <polygon points={c.arrow} fill={c.col} opacity={c.hot ? 0.95 : 0.55} />
               </g>
             ))}
-            {/* node */}
             {nodes.map((nd, i) => {
               const col = C[nd.tone];
               const p = pos[i];
-              // cy = tâm node theo TOẠ ĐỘ LOCAL (g đã translate tới p) — tính
-              // p.y vào đây sẽ offset kép, text hàng 2 trôi ra ngoài viewBox
               const cy = NH / 2;
               return (
                 <g
                   key={`${nd.id}-${i}`}
-                  transform={`translate(${p.x} ${p.y})`}
+                  transform={`translate(${p.x - NW / 2} ${p.y - NH / 2})`}
                   onClick={() => onNodeClick?.(nd.id)}
                   className="cursor-pointer"
                   style={{ filter: nd.active ? `drop-shadow(0 0 9px ${col})` : undefined }}
@@ -192,14 +191,14 @@ export function PipeMap({
                     x={NW / 2}
                     y={nd.sub ? cy - 3 : cy + 4.5}
                     textAnchor="middle"
-                    fontSize={13}
+                    fontSize={16}
                     fontWeight={700}
                     fill={nd.active ? col : "#e4e4e7"}
                   >
                     {nd.label}
                   </text>
                   {nd.sub && (
-                    <text x={NW / 2} y={cy + 13} textAnchor="middle" fontSize={9.5} fill={col} fillOpacity={0.85}>
+                    <text x={NW / 2} y={cy + 16} textAnchor="middle" fontSize={12} fill={col} fillOpacity={0.85}>
                       {nd.sub}
                     </text>
                   )}
