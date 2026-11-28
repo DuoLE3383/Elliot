@@ -203,6 +203,7 @@ interface EngineVolatile {
   tickers: Record<string, Ticker>;
   tickersAt: number;
   lastCycleStatus: string;
+  statusLog: { at: number; status: string; kind: "blocked" | "status" }[];
   lastGatePass: { symbol: string; interval: string; side: string; score: number; gate: string; gateName: string; at: number } | null;
   lastGateBlock: { symbol: string; interval: string; side: string; score: number; gate: string; gateName: string; reason: string; at: number } | null;
   lastCycleAt: number;
@@ -286,6 +287,7 @@ function defaults(): { p: EnginePersisted; v: EngineVolatile } {
       tickers: {},
       tickersAt: 0,
       lastCycleStatus: "",
+      statusLog: [],
       lastGatePass: null,
       lastGateBlock: null,
       lastCycleAt: 0,
@@ -317,6 +319,8 @@ function loadEngine(): void {
     if (!p0.books) p0.books = { a: true, c: true };
     if (!p0.live) p0.live = { on: false, confirmedAt: null };
     if (!p0.slPending) p0.slPending = null;
+    const v0 = g.__elliottEngine.v;
+    if (!Array.isArray(v0.statusLog)) v0.statusLog = [];
     setBooksFlags(p0.books);
     return;
   }
@@ -2664,10 +2668,20 @@ export function engineSnapshot(): {
   wyckoff: { breadth: number | null; status: string; tickAt: number };
   /** tổng tín hiệu tích luỹ per combo `SYM|TF` (bảng SignalTotal — 0.2.32) */
   signalTotals: Record<string, number>;
+  statusLog: EngineVolatile["statusLog"];
   /** trail per-trade `tradeId -> trail` (multi-position) — panel đọc trails, trail giữ lại cho tương thích cũ */
   trails: Record<string, any>;
 } {
   const { p, v } = eng();
+  const status = v.lastCycleStatus.trim();
+  const lastStatus = v.statusLog[v.statusLog.length - 1];
+  if (status && (lastStatus?.status !== status || lastStatus.at !== v.lastCycleAt)) {
+    const kind = /block|veto|no tradeable|chase guard|cooldown|error|failed|empty|skip|cancel/i.test(status)
+      ? "blocked"
+      : "status";
+    v.statusLog.push({ at: v.lastCycleAt || Date.now(), status, kind });
+    if (v.statusLog.length > 100) v.statusLog.splice(0, v.statusLog.length - 100);
+  }
   return {
     ...( { lastGatePass: (v as any).lastGatePass ?? null, lastGateBlock: (v as any).lastGateBlock ?? null } as any ),
     synced: p.syncedAt != null,
@@ -2680,6 +2694,7 @@ export function engineSnapshot(): {
     train: trainCache ?? { at: 0, total: 0, latest: [] },
     bcast: bcastCache ?? { at: 0, pass: 0, total: 0, cooldown: 0, rows: [] },
     cycle: { lastAt: v.lastCycleAt, status: v.lastCycleStatus, nextAt: p.nextCycleAt },
+    statusLog: v.statusLog,
     floors: dqfEffectiveSync(p.cfg),
     trails: (p as any).trailById ?? {},
     trail:
