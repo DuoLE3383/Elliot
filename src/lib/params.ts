@@ -24,7 +24,7 @@ export const BCAST_TOP_N = 2;
  *  chỉ dùng để tag ⚡NEW chứ không chặn re-pick — đây là bản vá. */
 export const BCAST_REPEAT_MS = 3 * 60 * 60_000;
 /** Chống tín hiệu tự mâu thuẫn — áp lực mua bán (taker) lệch hẳn phía bên kia
- *  thì loại: BUY khi áp lực mua ≤ 42% hay SELL khi áp lực mua ≥ 58% là đâm
+ *  thì type: BUY khi áp lực mua ≤ 42% hay SELL khi áp lực mua ≥ 58% là đâm
  *  vào phe đang áp đảo. */
 export const PRESSURE_FLOOR_LONG = 42; // BUY bị chặn khi áp lực mua ≤ 42%
 export const PRESSURE_CAP_SHORT = 58; // SELL bị chặn khi áp lực mua ≥ 58%
@@ -68,10 +68,11 @@ export const BCAST_ACC_MIN = 70;
 export const UNIVERSE_INTERVAL = "1h";
 /** Nhịp xếp hạng lại universe — mỗi 8 giờ. */
 export const UNIVERSE_SCAN_MS = 8 * 3_600_000;
-/** Độ dài cửa sổ chấm điểm — 240 nến 1h = 10 ngày giá đóng. */
+/** Độ dài cửa book chấm điểm — 240 nến 1h = 10 ngày giá đóng. */
 export const UNIVERSE_LOOKBACK_CANDLES = 10 * 24;
 /** Top N "trending pairs" công bố (UI card + Telegram + fallback watchlist). */
 export const UNIVERSE_TOP = 30;
+export const UNIVERSE_MIN_QUOTE_VOL_7D = 100_000_000;
 /** Số dòng hiển thị trong tin universe broadcast. */
 export const UNIVERSE_BCAST_TOP = 5;
 /** Số nến tối thiểu một cặp phải có trong scan mới đủ tư cách chấm rank. */
@@ -83,7 +84,7 @@ export const UNIVERSE_MIN_CANDLES = 55;
 /** Cặp + khung dùng tính thống kê Bull%/drift cho tin phiên. */
 export const SESS_SYMBOL = "BTCUSDT";
 export const SESS_INTERVAL = "1h";
-/** Số nến nạp cho thống kê — 5000 × 1h, cùng cửa sổ panel đang load. */
+/** Số nến nạp cho thống kê — 5000 × 1h, cùng cửa book panel đang load. */
 export const SESS_KLINE_COUNT = 5000;
 /** Báo TRƯỚC mở phiên bao nhiêu phút. */
 export const SESS_EARLY_MIN = 5;
@@ -141,9 +142,9 @@ export const TG_DD_ALERT = 5;
  *  và tín hiệu mạnh (0.70). Chỉnh runtime trên /ai. */
 export const FLIP_PROB_MIN = 0.62;
 
-/** SHORT CHỌN LỌC (0.2.87) — "rà sổ thấy SHORT thắng tệ hơn LONG": thị trường
+/** SHORT CHỌN LỌC (0.2.87) — "rà book thấy SHORT thắng tệ hơn LONG": thị trường
  *  crypto trôi lên dài hạn, SHORT cắm đầu theo tín hiệu "vừa đủ gate" là phần
- *  chảy máu lớn nhất của sổ. Vào lệnh SHORT MỚI (không phải flip — flip đã có
+ *  chảy máu lớn nhất của book. Vào lệnh SHORT MỚI (không phải flip — flip đã có
  *  FLIP_PROB_MIN riêng) phải chắc chắn theo phía ngắn tối thiểu mức này:
  *  confidence-toward-short = 1 − prob ≥ SHORT_PROB_MIN (0.60 = prob ≤ 0.40,
  *  tức chặt hơn sàn bias 0.44 một bậc). LONG giữ nguyên noise band — bất đối
@@ -173,7 +174,7 @@ export const TP_LEV_REF = 10;
  *  giữ nguyên R:R. */
 export const TP_LIQ_SAFE = 60;
 
-// ── 4b2 · EV GATE + TRẦN LỖ ROI (0.2.89) — từ audit sổ 08/11 (33 lệnh sạch) ──
+// ── 4b2 · EV GATE + TRẦN LỖ ROI (0.2.89) — từ audit book 08/11 (33 lệnh sạch) ──
 // Sổ sạch (sau vá 0.2.88) cho thấy lỗ KHÔNG nằm ở toán nữa mà nằm ở cấu trúc:
 // • LONG payoff 0.48 — TB thắng +8.49 ROI vs TB thua −17.76: TP hẹp hơn SL
 //   ~2.2 lần với WR 47% là kỳ vọng âm chắc chắn mỗi lệnh ~−5.4 ROI;
@@ -187,7 +188,7 @@ export const TP_LIQ_SAFE = 60;
 export const SL_ROI_MAX = 20;
 /** EV GATE — kỳ vọng ROI tối thiểu tại lối vào tính từ prob/tp/sl CỦA CHÍNH
  *  candidate: p×tp×lev − (1−p)×sl×lev − phí round-trip. Lệnh cấu trúc âm
- *  (TP mỏng + SL dày + prob không gánh nổi) chết ở cổng, không đợi sổ phán.
+ *  (TP mỏng + SL dày + prob không gánh nổi) chết ở cổng, không đợi book phán.
  *  ≤ −100 = tắt. */
 export const EV_GATE_MIN = 0;
 
@@ -257,20 +258,20 @@ export function clampStake(riskPct: number) {
   // L1 fix — MỘT điểm validate stake cho cả engine/flip/route/audit-repair.
   // Trước đây kẹp [5,10] (phần dư thiết kế 0.2.x) khiến RISK_CHOICES
   // [10,20,30,50] của panel bị bóp câm về 10% một cách im lặng, còn log lại
-  // đổ lỗi cho "trần RISK_MAX_STAKE 50%". Envelope chuẩn: [0.5 .. RISK_MAX_STAKE].
+  // đổ lỗi cho "cap RISK_MAX_STAKE 50%". Envelope chuẩn: [0.5 .. RISK_MAX_STAKE].
   const cap = pval("RISK_MAX_STAKE", RISK_MAX_STAKE);
   const v = Math.max(0.5, Math.min(cap, riskPct));
   if (v !== riskPct) console.warn(`[risk] clampStake ${riskPct}% -> ${v}% (envelope 0.5-${cap}%)`);
   return v;
 }
 /** Bù DCA có được phép không — tổng stake (đã cam + bù mới) phải nằm trong
- *  trần RISK_MAX_STAKE. eps chống sai số dấu phẩy động khi tổng == trần. */
+ *  cap RISK_MAX_STAKE. eps chống sai số dấu phẩy động khi tổng == trần. */
 export function allowDcaAdd(curStake: number, addStake: number): boolean {
   const cap = pval("RISK_MAX_STAKE", RISK_MAX_STAKE);
   return !(cap > 0 && curStake + addStake > cap + 1e-9);
 }
 
-// ── 4c · WYCKOFF GATE (0.2.96) — cổng cấu trúc cho lệnh LONG sổ B ───────────
+// ── 4c · WYCKOFF GATE (0.2.96) — cổng cấu trúc cho lệnh LONG book B ───────────
 // Port ĐÚNG phần đã walk-forward verify trên nến ngày crypto (07/11/2026,
 // ~19 symbol × 2.7 năm — scripts/verify-wyckoff-crypto.py):
 //   Gate Spring|SOS + breadth≥50 → +3.87%/58.7% vs baseline chop −0.14%/45.6%;
@@ -281,7 +282,7 @@ export function allowDcaAdd(curStake: number, addStake: number): boolean {
 export const WYCKOFF_GATE = true;
 /** Số nến NGÀY của zone range (bản verify dùng 90). */
 export const WY_RANGE_LOOKBACK = 60;
-/** Width range hợp lệ tối thiểu (% từ đáy tới đỉnh). */
+/** Width range hợp lệ tối thiểu (% từ bottom tới đỉnh). */
 export const WY_RANGE_MIN_W = 3;
 /** Width range hợp lệ tối đa (%). Verify: 45. */
 export const WY_RANGE_MAX_W = 60;
@@ -303,15 +304,15 @@ export const WY_BREADTH_TTL_MS = 30 * 60_000;
 
 // ── 4c′ · WYCKOFF GỐC — PHỄU 5 LỚP SỔ C (0.2.97) ────────────────────────────
 // Port 1-1 FunnelConfig (YoungCan-Wang/WyckoffTradingAgent core/wyckoff_engine.py)
-// lên crypto USDT-M. Tên key WYC_* để KHÁC hẳn bộ WY_* của cổng sổ B (4c):
-// cổng sổ B chỉ dùng phần đã verify; sổ C dùng ĐẦY ĐỦ phễu gốc theo thông số
+// lên crypto USDT-M. Tên key WYC_* để KHÁC hẳn bộ WY_* của cổng book B (4c):
+// cổng book B chỉ dùng phần đã verify; book C dùng ĐẦY ĐỦ funnel gốc theo thông số
 // production của repo gốc (LPS + Compression gốc để OFF → port giữ nguyên OFF).
 // Thích nghi crypto (ghi rõ từng chỗ trong wyckoff-engine.ts):
 //   · L1 "market cap / giá trị giao dịch" → quote volume 20 ngày (USDT)
 //   · L3 "top-5 ngành hot" → breadth regime RISK_ON (crypto không có ngành)
 //   · L5 thêm thoát breadth RISK_OFF (verify 07/11: SOS RISK_OFF −1.77%)
 
-/** Bật sổ C — phễu Wyckoff gốc (false = không quét, không vào lệnh mới; vị thế
+/** Bật book C — funnel Wyckoff gốc (false = không quét, không vào lệnh mới; vị thế
  *  đang mở vẫn được quản lý exit bình thường). */
 export const WYC_C_ON = true;
 /** L1 — quote volume trung bình 20 ngày ngày tối thiểu (USDT). Gốc:
@@ -331,7 +332,7 @@ export const WYC_RPS120_MIN = 70.0;
 export const WYC_RPS120_STRONG = 80.0;
 /** L3 — breadth tối thiểu để coi thị trường "cộng hưởng" (RISK_ON). */
 export const WYC_BREADTH_MIN = 50.0;
-/** L4 Spring — cửa sổ support (nến ngày, spring_support_window). */
+/** L4 Spring — cửa book support (nến ngày, spring_support_window). */
 export const WYC_SPRING_WINDOW = 60;
 /** L4 Spring — vol nến cuối ≥ ×trung bình 4 nến trước (spring_vol_ratio). */
 export const WYC_SPRING_VOL = 1.3;
@@ -346,17 +347,17 @@ export const WYC_SPRING_TR_DRIFT = 12.0;
 export const WYC_SOS_PCT = 6.0;
 /** L4 SOS — vol ratio tối thiểu vs 20 nến (sos_vol_ratio). */
 export const WYC_SOS_VOL = 3.0;
-/** L4 SOS — cửa sổ breakout ngày (sos_breakout_window). */
+/** L4 SOS — cửa book breakout ngày (sos_breakout_window). */
 export const WYC_SOS_BREAKOUT = 60;
 /** L4 SOS — dung sai breakout (sos_breakout_tolerance, 0.01 = 1%). */
 export const WYC_SOS_TOL = 0.01;
-/** L4 SOS — quantile volume (sos_vol_quantile trên cửa sổ 60). */
+/** L4 SOS — quantile volume (sos_vol_quantile trên cửa book 60). */
 export const WYC_SOS_VOL_Q = 0.95;
 /** L4 EVR — vol ratio (evr_vol_ratio). */
 export const WYC_EVR_VOL = 1.8;
 /** L4 EVR — biên độ "lao không thành công" tối đa ±% (evr_max_drop/rise). */
 export const WYC_EVR_MOVE = 2.0;
-/** L4 TrendPullback — cửa sổ (trend_pb_lookback). */
+/** L4 TrendPullback — cửa book (trend_pb_lookback). */
 export const WYC_TP_LOOKBACK = 10;
 /** L4 TrendPullback — pullback min/max % (trend_pb_min/max_pullback_pct). */
 export const WYC_TP_MIN = 5.0;
@@ -365,7 +366,7 @@ export const WYC_TP_MAX = 20.0;
 export const WYC_TP_VOL = 0.6;
 /** L5 — stop vốn: dưới đáy吸筹 thêm % (exit_stop_loss_pct = −7). */
 export const WYC_EXIT_SL_PCT = 7.0;
-/** L5 — trailing bật khi giá ≥ đáy × (1 + exit_trailing_active_pct/100 = 15%). */
+/** L5 — trailing bật khi giá ≥ bottom × (1 + exit_trailing_active_pct/100 = 15%). */
 export const WYC_TRAIL_ACT = 15.0;
 /** L5 — trailing stop = đỉnh 60n × (1 − exit_trailing_drawdown_pct/100 = 10%). */
 export const WYC_TRAIL_DD = 10.0;
@@ -389,11 +390,11 @@ export const WYC_UT_BIAS = 15.0;
  *  (dist_high_threshold_pct / dist_confirm_days / dist_vol_dry_ratio 0.5). */
 export const WYC_DIST_BIAS = 30.0;
 export const WYC_DIST_CONFIRM = 3;
-/** Nhịp quét sổ C (ms) — nến ngày nên 20 phút là đủ nhạy với ngày mới đóng. */
+/** Nhịp quét book C (ms) — nến ngày nên 20 phút là đủ nhạy với ngày mới đóng. */
 export const WYC_TICK_MS = 20 * 60_000;
-/** Stake sổ C mỗi lệnh (% vốn chuỗi sổ C) — như sổ A. */
+/** Stake book C mỗi lệnh (% vốn chuỗi book C) — như book A. */
 export const WYC_STAKE_PCT = 10;
-/** Đòn bẩy sổ C — gốc Wyckoff là spot cổ phiếu → lev 1. */
+/** Đòn bẩy book C — gốc Wyckoff là spot cổ phiếu → lev 1. */
 export const WYC_LEV = 1;
 
 // ── 4d · SELF-IMPROVE FALLBACK — bù chốt methodId reset (0.2.75) ───────────
@@ -401,12 +402,12 @@ export const WYC_LEV = 1;
 // → MỌI thay đổi knob (user chỉnh tay, agent tự +2 minScore, đổi tpMode 0.2.74)
 // đúc methodId MỚI, bộ đếm mẫu của method active về 0 và agent 6h ngủ đúng lúc
 // vốn đang chảy máu — LLM stats-dive phải "đề xuất thủ công" việc chính agent
-// sinh ra để làm. Cửa sổ gần (30 lệnh đóng mới nhất, qua mọi methodId) được
+// sinh ra để làm. Cửa book gần (30 lệnh đóng mới nhất, qua mọi methodId) được
 // quyền BÒ CHỈ ĐỂ SIẾT (minScore +2 / minAcc +1 / hạ risk bậc thang) khi đủ n
 // và expectancy < 0. KHÔNG BAO GIỜ restore risk qua fallback — nới lỏng phải
 // chứng minh dưới CHÍNH method đang chạy (method-pure).
 
-/** Ngưỡng n tối thiểu của cửa sổ gần để fallback có hiệu lực. 0 = tắt (chỉ
+/** Ngưỡng n tối thiểu của cửa book gần để fallback có hiệu lực. 0 = tắt (chỉ
  *  method-pure như trước 0.2.75). Mặc định 15 = đúng MIN_N_TIGHTEN — cùng độ
  *  chắc chắn tối thiểu agent vẫn yêu cầu khi đo method-pure. Chỉnh runtime
  *  nhóm "Champion–challenger" trên /ai. */
@@ -425,7 +426,7 @@ export const TICKERS_TTL = 30_000;
 // /api/stream mở MỘT luồng SSE cho mỗi tab: server bám websocket kline của
 // Binance futures (fstream) và đẩy phần đuôi nến về browser ~1 lần/giây; Node
 // không có WebSocket (18/20 cũ) thì tự rơi về REST poll. Client cũng nạp đè
-// toàn bộ klines định kỳ để vá lịch sử (cửa sổ 500 nến trượt đều).
+// toàn bộ klines định kỳ để vá lịch sử (cửa book 500 nến trượt đều).
 
 /** Nhịp gộp tin websocket rồi đẩy về client — 1s là "realtime" mắt thường
  *  trên khung ≥1m, đồng thời giữ số lần recompute engine trên mobile ở mức lành. */
@@ -575,7 +576,7 @@ export const CONF_W = 15;
 // ── 7b · COMBO MEMORY + CHAMPION CÔNG BẰNG + STAKE THEO TIN CẬY (0.2.86) ─────
 // Ba vòng phản hồi làm "train/xgb TÁC DỤNG vào lệnh kế tiếp" và dừng chảy máu:
 //
-//  • COMBO MEMORY — metrics train (AUC/ACC) không đo được hiệu quả LIVE; sổ
+//  • COMBO MEMORY — metrics train (AUC/ACC) không đo được hiệu quả LIVE; book
 //    dry-run mới là sự thật. Combo thua streak dài / net ROI gần nhất quá âm
 //    bị tạm loại khỏi vòng chọn lệnh (một dạng tự học khép kín).
 //  • CHAMP_WINDOW — champion cũ là best-ever SUỐT ĐỜI: một lần train "trúng
@@ -587,14 +588,14 @@ export const CONF_W = 15;
 //    trần stake của panel; dưới đó stake hạ về mức nền (giảm rủi ro những tín
 //    hiệu "vừa đủ gate").
 
-/** Streak lỗ liên tiếp của combo (theo sổ dry-run) bị TẠM LOẠI khỏi vòng chọn
+/** Streak lỗ liên tiếp của combo (theo book dry-run) bị TẠM LOẠI khỏi vòng chọn
  *  lệnh — combo đang "không hợp chế độ" thì đừng nhét lệnh mới vào. 0 = tắt. */
 export const MEM_LOSE_STREAK = 4;
 /** Net ROI (tổng %) của MEM_LOOKBACK lệnh đóng GẦN NHẤT cùng combo dưới mức
  *  này cũng bị tạm loại — streak bắt được chuỗi thua đều, floor bắt được chuỗi
  *  lỗ to lẻ tẻ. 0 = tắt. */
 export const MEM_NET_FLOOR = -12;
-/** Cửa sổ lệnh gần nhất dùng cho MEM_NET_FLOOR (mỗi combo). */
+/** Cửa book lệnh gần nhất dùng cho MEM_NET_FLOOR (mỗi combo). */
 export const MEM_LOOKBACK = 8;
 /** Champion = đỉnh AUC trong N lần chạy GẦN NHẤT mỗi combo (chỉ run difficulty
  *  0 — quét so quét). 0 = legacy all-time (so mọi run từ trước tới nay). */
@@ -669,23 +670,23 @@ export function pval<T>(key: string, def: T): T {
 
 // ── 10 · TUNE-2 "NÂNG CẤP CẤP 2" (0.3.0) — đúng 2 nhóm núm: RR + quality floor ─
 // Cấp 2 = bậc tinh chỉnh NHẸ: chỉ đụng tỉ lệ lãi/lỗ (RR) và sàn chất lượng tín
-// hiệu của BA sổ dry-run, KHÔNG đụng stake/đòn bẩy/logic engine. Mỗi sổ một cặp:
+// hiệu của BA book dry-run, KHÔNG đụng stake/đòn bẩy/logic engine. Mỗi book một cặp:
 //
-//   sổ A Vulcan  — RR leg  = VUL_ATR_STOP_MULT (stop = entry ∓ mult×ATR; nhánh
+//   book A Vulcan  — RR leg  = VUL_ATR_STOP_MULT (stop = entry ∓ mult×ATR; nhánh
 //                             thưởng là ROI ladder/trailing gốc — cố định)
 //                  floor   = VUL_VOL_FACTOR  (volume ≥ volMA20 × factor — lọc
 //                             breakout không có dòng tiền)
-//   sổ B Elliott — RR leg  = RR_TP_RATIO (dyn: TP = SL × ratio; TRƯỚC ĐÂY cứng
+//   book B Elliott — RR leg  = RR_TP_RATIO (dyn: TP = SL × ratio; TRƯỚC ĐÂY cứng
 //                             1.4 trong dynLevelsAtEntry — giờ thành tham số)
 //                  floor   = bộ ba minScore/minAuc/minAcc của Auto panel (cfg)
-//   sổ C Wyckoff — RR leg  = WYC_EXIT_SL_PCT (stop cấu trúc −x% đáy吸筹; nhánh
+//   book C Wyckoff — RR leg  = WYC_EXIT_SL_PCT (stop cấu trúc −x% đáy吸筹; nhánh
 //                             thưởng trailing gốc — cố định)
 //                  floor   = WYC_RPS50_MIN / WYC_RPS120_MIN (sàn độ mạnh tương
 //                             đối của coin trong universe)
 //
 // Tất cả đều pval() → override runtime (đề xuất cấp 2 ÁP bằng setOverride, hiệu
 // lực tick kế tiếp). RR sửa leg RỦI RO (A/C) vì nhánh thưởng của A/C là cấu
-// trúc chiến lược gốc; sổ B dyn ngược lại sửa leg THƯỞNG (ratio) vì SL đã đo
+// trúc chiến lược gốc; book B dyn ngược lại sửa leg THƯỞNG (ratio) vì SL đã đo
 // động theo ATR/heat/vol tại entry.
 
 /** Sổ B — TP = SL × ratio trong tpMode "dyn"/"auto" (mặc định giữ nguyên 1.4

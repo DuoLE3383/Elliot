@@ -19,6 +19,7 @@ export {
   UNIVERSE_LOOKBACK_CANDLES,
   UNIVERSE_SCAN_MS,
   UNIVERSE_TOP,
+  UNIVERSE_MIN_QUOTE_VOL_7D,
 } from "./params";
 import {
   UNIVERSE_BCAST_TOP,
@@ -26,6 +27,7 @@ import {
   UNIVERSE_LOOKBACK_CANDLES,
   UNIVERSE_SCAN_MS,
   UNIVERSE_TOP,
+  UNIVERSE_MIN_QUOTE_VOL_7D,
   pval,
 } from "./params";
 
@@ -45,6 +47,12 @@ export const UNIVERSE: readonly string[] = [
   "ETCUSDT", "UNIUSDT", "ONDOUSDT", "TAOUSDT", "RENDERUSDT", "POPCATUSDT",
   "GRASSUSDT", "PENDLEUSDT", "CRVUSDT", "LDOUSDT", "RUNEUSDT",
   "1000FLOKIUSDT", "1000BONKUSDT", "VIRTUALUSDT",
+  // widened - high-volume tier, Binance USDT-M Futures
+  "HBARUSDT", "XLMUSDT", "VETUSDT", "ICPUSDT", "KASUSDT", "STXUSDT",
+  "IMXUSDT", "ARUSDT", "THETAUSDT", "GRTUSDT", "ALGOUSDT", "SANDUSDT",
+  "MANAUSDT", "AXSUSDT", "CHZUSDT", "EGLDUSDT", "SNXUSDT", "COMPUSDT",
+  "MKRUSDT", "ZILUSDT", "GALAUSDT", "APEUSDT", "DYDXUSDT", "BLURUSDT",
+  "STRKUSDT", "ZKUSDT", "MOVEUSDT", "MEUSDT", "KAITOUSDT", "EIGENUSDT",
 ];
 
 /** ATR% at which the volatility term of the score saturates */
@@ -60,7 +68,11 @@ export interface UniverseRow {
   ret24h: number;
   /** log return over the full 10-day scan window (240 × 1h) */
   ret10d: number;
-  /** composite: 60% trend + 40% volatility (ATR% saturating at 5%) */
+  /** quote volume 7d from last 168 closed 1h candles (sum v*c) */
+  quoteVolume7d: number;
+  /** 0..1 log volume score: 7M -> 0, 700M -> 1 */
+  volScore: number;
+  /** composite: 40% trend + 30% volatility + 30% volume (ATR% saturating at 5%) */
   score: number;
 }
 
@@ -97,7 +109,7 @@ export function ret10dAt(k: Kline[]): number {
  * Trend score −1..1 of the last closed candle:
  *   60% — EMA20 vs EMA89 spread (±2.5% spread saturates; EMA89 từ 0.2.73 —
  *         chậm hơn EMA50 cũ nên xu hướng universe ít giật hơn)
- *   40% — close position in the 20-bar Donchian range (0=đáy → 1=đỉnh)
+ *   40% — close position in the 20-bar Donchian range (0=bottom → 1=đỉnh)
  * Pure function of closed candles only.
  */
 export function trendScore(k: Kline[]): number {
@@ -128,13 +140,23 @@ export function trendScore(k: Kline[]): number {
 export function scorePair(symbol: string, k: Kline[]): UniverseRow {
   const atrPct = atrPctAt(k);
   const trend = trendScore(k);
+  let quoteVolume7d = 0;
+  const n = k.length;
+  for (let j = Math.max(0, n - 169); j <= n - 2; j++) {
+    const c = k[j]?.c ?? 0;
+    const v = (k[j] as unknown as { v?: number }).v ?? 0;
+    if (c > 0 && v > 0) quoteVolume7d += v * c;
+  }
+  const volScore = clamp(Math.log10(Math.max(quoteVolume7d, 1) / 7_000_000) / 2, 0, 1);
   return {
     symbol,
     atrPct,
     trend,
     ret24h: ret24hAt(k),
     ret10d: ret10dAt(k),
-    score: Math.round((0.6 * trend + 0.4 * clamp(atrPct / ATR_SATURATION, 0, 1)) * 1000) / 1000,
+    score: Math.round((0.4 * trend + 0.3 * clamp(atrPct / ATR_SATURATION, 0, 1) + 0.3 * volScore) * 1000) / 1000,
+    quoteVolume7d: Math.round(quoteVolume7d),
+    volScore: Math.round(volScore * 1000) / 1000,
   };
 }
 
@@ -142,7 +164,8 @@ export function scorePair(symbol: string, k: Kline[]): UniverseRow {
  *  top đọc pval tại chỗ gọi — chỉnh UNIVERSE_TOP trên panel /ai có hiệu lực
  *  ở lần scan/broadcast kế tiếp, không cần restart. */
 export function rankUniverse(rows: UniverseRow[], top = pval("UNIVERSE_TOP", UNIVERSE_TOP)): UniverseRow[] {
-  return [...rows].sort((x, y) => y.score - x.score).slice(0, top);
+  const minVol = pval("UNIVERSE_MIN_QUOTE_VOL_7D", UNIVERSE_MIN_QUOTE_VOL_7D);
+  return [...rows].filter((r) => (r.quoteVolume7d ?? 0) >= minVol).sort((x, y) => y.score - x.score).slice(0, top);
 }
 
 /** 8-hour bucket counter — stable within a window, dedupe key for Telegram. */
