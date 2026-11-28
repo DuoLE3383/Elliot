@@ -1028,6 +1028,7 @@ export interface AutoState {
   opens?: AutoTradeRow[];
   pendings?: AutoTradeRow[];
   capital: number | null;
+  balance: number; // = capital (LOCK 1 von, frontend doc balance truoc)
   /** thời điểm lần "Reset vốn" gần nhất (null = chưa từng reset qua ví DryRunState) */
   resetAt?: string | null;
   /** vốn gốc sau lần reset gần nhất — hiển thị cạnh vốn hiện tại (0.2.86) */

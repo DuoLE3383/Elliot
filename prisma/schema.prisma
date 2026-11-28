@@ -116,6 +116,7 @@ model AutoTrade {
   score         Float?
   capitalBefore Float?
   capitalAfter  Float?
+  stakeAmt      Float? // S = stake da lock luc mo (single ledger)
   /** verdict của LLM Risk Officer LÚC VÀO LỆNH — go | skip | unreachable;
    *  null = lệnh mở trước 0.2.28 hoặc không qua LLM. Đi kèm autopsy để nhìn
    *  lại "risk officer duyệt go mà lệnh vẫn thua" một cách khách quan. */
@@ -301,6 +302,7 @@ model VulcanBook {
   roePct        Float?
   capitalBefore Float?
   capitalAfter  Float?
+  stakeAmt      Float? // S = stake da lock luc mo (single ledger)
   createdAt     DateTime  @default(now())
 
   @@index([symbol, status])
@@ -337,6 +339,7 @@ model WyckoffBook {
   pnlPct        Float? // lev 1 → ROE = move − phí
   capitalBefore Float?
   capitalAfter  Float?
+  stakeAmt      Float? // S = stake da lock luc mo (single ledger)
   createdAt     DateTime  @default(now())
 
   @@index([symbol, status])
@@ -373,6 +376,7 @@ model LiquidBook {
   pnlPct        Float?
   capitalBefore Float?
   capitalAfter  Float?
+  stakeAmt      Float? // S = stake da lock luc mo (single ledger)
   createdAt     DateTime  @default(now())
 
   @@index([symbol, status])

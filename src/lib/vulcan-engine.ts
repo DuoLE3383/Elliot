@@ -18,7 +18,7 @@ import { db } from "./db";
 import { tgSendMessage } from "./telegram-store";
 import { fmtPrice } from "./i18n";
 import { buildTradeHeader } from "./tg-msgs";
-import { bumpSettledWallet, readUnifiedSettled } from "./unified-balance";
+import { readUnifiedSettled } from "./unified-balance";
 import { stake as stakeFromWallet, settle as settleToWallet, getWallet } from "./staking";
 import { fetchKlinesDirect } from "./klines-direct";
 import { feeRoi, pval, VUL_ATR_STOP_MULT, VUL_VOL_FACTOR } from "./params";
@@ -50,6 +50,9 @@ function vulcanLiveParams(): VulcanParams {
     ...VULCAN_DEFAULTS,
     atrStopMult: pval("VUL_ATR_STOP_MULT", VUL_ATR_STOP_MULT),
     volFactor: pval("VUL_VOL_FACTOR", VUL_VOL_FACTOR),
+    trailArmRoi: pval("VUL_TRAIL_ARM_ROI", 4),
+    trailGapRoi: pval("VUL_TRAIL_GAP_ROI", 2),
+    trailLockRoi: pval("VUL_TRAIL_LOCK_ROI", 2),
   };
 }
 
@@ -106,14 +109,14 @@ export function decideVulcanLive(candles: Candle[], open: VulcanOpenState | null
     // 2) trailing — cập nhật đỉnh bằng nến hiện tại, siết stop cho các tick sau
     if (open.side === "LONG" && bar.h > state.peak) state.peak = bar.h;
     if (open.side === "SHORT" && (state.peak === 0 || bar.l < state.peak)) state.peak = bar.l;
-    // spec #1+#2+#3: arm 3% ROI, lock 2% ROI, trail gap 1% ROI (không phải % giá)
+    // TRAIL PARAMS - khong de so cung: arm / gap / lock lay tu p (Panel / env)
     const peakMovePct = open.side === "LONG"
       ? ((state.peak - open.entry) / open.entry) * 100
       : ((open.entry - state.peak) / open.entry) * 100;
     const peakRoi = peakMovePct * VULCAN_LEV;
-    if (!state.trailArmed && peakRoi >= 3) state.trailArmed = true;
+    if (!state.trailArmed && peakRoi >= (p.trailArmRoi ?? 4)) state.trailArmed = true;
     if (state.trailArmed) {
-      const stopRoi = Math.max(peakRoi - 1, 2);
+      const stopRoi = Math.max(peakRoi - (p.trailGapRoi ?? 2), (p.trailLockRoi ?? 2));
       const stopMovePct = stopRoi / VULCAN_LEV;
       const ts = open.side === "LONG"
         ? open.entry * (1 + stopMovePct / 100)
@@ -190,7 +193,7 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
       open.side === "LONG" ? (action.price - open.entry) / open.entry : (open.entry - action.price) / open.entry;
     const movePct = Math.round(raw * 100 * 100) / 100;
     const roePct = Math.round((movePct * VULCAN_LEV - feeRoi(VULCAN_LEV)) * 100) / 100;
-    const before = openRow.capitalBefore ?? (await vulcanChainHead());
+    const stakeAmt = (openRow as any).stakeAmt ?? 0;
     const after = await settleToWallet(stakeAmt, roePct);
     await db.vulcanBook.update({
       where: { id: openRow.id },
@@ -201,18 +204,18 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
         exitKind: action.exitKind,
         movePct,
         roePct,
-        capitalAfter: after,
+        stakeAmt,
       },
     });
     // settle qua staking.ts
-    console.log(`[vulcan] CLOSE ${open.side} ${symbol} @ ${action.price} (${action.exitKind}) move ${movePct}% ROI ${roePct}% vốn ${before}→${after}`);
+    console.log(`[vulcan] CLOSE ${open.side} ${symbol} @ ${action.price} (${action.exitKind}) move ${movePct}% ROI ${roePct}% vốn S=${stakeAmt} → B=${after}`);
     // D4 — Telegram CLOSE sổ A (fire-and-forget — lỗi mạng không chặn settlement)
     void tgSendMessage(
       [
         `CLOSE A - ${open.side} ${symbol}`,
         `Exit ${action.price} - ${action.exitKind.toUpperCase()} - So A Vulcan`,
         `Move ${movePct}% - ROI ${roePct}%`,
-        `Von ${before} -> ${after} (lev x${VULCAN_LEV}, stake ${VULCAN_STAKE_PCT}%)`,
+        `Von S=${stakeAmt} -> B=${after} (lev x${VULCAN_LEV}, stake ${VULCAN_STAKE_PCT}%)`,
       ].join(String.fromCharCode(10)),
       "HTML",
       { dedupeKey: `close:A:${openRow.id}` },
@@ -223,7 +226,9 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
   if (action.kind === "open" && !openRow) {
     // cờ sổ A tắt → chỉ quản lý exit, không mở lệnh mới (toggle chiến lược /auto)
     if (!bookAOn()) return;
-    const head = await vulcanChainHead();
+    // SINGLE LEDGER: tru stake THAT truoc create - chainHead cu bo
+    const head = await getWallet();
+    const S = await stakeFromWallet(VULCAN_STAKE_PCT);
     const created = await db.vulcanBook.create({
       data: {
         symbol,
@@ -234,7 +239,7 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
         stopPrice: action.stopPrice,
         peak: action.side === "LONG" ? kl[kl.length - 1].h : kl[kl.length - 1].l,
         trailArmed: false,
-        capitalBefore: head,
+        stakeAmt: S,
       },
     });
     console.log(`[vulcan] OPEN ${action.side} ${symbol} @ ${action.entry} stop ${action.stopPrice.toFixed(2)} (ATR×${vulcanLiveParams().atrStopMult}) vốn ${head} id=${created.id}`);

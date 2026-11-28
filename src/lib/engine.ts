@@ -103,8 +103,8 @@ import { loadScanState, saveScanState } from "./scan-state";
 import { effectiveChatId, effectiveToken, tgSendMessage } from "./telegram-store";
 import { pushAutoDigests } from "./autodigest";
 import { msgDca, msgLlmVeto, msgNear, msgOpen, msgTp1 } from "./tg-msgs";
-import { bumpSettledWallet, getLockedMargin, readUnifiedSettled } from "./unified-balance";
-import { settle as settleToWallet, getWallet } from "./staking";
+import { getLockedMargin, readUnifiedSettled } from "./unified-balance";
+import { settle as settleToWallet, getWallet, stake as stakeFromWallet } from "./staking";
 import { notifyClosed, tgMuted } from "./tg-alerts";
 import { enqueueJob, jobViews } from "./engine-jobs";
 import { directionalPnl, outcomeOf } from "./history";
@@ -203,6 +203,8 @@ interface EngineVolatile {
   tickers: Record<string, Ticker>;
   tickersAt: number;
   lastCycleStatus: string;
+  lastGatePass: { symbol: string; interval: string; side: string; score: number; gate: string; gateName: string; at: number } | null;
+  lastGateBlock: { symbol: string; interval: string; side: string; score: number; gate: string; gateName: string; reason: string; at: number } | null;
   lastCycleAt: number;
 }
 
@@ -284,6 +286,8 @@ function defaults(): { p: EnginePersisted; v: EngineVolatile } {
       tickers: {},
       tickersAt: 0,
       lastCycleStatus: "",
+      lastGatePass: null,
+      lastGateBlock: null,
       lastCycleAt: 0,
     },
   };
@@ -606,15 +610,15 @@ async function closeTradeDirect(
   else if (remPnl < -100) remPnl = -100;
   // 0.3.3 — hợp nhất phần đã bank tại TP1 (p1Pct đã sau phí riêng) với phần runner
   const pnlPct = combineClosePnl(row.p1Pct, row.p1Share, remPnl);
-  const capitalBefore = row.capitalBefore ?? 1000;
+  const stakeAmt = (row as any).stakeAmt ?? 0;
   const stakePct = row.stakePct ?? 100;
-  const delta = Math.round(capitalBefore * (stakePct / 100) * (pnlPct / 100) * 100) / 100;
-  const capitalAfter = Math.max(0, Math.round((capitalBefore + delta) * 100) / 100);
+  // SINGLE LEDGER: close lay S tu row.stakeAmt
+  // Guard status == "open" o dau ham da dam bao settle chi goi 1 lan / 1 lenh
+  const capitalAfter = await settleToWallet(stakeAmt, pnlPct).catch(() => 0); // settleClose -> B
   const updated = await db.autoTrade.update({
     where: { id },
-    data: { status: "closed", exitPrice, exitTime: new Date(), pnlPct, exitKind, capitalAfter, exitBasis: "last", exitTriggerPrice: triggerPrice, exitFillPrice: effExit },
+    data: { status: "closed", exitPrice, exitTime: new Date(), pnlPct, exitKind, exitBasis: "last", exitTriggerPrice: triggerPrice, exitFillPrice: effExit },
   });
-  await settleToWallet(capitalBefore * (stakePct / 100), pnlPct).catch(() => null); // staking.ts - tra stake + PnL
   // trailing state của lệnh vừa đóng hết giá trị — dọn ngay để snapshot không
   // hiển thị đỉnh cũ (new order có id khác thì updateTrail cũng tự reset)
   // trail/slPending per-trade cua lenh vua dong - dropTradeState ben duoi xoa
@@ -1565,11 +1569,11 @@ async function settlePendings(): Promise<void> {
       v.lastCycleStatus = `${trade.symbol} ${trade.interval} ${trade.side} @ ${trade.entryPrice} — PENDING 5 phút → STAKE (gate + touch pass)`;
       try {
         const stNow = await readAutoState();
-        await tgSendMessage(msgOpen(trade, Number(stNow.capital ?? pend.capitalBefore ?? 0), undefined, (await readUnifiedSettled().catch(() => null))?.balance), "HTML", { dedupeKey: `open:${pend.id}` });
+        await tgSendMessage(msgOpen(trade, Number(stNow.capital ?? 0), undefined, (await readUnifiedSettled().catch(() => null))?.balance), "HTML", { dedupeKey: `open:${pend.id}` });
       } catch (e) { console.error(`[engine] Telegram OPEN (pending promote) fail ${pend.symbol}:`, e); }
       console.log(`[engine] PENDING PROMOTE ${pend.symbol} ${pend.interval} ${pend.side} @ ${pend.entryPrice} — gate + touch pass after 5 min`);
     } else {
-      await db.autoTrade.update({ where: { id: pend.id }, data: { status: "closed", exitKind: "cancel_pending", exitPrice: live, exitTime: now, pnlPct: 0, capitalAfter: pend.capitalBefore, autopsy: JSON.stringify({ outcome: "cancel_pending", tag: "pending_cancel_5min", why: [`gatePass=${gatePass} touched=${touched} live=${live} entry=${pend.entryPrice} score=${fresh?.score ?? null} bias=${fresh?.bias ?? null}`, "pending expired after exactly 5 min — gate or price touch failed, no stake"], lesson: "pending_cancel_5min: do not re-enter same package immediately, office relearn" }) } });
+      await db.autoTrade.update({ where: { id: pend.id }, data: { status: "closed", exitKind: "cancel_pending", exitPrice: live, exitTime: now, pnlPct: 0, autopsy: JSON.stringify({ outcome: "cancel_pending", tag: "pending_cancel_5min", why: [`gatePass=${gatePass} touched=${touched} live=${live} entry=${pend.entryPrice} score=${fresh?.score ?? null} bias=${fresh?.bias ?? null}`, "pending expired after exactly 5 min — gate or price touch failed, no stake"], lesson: "pending_cancel_5min: do not re-enter same package immediately, office relearn" }) } });
       v.lastCycleStatus = `${pend.symbol} ${pend.interval} ${pend.side} — PENDING 5 phút → CANCEL (gate=${gatePass} touch=${touched})`;
       try { await tgSendMessage(`❌ CANCEL PENDING ${pend.symbol} ${pend.interval} ${pend.side} @ ${pend.entryPrice} — 5 phút hết, gate=${gatePass} touch=${touched}, no stake → office relearn`, "HTML", { dedupeKey: `cancel_pending:${pend.id}` }); } catch {}
       console.log(`[engine] PENDING CANCEL ${pend.symbol} ${pend.interval} ${pend.side} — gate=${gatePass} touch=${touched} after 5 min`);
@@ -1891,9 +1895,11 @@ async function cycleTick(): Promise<void> {
       if (liq.ok && !(liq as any).failOpen) {
         console.log(`[engine] INVERSE gate BLOCK LONG ${best.symbol} ${best.interval} - D pass: ${liq.reason}`);
         v.lastCycleStatus = `LONG ${best.symbol} blocked by INVERSE - D pass`;
+        v.lastGateBlock = { symbol: best.symbol, interval: best.interval, side: 'LONG', score: best.score, gate: 'D', gateName: 'Liquid', reason: liq.reason, at: Date.now() };
         return;
       }
       console.log(`[engine] INVERSE gate PASS LONG ${best.symbol} ${best.interval} - D fail / no signal: ${liq.reason} - sach, cho qua`);
+        v.lastGatePass = { symbol: best.symbol, interval: best.interval, side: 'LONG', score: best.score, gate: 'D', gateName: 'Liquid', at: Date.now() };
     }
     if (best.bias === "SHORT") {
       const wyUniverse = [...new Set([...p.pairs, ...(v.scan?.rows ?? []).map((r) => r.symbol)])];
@@ -1902,9 +1908,11 @@ async function cycleTick(): Promise<void> {
       if (wy.ok && !(wy as any).failOpen) {
         console.log(`[engine] INVERSE gate BLOCK SHORT ${best.symbol} ${best.interval} - C pass: ${wy.reason}`);
         v.lastCycleStatus = `SHORT ${best.symbol} blocked by INVERSE - C pass`;
+        v.lastGateBlock = { symbol: best.symbol, interval: best.interval, side: 'SHORT', score: best.score, gate: 'C', gateName: 'Wyckoff', reason: wy.reason, at: Date.now() };
         return;
       }
       console.log(`[engine] INVERSE gate PASS SHORT ${best.symbol} ${best.interval} - C fail / no signal: ${wy.reason} - sach, cho qua`);
+        v.lastGatePass = { symbol: best.symbol, interval: best.interval, side: 'SHORT', score: best.score, gate: 'C', gateName: 'Wyckoff', at: Date.now() };
     }
 
     // 2.5) LLM risk officer — silent. LLM CHẾT thì tuỳ tham số LLM_FAIL_CLOSED:
@@ -1999,6 +2007,8 @@ async function cycleTick(): Promise<void> {
         `[engine] stake ${c.riskPct}% → ${stakeUsed}% (${strong ? `trần RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}%` : `score ${best.score} < ngưỡng mạnh ${c.minScore + tierExtra} — tier nền ${tierMin}%`})`,
       );
     }
+    // SINGLE LEDGER: tru stake THAT truoc khi create - neu khong tru thi dong cong lai stake ma
+    const S = await stakeFromWallet(stakeUsed); // settleOpen -> S, B giu nguyen
     const created = await db.autoTrade.create({
       data: {
         status: "open", // MARK IMMEDIATE: entry = mark lúc vào, SL/TP suy ra từ entry này
@@ -2014,7 +2024,7 @@ async function cycleTick(): Promise<void> {
         acc: best.acc,
         auc: best.auc,
         score: best.score,
-        capitalBefore: capitalNow,
+        stakeAmt: S,
         methodId: methodIdOf(methodSnapshot(c, p.leverage)),
         // verdict LLM LÚC VÀO LỆNH — đi kèm lệnh để autopsy đối chiếu "risk
         // officer duyệt go mà lệnh vẫn thua" một cách khách quan (0.2.28).
@@ -2156,6 +2166,8 @@ async function tryFlip(open: AutoTradeRow, row: ScanRow, price: number): Promise
   if (stakeUsed < c.riskPct) {
     console.log(`[engine] stake (flip) ${c.riskPct}% → ${stakeUsed}% (trần RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}%)`);
   }
+  // SINGLE LEDGER (flip): lenh cu da settle o buoc truoc, gio tru stake lenh moi THAT
+  const SFlip = await stakeFromWallet(stakeUsed); // settleOpen flip -> SFlip
   const created = await db.autoTrade.create({
     data: {
       status: "open", // MARK IMMEDIATE (flip): entry = mark at flip
@@ -2171,7 +2183,7 @@ async function tryFlip(open: AutoTradeRow, row: ScanRow, price: number): Promise
       acc: row.acc,
       auc: row.auc,
       score: row.score,
-      capitalBefore: capitalNow,
+      stakeAmt: SFlip,
       methodId: methodIdOf(methodSnapshot(c, p.leverage)),
       // verdict LLM AT FLIP — đi kèm lệnh để autopsy đối chiếu sau này
       llmVerdict: lastVerdict ? lastVerdict.verdict : "unreachable",

@@ -63,10 +63,8 @@ export const msgOpen = (r: AutoTradeRow, equity: number, atrNote?: string, displ
   const x = r as any;
   const forced = x.methodId === "force";
   const noModel = (r.auc ?? 0) <= 0.5 && (r.acc ?? 0) <= 0;
-  // MARGIN BASE: the stake was sized from the trade's own capitalBefore, so show that,
-  // not the caller's equity snapshot (which can differ from the balance used at entry).
-  const base = r.capitalBefore && r.capitalBefore > 0 ? r.capitalBefore : equity;
-  const stake = (base * (r.stakePct ?? 100)) / 100;
+  // MARGIN = stakeAmt cua chinh lenh do. Khong dung capitalBefore.
+  const stake = (x as any).stakeAmt ?? (equity * (r.stakePct ?? 100)) / 100;
   const notional = stake * r.leverage;
   const rr = r.slPct > 0 ? r.tpPct / r.slPct : 0;
   const feeRt = feeRoi(r.leverage, 2);
@@ -80,8 +78,8 @@ export const msgOpen = (r: AutoTradeRow, equity: number, atrNote?: string, displ
   const lines = [
     ...buildTradeHeader("📡", forced ? "OPEN · FORCE" : "OPEN", r),
     `🎯 Entry <b>${fmtPrice(r.entryPrice)}</b>`,
-    `🛑 Stop Loss <b>${fmtPrice(slNow)}</b> (${r.side === "SHORT" ? "+" : "−"}${r.slPct.toFixed(2)}% price · ROI ${(-(r.slPct * r.leverage)).toFixed(2)}% if hit)`,
-    `🏁 Take Profit <b>${fmtPrice(tpNow)}</b> (${r.side === "SHORT" ? "−" : "+"}${r.tpPct.toFixed(2)}% price · ROI +${(r.tpPct * r.leverage).toFixed(2)}% if hit)`,
+    `🛑 Stop Loss <b>${fmtPrice(slNow)}</b> (ROI ${(-(r.slPct * r.leverage)).toFixed(2)}% if hit)`,
+    `🏁 Take Profit <b>${fmtPrice(tpNow)}</b> (ROI +${(r.tpPct * r.leverage).toFixed(2)}% if hit)`,
     "",
     `⚖️ Leverage ${levTxt(r.leverage)} · Stake ${r.stakePct ?? 100}% of Balance · Reward : Risk 1 : ${rr.toFixed(2)}`,
     `📦 Margin <b>${stake.toFixed(2)}</b> USDT · Position size ${notional.toFixed(2)} USDT`,
@@ -97,7 +95,7 @@ export const msgOpen = (r: AutoTradeRow, equity: number, atrNote?: string, displ
       : `📊 Model: ${probTxt(r.side, r.prob ?? 0)} · AUC ${(r.auc ?? 0).toFixed(2)} · ACC ${(r.acc ?? 0).toFixed(2)}% · Score ${(r.score ?? 0).toFixed(2)}`,
   );
   lines.push("");
-  lines.push(`💰 Balance <b>${(displayBalance ?? base).toFixed(2)}</b> USDT`);
+  lines.push(`💰 Balance <b>${(displayBalance ?? equity).toFixed(2)}</b> USDT`);
   if (walletInfo) lines.push(`🔒 Locked <b>${walletInfo.locked.toFixed(2)}</b> USDT · Available <b>${walletInfo.available.toFixed(2)}</b> USDT`);
   return lines.join("\n");
 };
@@ -114,6 +112,8 @@ const kindTag = (k: string | null): string =>
           : "MANUAL CLOSE ✋";
 
 export const msgClose = (r: AutoTradeRow, closed: number, winRate: number, netPnlPct: number, balanceAfter?: number): string => {
+  const x = r as any;
+  const equity = balanceAfter ?? 0;
   // pnlPct from settlement is AFTER FEES (0.2.77) — the sub-line shows how much
   // fee was deducted so the reader doesn't wonder why ROI is lower than the SL/TP table.
   const feeRt = feeRoi(r.leverage, 2);
@@ -123,11 +123,11 @@ export const msgClose = (r: AutoTradeRow, closed: number, winRate: number, netPn
   const slP = slPrice(r.side, r.entryPrice, r.slPct);
   const exP = r.exitPrice ?? 0;
   const slip = exP > 0 ? (r.side === "SHORT" ? ((exP - slP) / r.entryPrice) * 100 : ((slP - exP) / r.entryPrice) * 100) : 0;
-  const deltaUsdt = (r.capitalAfter ?? 0) - (r.capitalBefore ?? 0);
+  const deltaUsdt = ((x as any).stakeAmt ?? 0) * ((r as any).pnlPct ?? 0) / 100; // S x PnL%
   // Unified dry-run Balance AFTER this close (caller passes readUnifiedSettled).
   // Balance before = after - this trade's own delta, so the chain stays correct
-  // with concurrent opens. Fallback = per-trade capitalAfter (legacy).
-  const balAfter = balanceAfter ?? (r.capitalAfter ?? 0);
+  // balAfter = Balance B do caller truyen (Free + Locked). Khong tinh tu capitalAfter.
+  const balAfter = balanceAfter ?? equity;
   const balBefore = balAfter - deltaUsdt;
   return [
     ...buildTradeHeader("🤖", `AUTO #CLOSE · ${kindTag(r.exitKind).replace("TRAILING STOP", "#TRAIL STOP")}`, r),
@@ -171,8 +171,7 @@ export const msgDca = (
   max: number,
   trigger: "near" | "cross",
 ): string => {
-  const equity = r.capitalBefore ?? 0;
-  const stake = (equity * (r.stakePct ?? 100)) / 100;
+  const stake = (r as any).stakeAmt ?? 0; // S da luu luc mo
   const notional = stake * r.leverage;
   const roi = roiOf(r.side, r.entryPrice, dcaPrice, r.leverage);
   const movedPct = prevEntry > 0 ? Math.abs((dcaPrice - prevEntry) / prevEntry) * 100 : 0;
@@ -220,7 +219,7 @@ export const msgTp1 = (
       ? `🛡 Runner: Stop Loss moved up to <b>trail price</b> — banked profit locked`
       : `🛡 Runner: Stop Loss moved to <b>TP1 price</b> — the runner's profit now has a floor`,
     `🏁 Runner: letting profit run — trailing stop follows (locks 50% of the move) until the position ends. No hard TP2 close.`,
-    `📈 Now: Price ${fmtPrice(price)} · ROI ${roi >= 0 ? "+" : ""}${roi.toFixed(2)}% · SL floor ${r.tpPct.toFixed(2)}% price (TP1)`,
+    `📈 Now: Price ${fmtPrice(price)} · ROI ${roi >= 0 ? "+" : ""}${roi.toFixed(2)}% · SL floor ROI +${(r.tpPct * r.leverage).toFixed(2)}% (TP1)`,
   ].join("\n");
 };
 

@@ -30,6 +30,9 @@ export interface VulcanParams {
   roiLadder: Array<{ afterMin: number; movePct: number }>; // bậc chốt lời theo % GIÁ
   trailTriggerPct: number; // 2.0 — kích hoạt trailing khi lãi ≥ 2% giá
   trailGivebackPct: number; // 1.0 — trailing giữ lại phần lãi, nhường tối đa 1%
+  trailArmRoi: number; // 4 — ARM trail khi ROI >= 4%
+  trailGapRoi: number; // 2 — trail gap 2% ROI
+  trailLockRoi: number; // 2 — lock toi thieu 2% ROI
   leverage: number; // 5   — chiến lược gốc trả min(5, max_leverage)
   feePctSide: number; // 0.05 — % mỗi bên, khớp FEE_PCT của Elliot
   cooldownBars: number; // 3   — [chống ồn] nghỉ N nến sau khi đóng lệnh
@@ -45,8 +48,8 @@ export const VULCAN_DEFAULTS: VulcanParams = {
   volFactor: 1.5,
   volMaPeriod: 20,
   atrPeriod: 14,
-  atrStopMult: 2.0,
-  maxStopDistPct: 5,
+  atrStopMult: 1.5,
+  maxStopDistPct: 2.5,
   roiLadder: [
     { afterMin: 0, movePct: 8 },
     { afterMin: 60, movePct: 5 },
@@ -55,9 +58,12 @@ export const VULCAN_DEFAULTS: VulcanParams = {
   ],
   trailTriggerPct: 2,
   trailGivebackPct: 1,
+  trailArmRoi: 4,
+  trailGapRoi: 2,
+  trailLockRoi: 2,
   leverage: 5,
   feePctSide: 0.05,
-  cooldownBars: 3,
+  cooldownBars: 8,
   minHoldBars: 2,
 };
 

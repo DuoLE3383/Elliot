@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
       acc: num(body.acc, 0, 100, 0),
       auc: num(body.auc, 0, 1, 0.5),
       score: num(body.score, -1000, 1000, 0),
-      capitalBefore: Math.round(equityNow * 100) / 100,
+      stakeAmt: stakeAmtNow,
       methodId: typeof body.methodId === "string" && body.methodId ? body.methodId.slice(0, 64) : null,
     },
   });
@@ -194,8 +194,8 @@ export async function PATCH(req: NextRequest) {
           where: { id: u.id },
           data: {
             ...(u.pnlPct !== undefined ? { pnlPct: u.pnlPct } : {}),
-            ...(u.capitalBefore !== undefined ? { capitalBefore: u.capitalBefore } : {}),
-            ...(u.capitalAfter !== undefined ? { capitalAfter: u.capitalAfter } : {}),
+
+
             ...(u.stakePct !== undefined ? { stakePct: u.stakePct } : {}),
           },
         });
@@ -257,15 +257,14 @@ if (body.action !== "close") {
   // 0.3.3 — COMBINE CLOSE: lệnh đã qua TP1 partial → total ROI = share×p1 + (1−share)×rem
   const pnlPct = combineClosePnl(row.p1Pct, row.p1Share, remPnl);
 
-  const capitalBefore = row.capitalBefore ?? 1000;
+  const stakeAmtClose = (row as any).stakeAmt ?? 0;
   // SINGLE LEDGER: dong tra stake + PnL qua staking (doi xung voi POST open stake)
   const stakePct = row.stakePct ?? 100;
-  const stakeAmtClose = Math.round(capitalBefore * (stakePct / 100) * 100) / 100;
-  const capitalAfter = await settleToWallet(stakeAmtClose, pnlPct);
+  const capitalAfter = await settleToWallet(stakeAmtClose, pnlPct); // settleClose -> B
 
   const updated = await db.autoTrade.update({
     where: { id },
-    data: { status: "closed", exitPrice, exitTime: new Date(), pnlPct, exitKind, capitalAfter },
+    data: { status: "closed", exitPrice, exitTime: new Date(), pnlPct, exitKind },
   });
   // giải phẫu lệnh đóng thủ công cũng như lệnh engine đóng — fire-and-forget
   void autopsyClosedTrade(updated);

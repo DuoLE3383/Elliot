@@ -13,7 +13,7 @@ import { db } from "./db";
 import { tgSendMessage } from "./telegram-store";
 import { fmtPrice } from "./i18n";
 import { buildTradeHeader } from "./tg-msgs";
-import { bumpSettledWallet, readUnifiedSettled } from "./unified-balance";
+import { readUnifiedSettled } from "./unified-balance";
 import { stake as stakeFromWallet, settle as settleToWallet } from "./staking";
 
 // Pair lấy từ pair scan / Universe — KHÔNG hardcode, KHÔNG fallback.
@@ -92,7 +92,7 @@ export async function startLiquidEngine(symbols: string[]) {
         else if (mark >= o.stopPrice) exitKind = "sl";
         if (exitKind) {
           const pnlPct = -movePct * 3 - (0.05 * 3 * 2) // feeRoi(3) = 0.05*lev*2, giong B/C; // lev 3, SHORT: gia giam -> pnl duong
-          const capBeforeD = Number((o as any).capitalBefore ?? 1000); const marginD = capBeforeD * 0.10; const capAfterD = await settleToWallet(marginD, pnlPct); await db.liquidBook.update({ where: { id: o.id }, data: { status: "closed", exitPrice: mark, exitTime: new Date(), exitKind, exitReason: exitKind === "tp" ? "TP RR 1.4" : "SL", movePct, pnlPct, capitalAfter: Math.round(capAfterD * 100) / 100 } });
+          const marginD = Number((o as any).stakeAmt ?? 0); const capAfterD = await settleToWallet(marginD, pnlPct); await db.liquidBook.update({ where: { id: o.id }, data: { status: "closed", exitPrice: mark, exitTime: new Date(), exitKind, exitReason: exitKind === "tp" ? "TP RR 1.4" : "SL", movePct, pnlPct, stakeAmt: marginD } });
           console.log(`[liquid] CLOSE ${exitKind.toUpperCase()} ${o.symbol} @ ${mark} · pnl ${pnlPct.toFixed(2)}%`);
           // D4 — Telegram CLOSE sổ D (fire-and-forget) — sổ D đã có chuỗi vốn +
           // phí round-trip, nên message đủ 4 dòng như A/C
@@ -101,7 +101,7 @@ export async function startLiquidEngine(symbols: string[]) {
               `CLOSE D - ${o.symbol} SHORT`,
               `Exit ${mark} - ${exitKind.toUpperCase()} - So D Liquid`,
               `Move ${movePct.toFixed(2)}% - ROI ${pnlPct.toFixed(2)}%`,
-              `Von ${capBeforeD.toFixed(2)} -> ${capAfterD.toFixed(2)} (lev x3, stake 10%)`,
+              `Von S=${marginD.toFixed(2)} -> B=${capAfterD.toFixed(2)} (lev x3, stake 10%)`,
             ].join(String.fromCharCode(10)),
             "HTML",
             { dedupeKey: `close:D:${o.id}` },
@@ -129,7 +129,7 @@ export async function startLiquidEngine(symbols: string[]) {
             if (!existing) {
               const stopPrice = entry * (1 + dec.stopPct / 100);
               const tpPrice = entry * (1 - (dec.stopPct * 1.4) / 100);
-              const { getWallet } = await import("./staking"); const equityD = await getWallet(); await stakeFromWallet(10); await db.liquidBook.create({ data: { symbol: sym, side: "SHORT", capitalBefore: Math.round(equityD * 100) / 100, trigger: ("[" + tf + "] " + dec.reason).slice(0, 80), score: 0, breadth, entryPrice: entry, status: "open", stopPrice, tpPrice } });
+              const { getWallet } = await import("./staking"); const equityD = await getWallet(); const S = await stakeFromWallet(10); await db.liquidBook.create({ data: { symbol: sym, side: "SHORT", stakeAmt: S, trigger: ("[" + tf + "] " + dec.reason).slice(0, 80), score: 0, breadth, entryPrice: entry, status: "open", stopPrice, tpPrice } });
               console.log(`[liquid] OPEN SHORT ${sym} [${tf}] @ ${entry} · SL ${stopPrice.toFixed(2)} · TP ${tpPrice.toFixed(2)} · ${dec.reason}`);
     const unifiedBalD = await readUnifiedSettled().then((u) => u.balance).catch(() => undefined);
     void tgSendMessage(

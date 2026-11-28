@@ -30,7 +30,7 @@ import { db } from "./db";
 import { tgSendMessage } from "./telegram-store";
 import { fmtPrice } from "./i18n";
 import { buildTradeHeader } from "./tg-msgs";
-import { bumpSettledWallet, readUnifiedSettled } from "./unified-balance";
+import { readUnifiedSettled } from "./unified-balance";
 import { stake as stakeFromWallet, settle as settleToWallet } from "./staking";
 import { fetchKlinesDirect } from "./klines-direct";
 import { feeRoi, pval } from "./params";
@@ -497,7 +497,7 @@ async function daily(symbol: string, tf = "1d"): Promise<Kline[] | null> {
 
 async function wyckoffChainHead(): Promise<number> {
   const last = await db.wyckoffBook.findFirst({ where: { status: "closed" }, orderBy: { exitTime: "desc" } });
-  if (last?.capitalAfter != null) return last.capitalAfter;
+  { const { getBalance } = await import("./staking"); return getBalance(); }
   const wallet = await readWallet();
   return wallet.capital ?? 1000;
 }
@@ -580,8 +580,7 @@ async function wyckoffTick(): Promise<void> {
         const raw = (price - openRow.entryPrice) / openRow.entryPrice;
         const movePct = Math.round(raw * 100 * 100) / 100;
         const pnlPct = Math.round((movePct * WYC_LEV - feeRoi(WYC_LEV)) * 100) / 100;
-        const before = openRow.capitalBefore ?? (await wyckoffChainHead());
-        const stakeAmtC = Math.round(before * (pval("WYC_STAKE_PCT", WYC_STAKE_PCT) / 100) * 100) / 100;
+        const stakeAmtC = (openRow as any).stakeAmt ?? 0;
         const after = await settleToWallet(stakeAmtC, pnlPct);
         await db.wyckoffBook.update({
           where: { id: openRow.id },
@@ -593,18 +592,18 @@ async function wyckoffTick(): Promise<void> {
             exitReason,
             movePct,
             pnlPct,
-            capitalAfter: after,
+
           },
         });
         // settle qua staking.ts
-        console.log(`[wyckoff-C] CLOSE LONG ${openRow.symbol} @ ${price} (${exitKind}) move ${movePct}% ROI ${pnlPct}% vốn ${before}→${after} — ${exitReason}`);
+        console.log(`[wyckoff-C] CLOSE LONG ${openRow.symbol} @ ${price} (${exitKind}) move ${movePct}% ROI ${pnlPct}% vốn S=${stakeAmtC} → B=${after} — ${exitReason}`);
         // D4 — Telegram CLOSE sổ C (fire-and-forget, cùng style OPEN C)
         void tgSendMessage(
           [
             `CLOSE C - LONG ${openRow.symbol}`,
             `Exit ${price} - ${exitKind.toUpperCase()} - So C Wyckoff`,
             `Move ${movePct}% - ROI ${pnlPct}%`,
-            `Von ${before} -> ${after} (lev x${WYC_LEV}, stake ${WYC_STAKE_PCT}%)`,
+            `Von S=${stakeAmtC} -> B=${after} (lev x${WYC_LEV}, stake ${WYC_STAKE_PCT}%)`,
           ].join(String.fromCharCode(10)),
           "HTML",
           { dedupeKey: `close:C:${openRow.id}` },
@@ -674,7 +673,7 @@ async function wyckoffTick(): Promise<void> {
   candidates.sort((a, b) => norm(b.trig) - norm(a.trig));
   const pick = candidates[0];
   const d = dailies.get(pick.sym + ":" + pick.tf)!;
-  const head = await wyckoffChainHead();      await stakeFromWallet(pval("WYC_STAKE_PCT", WYC_STAKE_PCT)); // SINGLE LEDGER: mo tru stake
+  const head = await wyckoffChainHead();      const S = await stakeFromWallet(pval("WYC_STAKE_PCT", WYC_STAKE_PCT)); // SINGLE LEDGER: mo tru stake
 
   const entry = d[d.length - 1].c;
   const accumLow = Math.min(...d.slice(-60).map((k) => k.l));
@@ -699,7 +698,7 @@ async function wyckoffTick(): Promise<void> {
       accumLow,
       peak: Math.max(...d.slice(-10).map((k) => k.h)),
       trailArmed: false,
-      capitalBefore: head, // stake da tru qua staking.ts o tren
+      stakeAmt: S,
     },
   });
   console.log(`[wyckoff-C] OPEN LONG ${pick.sym} @ ${entry} trigger ${pick.trig.kind} score ${pick.trig.score.toFixed(2)} stop ${stop.toPrecision(6)} (đáy ${accumLow.toPrecision(6)}) vốn ${head} · ${pick.note}${candidates.length > 1 ? ` · ${candidates.length} ứng viên, chọn score cao nhất` : ""}`);
