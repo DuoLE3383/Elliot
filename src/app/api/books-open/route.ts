@@ -11,7 +11,9 @@ function mapRow(r: any, book: string) {
     slPct: Number(r.slPct ?? r.stopPct ?? (r.entryPrice && r.stopPrice ? Math.abs(((Number(r.entryPrice)-Number(r.stopPrice))/Number(r.entryPrice))*100) : 0)), tpPct: Number(r.tpPct ?? (r.entryPrice && r.tpPrice ? Math.abs(((Number(r.tpPrice)-Number(r.entryPrice))/Number(r.entryPrice))*100) : 0)),
     stopPrice: r.stopPrice != null ? Number(r.stopPrice) : null, tpPrice: r.tpPrice != null ? Number(r.tpPrice) : null,
     status: "open", book, stakePct: 10, openedAt: r.entryTime ?? r.createdAt ?? null, entryTime: r.entryTime ?? r.createdAt ?? null,
-    entryCapital: Number(r.entryCapital ?? 1000),
+    // M6 — margin khoá lúc mở: stakeAmt là nguồn đúng (entryCapital 1000 hardcode là sai)
+    stakeAmt: Number(r.stakeAmt ?? 0),
+    entryCapital: Number(r.stakeAmt ?? r.entryCapital ?? 0),
   };
 }
 function mapRowB(r: any) {
@@ -23,7 +25,9 @@ function mapRowB(r: any) {
     status: "open", book: "B",
     stakePct: Number(r.stakePct ?? 1),
     openedAt: r.entryTime ?? r.createdAt ?? null, entryTime: r.entryTime ?? r.createdAt ?? null,
-    entryCapital: Number(r.capitalBefore ?? 1000),
+    // M6 — stakeAmt = margin thật đã khoá lúc mở; capitalBefore chỉ fallback legacy
+    stakeAmt: Number(r.stakeAmt ?? 0),
+    entryCapital: Number(r.stakeAmt ?? r.capitalBefore ?? 1000),
     capitalBefore: Number(r.capitalBefore ?? 1000),
     prob: r.prob ?? null, acc: r.acc ?? null, auc: r.auc ?? null, score: r.score ?? null,
   };

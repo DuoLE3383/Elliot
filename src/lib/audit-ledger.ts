@@ -18,14 +18,21 @@ export async function ensureAuditLedger(): Promise<void> {
     exitTime BIGINT, runAt BIGINT)`);
 }
 
-export async function buildAuditLedger(base = 1000): Promise<{ rows: number; finalCapital: number; pnlDiffs: number }> {
+export async function buildAuditLedger(base?: number): Promise<{ rows: number; finalCapital: number; pnlDiffs: number }> {
   await ensureAuditLedger();
+  // H8 — mốc neo mặc định = vốn gốc ví thật (DryRunState "wallet"), không còn
+  // hardcode 1000 (reset_capital đổi vốn thì audit-ledger vẫn neo đúng).
+  let anchor = base ?? 0;
+  if (!anchor || anchor <= 0) {
+    const wallet = await db.dryRunState.findUnique({ where: { id: "wallet" } }).catch(() => null);
+    anchor = wallet?.capital ?? 1000;
+  }
   const trades = await db.autoTrade.findMany({
     where: { status: "closed", exitTime: { not: null } },
     orderBy: { exitTime: "asc" },
   });
   const out: AuditRow[] = [];
-  let cap = base;
+  let cap = anchor;
   let pnlDiffs = 0;
   for (const t of trades as any[]) {
     const isRunner = t.p1Pct != null;
@@ -38,7 +45,10 @@ export async function buildAuditLedger(base = 1000): Promise<{ rows: number; fin
     if (Math.abs(pnlAudit - pnlStored) > 0.05) pnlDiffs++;
     const stake = t.stakePct ?? 100;
     const before = cap;
-    cap = Math.max(0, Math.round((cap + cap * (stake / 100) * (pnlAudit / 100)) * 100) / 100);
+    // H8 — delta single ledger: stakeAmt × pnl/100 khi có stakeAmt (lệnh mới);
+    // lệnh legacy thiếu stakeAmt giữ fallback cap×stake%×pnl (đánh dấu gần đúng).
+    const delta = t.stakeAmt != null && t.stakeAmt > 0 ? (t.stakeAmt * pnlAudit) / 100 : cap * (stake / 100) * (pnlAudit / 100);
+    cap = Math.max(0, Math.round((cap + delta) * 100) / 100);
     out.push({
       tradeId: t.id, symbol: t.symbol, side: t.side, exitKind: t.exitKind ?? null,
       entryPrice: t.entryPrice, slPrice, exitStored: t.exitPrice, exitAudit,

@@ -7,14 +7,20 @@ import { AutoPositions } from "./auto-panel-positions";
 import { OpenPositionsModal, type OpenPositionItem } from "./open-positions-modal";
 
 // Launcher riêng cho modal Gemini — tự giữ state, không cần chèn useState vào AutoPanel
+// M6 — margin khoá lúc mở = stakeAmt (single ledger); capitalBefore chỉ là fallback legacy.
+function marginAmtOf(o: any, capitalNow?: any): number {
+  const sa = Number(o?.stakeAmt ?? 0);
+  if (Number.isFinite(sa) && sa > 0) return sa;
+  return (Number(o?.capitalBefore ?? capitalNow ?? 1000) * Number(o?.stakePct ?? 10)) / 100;
+}
+
 function OpenPositionsModalLauncher(props: any) {
   const { opens, tickers, capitalNow, roiOf, closeNow } = props;
   const modalPositions: OpenPositionItem[] = (opens ?? []).map((o: any) => {
     const tk: any = (tickers as any)?.[o.symbol] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "")] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "") + "USDT"];
     const mark = Number(tk?.price ?? tk?.mark ?? tk?.last ?? tk?.close ?? tk?.markPrice ?? o.entryPrice ?? 0);
     const entry = Number(o.entryPrice ?? 0);
-    const capital = Number(o.capitalBefore ?? capitalNow ?? 1000);
-    const margin = (capital * Number(o.stakePct ?? 10)) / 100;
+    const margin = marginAmtOf(o, capitalNow);
     const side = String(o.side ?? "").toUpperCase();
     const slPct = Number(o.slPct ?? 0);
     const tpPct = Number(o.tpPct ?? 0);
@@ -930,8 +936,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                     const lev = Number(o.leverage ?? leverage ?? 1);
                     const mv = entry > 0 ? (String(o.side ?? "").toUpperCase() === "LONG" ? (mark - entry) / entry : (entry - mark) / entry) : 0;
                     const roi = mv * 100 * lev;
-                    const cap = Number(o.capitalBefore ?? capitalNow ?? 1000);
-                    const margin = (cap * Number(o.stakePct ?? 10)) / 100;
+                    const margin = marginAmtOf(o, capitalNow);
                     const size = margin * lev;
                     const pnl = (margin * roi) / 100;
                     return { entry: acc.entry + margin, margin: acc.margin + margin, pnl: acc.pnl + pnl };
@@ -951,8 +956,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                             const key = ["A","B","C","D"].includes(bk) ? bk : "B";
                             const tk2: any = (tickers as any)?.[o.symbol] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "")] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "") + "USDT"];
                             const mark2 = Number(tk2?.lastPrice ?? tk2?.price ?? tk2?.markPrice ?? tk2?.mark ?? tk2?.last ?? tk2?.close ?? tk2?.bidPrice ?? tk2?.askPrice ?? o.entryPrice ?? 0);
-                            const cap2 = Number((o as any).capitalBefore ?? (o as any).entryCapital ?? capitalNow ?? 1000);
-                            const margin2 = (cap2 * Number((o as any).stakePct ?? 10)) / 100;
+                            const margin2 = marginAmtOf(o, capitalNow);
                             const roi2 = o.entryPrice && mark2 ? (String(o.side ?? "").toUpperCase() === "SHORT" ? (o.entryPrice - mark2) / o.entryPrice : (mark2 - o.entryPrice) / o.entryPrice) * 100 * Number((o as any).leverage ?? 1) : 0;
                             by[key] += (margin2 * roi2) / 100;
                           }

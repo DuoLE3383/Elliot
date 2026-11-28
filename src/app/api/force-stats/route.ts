@@ -6,14 +6,16 @@ export async function GET(req: NextRequest) {
   const symbol = (u.searchParams.get("symbol") ?? "").toUpperCase();
   const interval = u.searchParams.get("interval") ?? "";
   const side = (u.searchParams.get("side") ?? "").toUpperCase();
-  // Dùng raw SQL để không phụ thuộc Prisma model có methodId hay chưa
+  // Dùng raw SQL để không phụ thuộc Prisma model có methodId hay chưa.
+  // H8 — win/netUsd theo single ledger: stakeAmt × pnlPct/100 (chuỗi
+  // capitalBefore/After đã chết — netUsd từng luôn = 0).
   const rows = (await (db as any).$queryRawUnsafe(
-    `SELECT "symbol","interval","side","capitalBefore","capitalAfter","pnlPct" FROM "AutoTrade" WHERE "methodId"='force' AND "status"='closed'`
+    `SELECT "symbol","interval","side","stakeAmt","pnlPct" FROM "AutoTrade" WHERE "methodId"='force' AND "status"='closed'`
   )) as any[];
   const f = rows.filter((r) => (!symbol || r.symbol === symbol) && (!interval || r.interval === interval) && (!side || r.side === side));
   const n = f.length;
-  const wins = f.filter((r) => (r.capitalAfter ?? 0) > (r.capitalBefore ?? 0)).length;
-  const netUsd = f.reduce((s, r) => s + ((r.capitalAfter ?? 0) - (r.capitalBefore ?? 0)), 0);
+  const wins = f.filter((r) => (r.pnlPct ?? 0) > 0).length;
+  const netUsd = Math.round(f.reduce((s, r) => s + ((r.stakeAmt ?? 0) * (r.pnlPct ?? 0)) / 100, 0) * 100) / 100;
   const netPct = f.reduce((s, r) => s + (r.pnlPct ?? 0), 0);
   return NextResponse.json({ n, wins, wr: n ? (wins / n) * 100 : 0, netUsd, netPct });
 }

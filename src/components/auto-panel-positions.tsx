@@ -4,6 +4,15 @@ import { Button } from "@/components/ui/button";
 import { Square } from "lucide-react";
 import { trailRoiStopPrice } from "@/lib/autotrade";
 
+// M6 — margin đã khoá lúc mở = stakeAmt (single ledger). capitalBefore × stakePct
+// chỉ còn là fallback cho row legacy: capitalBefore trôi theo ví hiện hành nên
+// margin hiển thị từng sai sau mỗi lần đóng lệnh khác.
+function marginAmtOf(o: any, capitalNow?: number | null): number {
+  const sa = Number(o?.stakeAmt ?? 0);
+  if (Number.isFinite(sa) && sa > 0) return sa;
+  return ((Number(o?.capitalBefore ?? capitalNow ?? 1000)) * Number(o?.stakePct ?? 100)) / 100;
+}
+
 // Tach tu auto-panel.tsx - POSITIONS OPENING (Card 1369). Props any de tsc khong ket type.
 // 0.3.12b — khối tóm tắt hiệu suất kiểu mockup: donut uROI (tỷ trọng margin
 // LONG/SHORT) + 4 hàng stats (Open · LONG/SHORT · WR đóng · uPnL) — toàn bộ số
@@ -38,7 +47,7 @@ export function AutoPositions(props: any) {
           const nOpen = opens.length;
           const longs = opens.filter((o: any) => o.side === "LONG");
           const shorts = opens.filter((o: any) => o.side !== "LONG");
-          const marginOf = (o: any) => ((o.capitalBefore ?? capitalNow) * (o.stakePct ?? 100)) / 100;
+          const marginOf = (o: any) => marginAmtOf(o, capitalNow);
           let upnl = 0, marginSum = 0, roiWeighted = 0;
           for (const o of opens) {
             const margin = marginOf(o);
@@ -130,16 +139,16 @@ export function AutoPositions(props: any) {
                 <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
                   <span className="text-zinc-500">{t(lang, "auto.pos.stake")}</span>
                   <span className="text-right font-mono text-zinc-200">
-                    {(((open.capitalBefore ?? capitalNow) * (open.stakePct ?? 100)) / 100).toFixed(2)} USDT · {(open.stakePct ?? 100).toFixed(2)}%
+                    {marginAmtOf(open, capitalNow).toFixed(2)} USDT · {(open.stakePct ?? 100).toFixed(2)}%
                     <span className="text-zinc-500">
                       {" "}
-                      · {t(lang, "auto.pos.notional")} {(((((open.capitalBefore ?? capitalNow) * (open.stakePct ?? 100)) / 100) * open.leverage)).toFixed(2)} USDT ({open.leverage}x)
+                      · {t(lang, "auto.pos.notional")} {((marginAmtOf(open, capitalNow) * open.leverage)).toFixed(2)} USDT ({open.leverage}x)
                     </span>
                   </span>
                   <span className="text-zinc-500">PNL (USDT)</span>
                   <span className="text-right font-mono text-zinc-200">
                     {(() => {
-                      const margin = ((open.capitalBefore ?? capitalNow) * (open.stakePct ?? 100)) / 100;
+                      const margin = marginAmtOf(open, capitalNow);
                       const mark = tickers[open.symbol]?.price ?? open.entryPrice;
                       const move = open.side === "SHORT" ? (open.entryPrice - mark) / open.entryPrice : (mark - open.entryPrice) / open.entryPrice;
                       const roi = move * open.leverage * 100;

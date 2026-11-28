@@ -29,7 +29,8 @@ export function AutoHistory(props: any) {
           )}
         </div>
       </CardHeader>
-      <CycleStatus trades={auto?.trades ?? []} />
+      {/* L6 — đếm MỌI sổ (ALL), không chỉ sổ B */}
+      <CycleStatus trades={auto?.recentByBook?.ALL ?? auto?.trades ?? []} />
       <GateTicker />
       <CardContent className="space-y-3 px-3 pt-0">
         {/* capital + stats */}

@@ -12,7 +12,7 @@ import { comboStats, type AutoAnalytics, type AutoState, type BookKey, type Book
 // (sau reset gần nhất) để đường vốn có điểm xuất phát khi sổ còn trống.
 
 export function analyticsFromClosed(
-  closedAsc: Array<{ symbol: string; interval: string; side: string; pnlPct: number | null; exitKind: string | null; entryTime: Date; exitTime: Date | null; capitalAfter: number | null; capitalBefore: number | null }>,
+  closedAsc: Array<{ symbol: string; interval: string; side: string; pnlPct: number | null; exitKind: string | null; entryTime: Date; exitTime: Date | null; stakeAmt: number | null; capitalAfter?: number | null; capitalBefore?: number | null }>,
   walletCapital: number | null,
   startCapitalOverride?: number | null,
 ): AutoAnalytics {
@@ -23,18 +23,19 @@ export function analyticsFromClosed(
   const sumWin = wins.reduce((s, x) => s + x, 0);
   const sumLoss = Math.abs(losses.reduce((s, x) => s + x, 0));
 
-  // max drawdown % từ đỉnh vốn trên chuỗi capitalAfter (fallback = ví gốc)
+  // H8 fix — delta USDT mỗi lệnh = stakeAmt × pnlPct/100 (single ledger: S khoá
+  // lúc mở, ROI tính trên S). Chuỗi capitalAfter−capitalBefore đã chết sau
+  // migration (không writer nào) — đường vốn từng đứng yên/số 0 trên UI.
+  const deltaOf = (t: { pnlPct: number | null; stakeAmt: number | null }): number =>
+    Math.round(((t.stakeAmt ?? 0) * (t.pnlPct ?? 0)) / 100 * 100) / 100;
+  // max drawdown % từ đỉnh vốn trên chuỗi lệnh đóng (fallback = ví gốc)
   const equity: Array<{ t: string; capital: number; pnl?: number; symbol?: string; side?: string; exitKind?: string | null }> = [];
   let runCapital = walletCapital ?? 0;
   if (walletCapital != null && walletCapital > 0) equity.push({ t: closedAsc.at(0)?.entryTime.toISOString() ?? new Date().toISOString(), capital: walletCapital });
   for (const t of closedAsc) {
-    if (t.capitalAfter != null && t.capitalBefore != null) {
-      const delta = t.capitalAfter - t.capitalBefore;
-      runCapital = Math.round((runCapital + delta) * 100) / 100;
-      equity.push({ t: (t.exitTime ?? t.entryTime).toISOString(), capital: runCapital, pnl: Math.round(delta * 100) / 100, symbol: t.symbol, side: t.side, exitKind: t.exitKind });
-    } else if (t.capitalAfter != null) {
-      equity.push({ t: (t.exitTime ?? t.entryTime).toISOString(), capital: t.capitalAfter });
-    }
+    const delta = deltaOf(t);
+    runCapital = Math.round((runCapital + delta) * 100) / 100;
+    equity.push({ t: (t.exitTime ?? t.entryTime).toISOString(), capital: runCapital, pnl: delta, symbol: t.symbol, side: t.side, exitKind: t.exitKind });
   }
   let peak = equity.length ? equity[0].capital : 0;
   let maxDD = 0;
@@ -108,7 +109,7 @@ export function analyticsFromClosed(
     closed: n,
     wins: wins.length,
     winRate: n ? Math.round((wins.length / n) * 1000) / 10 : 0,
-    netPnlPct: (() => { const usdt = closedAsc.reduce((sum, t) => sum + ((t.capitalAfter != null && t.capitalBefore != null) ? (t.capitalAfter - t.capitalBefore) : 0), 0); const start = startCapitalOverride ?? walletCapital ?? closedAsc[0]?.capitalBefore ?? null; return start != null && start > 0 ? Math.round((usdt / start) * 100 * 100) / 100 : Math.round(pnls.reduce((a, x) => a + x, 0) * 100) / 100; })(),
+    netPnlPct: (() => { const usdt = closedAsc.reduce((sum, t) => sum + ((t.stakeAmt ?? 0) * (t.pnlPct ?? 0)) / 100, 0); const start = startCapitalOverride ?? walletCapital ?? null; return start != null && start > 0 ? Math.round((usdt / start) * 100 * 100) / 100 : Math.round(pnls.reduce((a, x) => a + x, 0) * 100) / 100; })(),
   };
 }
 
@@ -132,6 +133,7 @@ export type TradeRow = {
   acc: number | null;
   auc: number | null;
   score: number | null;
+  stakeAmt: number | null; // M6 — margin khoá lúc mở (single ledger), null = row legacy
   capitalBefore: number | null;
   capitalAfter: number | null;
   llmVerdict: string | null;
@@ -166,6 +168,7 @@ export const serialize = (r: {
   acc: number | null;
   auc: number | null;
   score: number | null;
+  stakeAmt: number | null;
   capitalBefore: number | null;
   capitalAfter: number | null;
   llmVerdict: string | null;
@@ -197,6 +200,7 @@ export const serialize = (r: {
   acc: r.acc,
   auc: r.auc,
   score: r.score,
+  stakeAmt: (r as any).stakeAmt ?? null, // M6 — margin đã khoá lúc mở, UI đọc trước capitalBefore
   capitalBefore: r.capitalBefore,
   capitalAfter: r.capitalAfter,
   llmVerdict: r.llmVerdict,
@@ -221,8 +225,13 @@ export interface WalletState {
 }
 
 export async function readWallet(): Promise<WalletState> {
+  // H7 fix — bỏ nhánh CapitalState: bảng này chỉ được tạo MỘT lần với equity
+  // = capitalAfter (cột đã chết) ?? 1000 rồi KHÔNG BAO GIỜ cập nhật lại (không
+  // có writer nào), nhưng readWallet ưu tiên nó → mọi mốc vốn (analytics,
+  // reset_capital default, engine stake basis) dùng con số đóng băng thay vì
+  // ví single-ledger thật. Nguồn duy nhất: DryRunState "wallet" (vốn gốc sau
+  // reset gần nhất) — số hiệu quả hiện hành nằm ở "wallet-settled".
   try {
-    try { const cs:any = await (await import("./capital")).getCapital().catch(()=>null); if (cs?.equity != null) { const r2 = await db.dryRunState.findUnique({ where: { id: "wallet" } }); return { capital: cs.equity, resetAt: r2?.resetAt?.toISOString() ?? null }; } } catch {}
     const row = await db.dryRunState.findUnique({ where: { id: "wallet" } });
     return { capital: row?.capital ?? null, resetAt: row?.resetAt?.toISOString() ?? null };
   } catch {
@@ -231,21 +240,22 @@ export async function readWallet(): Promise<WalletState> {
 }
 
 
-type ClosedRow = { symbol: string; interval: string; side: string; pnlPct: number | null; exitKind: string | null; entryTime: Date; exitTime: Date | null; capitalAfter: number | null; capitalBefore: number | null };
+type ClosedRow = { symbol: string; interval: string; side: string; pnlPct: number | null; exitKind: string | null; entryTime: Date; exitTime: Date | null; stakeAmt: number | null; capitalAfter?: number | null; capitalBefore?: number | null };
 function toRecent(book: BookKey, r: any): BookRecent { return { id: String(r.id), symbol: r.symbol, interval: r.interval ?? (book === 'A' ? '15m' : '1d'), side: r.side, pnlPct: r.pnlPct ?? r.roePct ?? null, exitKind: r.exitKind ?? null, exitTime: r.exitTime ? r.exitTime.toISOString() : null, entryTime: r.entryTime.toISOString(), entryPrice: r.entryPrice }; }
-function equityAll(events: Array<{ book: BookKey; exitTime: Date | null; entryTime: Date; capitalAfter: number | null; capitalBefore: number | null; symbol?: string; side?: string; exitKind?: string | null }>, seeds: Array<{ book: BookKey; t: Date; capital: number }>): Array<{ t: string; capital: number; pnl?: number; symbol?: string; side?: string; exitKind?: string | null }> {
+function equityAll(events: Array<{ book: BookKey; exitTime: Date | null; entryTime: Date; stakeAmt: number | null; pnlPct: number | null; symbol?: string; side?: string; exitKind?: string | null }>, seeds: Array<{ book: BookKey; t: Date; capital: number }>): Array<{ t: string; capital: number; pnl?: number; symbol?: string; side?: string; exitKind?: string | null }> {
   const last = new Map();
   for (const x of seeds) last.set(x.book, x.capital);
   const t0 = seeds.length ? new Date(Math.min(...seeds.map((x) => x.t.getTime()))) : new Date();
   const seedTotal = seeds.reduce((sum, x) => sum + x.capital, 0);
   const out: Array<{ t: string; capital: number; pnl?: number; symbol?: string; side?: string; exitKind?: string | null }> = [];
   out.push({ t: t0.toISOString(), capital: Math.round(seedTotal * 100) / 100 });
-  const evs = events.filter((e) => e.capitalAfter != null).sort((a, b) => ((a.exitTime ?? a.entryTime).getTime() - (b.exitTime ?? b.entryTime).getTime()));
+  const evs = events.sort((a, b) => ((a.exitTime ?? a.entryTime).getTime() - (b.exitTime ?? b.entryTime).getTime()));
   let total = Math.round(seedTotal * 100) / 100;
   for (const e of evs) {
-    const delta = e.capitalAfter != null && e.capitalBefore != null ? e.capitalAfter - e.capitalBefore : 0;
+    // H8 — delta single ledger: stakeAmt × pnlPct/100 (chuỗi capitalAfter đã chết)
+    const delta = Math.round((((e.stakeAmt ?? 0) * (e.pnlPct ?? 0)) / 100) * 100) / 100;
     total = Math.round((total + delta) * 100) / 100;
-    out.push({ t: (e.exitTime ?? e.entryTime).toISOString(), capital: total, pnl: Math.round(delta * 100) / 100, symbol: e.symbol, side: e.side, exitKind: e.exitKind });
+    out.push({ t: (e.exitTime ?? e.entryTime).toISOString(), capital: total, pnl: delta, symbol: e.symbol, side: e.side, exitKind: e.exitKind });
   }
   return out;
 }
@@ -257,7 +267,8 @@ export async function readAutoState(): Promise<AutoState> {
     where: { status: "closed" },
     select: { symbol: true, interval: true, status: true, pnlPct: true },
   });
-  // 0.2.97 — analytics needs all 6 fields over the FULL closed history (old -> new)
+  // 0.2.97 — analytics needs the full closed history (old -> new); H8: stakeAmt
+  // là nguồn delta USDT duy nhất còn sống sau migration single ledger
   const closedAsc = await db.autoTrade.findMany({
     where: { status: "closed" },
     orderBy: { exitTime: "asc" },
@@ -269,17 +280,16 @@ export async function readAutoState(): Promise<AutoState> {
       exitKind: true,
       entryTime: true,
       exitTime: true,
-      capitalAfter: true,
-      capitalBefore: true,
+      stakeAmt: true,
     },
   });
   const wallet = await readWallet();
-  const aClosed = await db.vulcanBook.findMany({ where: { status: "closed" }, orderBy: { exitTime: "asc" }, select: { id: true, symbol: true, side: true, roePct: true, capitalBefore: true, exitKind: true, entryTime: true, exitTime: true, capitalAfter: true, entryPrice: true } });
-  const cClosed = await db.wyckoffBook.findMany({ where: { status: "closed" }, orderBy: { exitTime: "asc" }, select: { id: true, symbol: true, side: true, pnlPct: true, capitalBefore: true, exitKind: true, entryTime: true, exitTime: true, capitalAfter: true, entryPrice: true } });
-  const dClosed = await db.liquidBook.findMany({ where: { status: "closed" }, orderBy: { exitTime: "asc" }, select: { id: true, symbol: true, side: true, pnlPct: true, capitalBefore: true, exitKind: true, entryTime: true, exitTime: true, capitalAfter: true, entryPrice: true } });
-  const mapRow = (r: any, interval: string, pnl: number | null): ClosedRow => ({ symbol: r.symbol, interval, side: r.side, pnlPct: pnl, exitKind: r.exitKind ?? null, entryTime: r.entryTime, exitTime: r.exitTime, capitalAfter: r.capitalAfter, capitalBefore: r.capitalBefore });
+  const aClosed = await db.vulcanBook.findMany({ where: { status: "closed" }, orderBy: { exitTime: "asc" }, select: { id: true, symbol: true, side: true, roePct: true, stakeAmt: true, exitKind: true, entryTime: true, exitTime: true, entryPrice: true } });
+  const cClosed = await db.wyckoffBook.findMany({ where: { status: "closed" }, orderBy: { exitTime: "asc" }, select: { id: true, symbol: true, side: true, pnlPct: true, stakeAmt: true, exitKind: true, entryTime: true, exitTime: true, entryPrice: true } });
+  const dClosed = await db.liquidBook.findMany({ where: { status: "closed" }, orderBy: { exitTime: "asc" }, select: { id: true, symbol: true, side: true, pnlPct: true, stakeAmt: true, exitKind: true, entryTime: true, exitTime: true, entryPrice: true } });
+  const mapRow = (r: any, interval: string, pnl: number | null): ClosedRow => ({ symbol: r.symbol, interval, side: r.side, pnlPct: pnl, exitKind: r.exitKind ?? null, entryTime: r.entryTime, exitTime: r.exitTime, stakeAmt: r.stakeAmt ?? null });
   const aRows = aClosed.map((r) => mapRow(r, "15m", r.roePct));
-  const bRows: Array<ClosedRow> = closedAsc.map((r) => ({ symbol: r.symbol, interval: r.interval, side: r.side, pnlPct: r.pnlPct, exitKind: r.exitKind, entryTime: r.entryTime, exitTime: r.exitTime, capitalAfter: r.capitalAfter, capitalBefore: r.capitalBefore }));
+  const bRows: Array<ClosedRow> = closedAsc.map((r) => ({ symbol: r.symbol, interval: r.interval, side: r.side, pnlPct: r.pnlPct, exitKind: r.exitKind, entryTime: r.entryTime, exitTime: r.exitTime, stakeAmt: r.stakeAmt ?? null }));
   const cRows = cClosed.map((r) => mapRow(r, "1d", r.pnlPct));
   const dRows = dClosed.map((r) => mapRow(r, "1d", r.pnlPct));
   const anaA = analyticsFromClosed(aRows, null);
@@ -289,7 +299,7 @@ export async function readAutoState(): Promise<AutoState> {
   const allRows = [...aRows, ...bRows, ...cRows, ...dRows].sort((x, y) => (x.exitTime ?? x.entryTime).getTime() - (y.exitTime ?? y.entryTime).getTime());
   const anaAllStart = wallet.capital ?? 1000; // single wallet, not sum of 4 books (was 4000)
   const anaAll = analyticsFromClosed(allRows, null, anaAllStart > 0 ? anaAllStart : null);
-  const allEvents = [...aClosed.map((r) => ({ book: "A" as BookKey, exitTime: r.exitTime, entryTime: r.entryTime, capitalAfter: r.capitalAfter, capitalBefore: r.capitalBefore, symbol: r.symbol, side: r.side, exitKind: r.exitKind })), ...closedAsc.map((r) => ({ book: "B" as BookKey, exitTime: r.exitTime, entryTime: r.entryTime, capitalAfter: r.capitalAfter, capitalBefore: r.capitalBefore, symbol: r.symbol, side: r.side, exitKind: r.exitKind })), ...cClosed.map((r) => ({ book: "C" as BookKey, exitTime: r.exitTime, entryTime: r.entryTime, capitalAfter: r.capitalAfter, capitalBefore: r.capitalBefore, symbol: r.symbol, side: r.side, exitKind: r.exitKind })), ...dClosed.map((r) => ({ book: "D" as BookKey, exitTime: r.exitTime, entryTime: r.entryTime, capitalAfter: r.capitalAfter, capitalBefore: r.capitalBefore, symbol: r.symbol, side: r.side, exitKind: r.exitKind }))];
+  const allEvents = [...aClosed.map((r) => ({ book: "A" as BookKey, exitTime: r.exitTime, entryTime: r.entryTime, stakeAmt: (r as any).stakeAmt ?? null, pnlPct: r.roePct ?? null, symbol: r.symbol, side: r.side, exitKind: r.exitKind })), ...closedAsc.map((r) => ({ book: "B" as BookKey, exitTime: r.exitTime, entryTime: r.entryTime, stakeAmt: (r as any).stakeAmt ?? null, pnlPct: r.pnlPct, symbol: r.symbol, side: r.side, exitKind: r.exitKind })), ...cClosed.map((r) => ({ book: "C" as BookKey, exitTime: r.exitTime, entryTime: r.entryTime, stakeAmt: (r as any).stakeAmt ?? null, pnlPct: r.pnlPct, symbol: r.symbol, side: r.side, exitKind: r.exitKind })), ...dClosed.map((r) => ({ book: "D" as BookKey, exitTime: r.exitTime, entryTime: r.entryTime, stakeAmt: (r as any).stakeAmt ?? null, pnlPct: r.pnlPct, symbol: r.symbol, side: r.side, exitKind: r.exitKind }))];
   // Single-wallet equity curve: start once at wallet capital, not 4x1000.
   const seeds: Array<{ book: BookKey; t: Date; capital: number }> = [];
   if (allRows.length) seeds.push({ book: "B", t: (allRows[0] as any).entryTime, capital: (wallet.capital ?? 1000) });
@@ -316,7 +326,7 @@ export async function readAutoState(): Promise<AutoState> {
   // while Telegram showed settled 1590.20.
   const _settled = await readUnifiedSettled().catch(() => null);
   const capital = _settled ? _settled.balance : (wallet.capital ?? 1000) + closedAsc.reduce(
-    (s, r) => s + (r.capitalAfter != null && r.capitalBefore != null ? r.capitalAfter - r.capitalBefore : 0),
+    (s, r) => s + (((r as any).stakeAmt ?? 0) * (r.pnlPct ?? 0)) / 100,
     0,
   );
   const wins = closedAsc.filter((r) => (r.pnlPct ?? 0) > 0).length;
@@ -340,7 +350,7 @@ export async function readAutoState(): Promise<AutoState> {
       closed: closedAsc.length,
       wins,
       winRate: closedAsc.length ? (wins / closedAsc.length) * 100 : 0,
-      netPnlPct: (() => { const usdt = closedAsc.reduce((sum, r) => sum + ((r.capitalAfter != null && r.capitalBefore != null) ? (r.capitalAfter - r.capitalBefore) : 0), 0); const start = wallet.capital ?? closedAsc[0]?.capitalBefore ?? null; return start != null && start > 0 ? Math.round((usdt / start) * 100 * 100) / 100 : 0; })(),
+      netPnlPct: (() => { const usdt = closedAsc.reduce((sum, r) => sum + (((r as any).stakeAmt ?? 0) * (r.pnlPct ?? 0)) / 100, 0); const start = wallet.capital ?? null; return start != null && start > 0 ? Math.round((usdt / start) * 100 * 100) / 100 : 0; })(),
     },
   };
 }

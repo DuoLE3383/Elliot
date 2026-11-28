@@ -67,9 +67,12 @@ export interface ArenaSnapshot {
   generatedAt: string;
 }
 
-/** Thống kê thuần từ danh sách (side, roi) của lệnh ĐÃ ĐÓNG — test được độc lập. */
+/** Thống kê thuần từ danh sách (side, roi, stakeAmt) của lệnh ĐÃ ĐÓNG — test được độc lập.
+ *  H8 — startCapital/finalCapital theo single ledger: mọi sổ dùng chung MỘT ví,
+ *  delta USDT mỗi lệnh = stakeAmt × roi/100; chuỗi capitalAfter đã chết. */
 export function statsFromRois(
-  rows: Array<{ side: string; roi: number | null; capitalBefore?: number | null; capitalAfter?: number | null }>,
+  rows: Array<{ side: string; roi: number | null; stakeAmt?: number | null; capitalBefore?: number | null; capitalAfter?: number | null }>,
+  baseCapital?: number | null,
 ): BookStats {
   const rois = rows.map((r) => r.roi ?? 0);
   const closed = rois.length;
@@ -86,8 +89,8 @@ export function statsFromRois(
     const w = rs.filter((x) => x > 0).length;
     return { side, n: rs.length, wr: rs.length ? Math.round((w / rs.length) * 1000) / 10 : 0, net: Math.round(rs.reduce((s, x) => s + x, 0) * 100) / 100 };
   });
-  const caps = rows.map((r) => r.capitalAfter).filter((x): x is number => x != null);
-  const starts = rows.map((r) => r.capitalBefore).filter((x): x is number => x != null);
+  // delta USDT theo stakeAmt (legacy rows thiếu stakeAmt → delta 0, không bịa)
+  const netUsd = rows.reduce((sum, r) => sum + ((r.stakeAmt ?? 0) * (r.roi ?? 0)) / 100, 0);
   return {
     nClosed: closed,
     nOpen: 0, // engine gọi đếm riêng (dưới đây)
@@ -97,10 +100,9 @@ export function statsFromRois(
     avgWin,
     avgLoss,
     payoff: avgLoss !== 0 ? Math.round(Math.abs(avgWin / avgLoss) * 100) / 100 : 0,
-    // von that khi lenh chong nhau: final = start + tong PNL USDT tung lenh.
-    // Lay capitalAfter cua lenh dong cuoi la SAI — no chi la capitalBefore luc lenh do vao + PNL rieng no, khong gom lenh khac.
-    startCapital: starts.length ? starts[0] : null,
-    finalCapital: starts.length ? Math.round((starts[0] + rows.reduce((sum, r) => sum + ((r.capitalAfter != null && r.capitalBefore != null) ? (r.capitalAfter - r.capitalBefore) : 0), 0)) * 100) / 100 : (caps.length ? caps[caps.length - 1] : null),
+    // H8 — single ledger: start = ví gốc chung (nếu có), final = start + Σ delta USDT sổ này
+    startCapital: baseCapital ?? null,
+    finalCapital: baseCapital != null ? Math.round((baseCapital + netUsd) * 100) / 100 : null,
     bySide,
   };
 }
@@ -133,25 +135,26 @@ export async function arenaSnapshot(): Promise<ArenaSnapshot> {
     db.liveBook.count({ where: { status: "open" } }),
   ]);
 
-  const a = statsFromRois(aRows.map((r) => ({ side: r.side, roi: r.roePct, capitalBefore: r.capitalBefore, capitalAfter: r.capitalAfter })));
-  const b = statsFromRois(bRows.map((r) => ({ side: r.side, roi: r.pnlPct, capitalBefore: r.capitalBefore, capitalAfter: r.capitalAfter })));
-  const c = statsFromRois(cRows.map((r) => ({ side: r.side, roi: r.pnlPct, capitalBefore: r.capitalBefore, capitalAfter: r.capitalAfter })));
-  const d = statsFromRois(dRows.map((r) => ({ side: r.side, roi: r.pnlPct, capitalBefore: r.capitalBefore, capitalAfter: r.capitalAfter })));
+  const baseCap = (await db.dryRunState.findUnique({ where: { id: "wallet" } }).catch(() => null))?.capital ?? null;
+  const a = statsFromRois(aRows.map((r) => ({ side: r.side, roi: r.roePct, stakeAmt: (r as any).stakeAmt })), baseCap);
+  const b = statsFromRois(bRows.map((r) => ({ side: r.side, roi: r.pnlPct, stakeAmt: (r as any).stakeAmt })), baseCap);
+  const c = statsFromRois(cRows.map((r) => ({ side: r.side, roi: r.pnlPct, stakeAmt: (r as any).stakeAmt })), baseCap);
+  const d = statsFromRois(dRows.map((r) => ({ side: r.side, roi: r.pnlPct, stakeAmt: (r as any).stakeAmt })), baseCap);
   a.nOpen = aOpen;
   b.nOpen = bOpen;
   c.nOpen = cOpen;
   d.nOpen = dOpen;
 
-  // Equity THẬT = start + cộng dồn delta từng lệnh theo exitTime (không lấy capitalAfter thô)
-  // capitalAfter thô là vốn riêng của lệnh đó, lấy làm equity sẽ sai khi lệnh chồng nhau
-  const equityFromRows = (rows: Array<{ capitalBefore: number | null; capitalAfter: number | null; exitTime: Date | null; createdAt: Date }>): EquityPoint[] => {
-    if (!rows.length) return [];
-    const start = rows[0].capitalBefore ?? rows[0].capitalAfter ?? 0;
-    let cum = start;
-    const pts: EquityPoint[] = [{ t: (rows[0].exitTime ?? rows[0].createdAt).toISOString(), capital: Math.round(cum * 100) / 100 }];
+  // Equity THẬT (H8) = ví gốc + cộng dồn stakeAmt × pnlPct/100 theo exitTime.
+  // Chuỗi capitalAfter đã chết sau migration — dùng nó là đường vốn đứng yên.
+  const equityFromRows = (rows: Array<{ stakeAmt?: number | null; pnlPct?: number | null; roePct?: number | null; exitTime: Date | null; createdAt: Date }>): EquityPoint[] => {
+    if (!rows.length || baseCap == null) return [];
+    let cum = baseCap;
+    const first = rows[0];
+    const pts: EquityPoint[] = [{ t: (first.exitTime ?? first.createdAt).toISOString(), capital: Math.round(cum * 100) / 100 }];
     for (const r of rows) {
-      if (r.capitalAfter == null || r.capitalBefore == null) continue;
-      cum += r.capitalAfter - r.capitalBefore;
+      const roi = (r as any).pnlPct ?? (r as any).roePct ?? null;
+      cum += ((r.stakeAmt ?? 0) * (roi ?? 0)) / 100;
       pts.push({ t: (r.exitTime ?? r.createdAt).toISOString(), capital: Math.round(cum * 100) / 100 });
     }
     return pts;

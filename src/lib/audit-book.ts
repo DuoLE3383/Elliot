@@ -36,6 +36,7 @@ export interface AuditTradeRow {
   pnlPct: number | null;
   p1Pct?: number | null;
   p1Share?: number | null;
+  stakeAmt?: number | null; // H8/M7 — margin khoá lúc mở (single ledger)
   capitalBefore: number | null;
   capitalAfter: number | null;
   createdAt: string | Date;
@@ -264,7 +265,6 @@ export function repairBook(trades: AuditTradeRow[], base?: number): RepairPlan {
   const deltaAt = new Map<string, number>(); // delta chuẩn của settle đã quét
   const updates = new Map<string, RepairUpdate>();
   let sweep = 0;
-  let banked = 0;
   let pnlFixed = 0;
   let capitalRefixed = 0;
   let finalCapital: number | null = null;
@@ -275,16 +275,14 @@ export function repairBook(trades: AuditTradeRow[], base?: number): RepairPlan {
     while (sweep < settle.length && tEx(settle[sweep]) <= tEn(t) + 2_000) {
       const s = settle[sweep];
       if (s.id === t.id) break; // lệnh không tự chốt vào vốn lúc MỞ chính nó
-      banked += deltaAt.get(s.id) ?? storedDelta(s) ?? 0;
       sweep += 1;
     }
     const u: RepairUpdate = { id: t.id };
     if (isSettle(t)) {
-      const cb = round2(anchor + banked);
-      if (t.capitalBefore == null || Math.abs((t.capitalBefore ?? 0) - cb) > 0.005) {
-        u.capitalBefore = cb;
-        capitalRefixed += 1;
-      }
+      // M7 fix — KHÔNG còn viết capitalBefore/capitalAfter: chuỗi vốn đã chết
+      // sau migration single ledger, caller cũng bỏ 2 spread này. Repair chỉ
+      // ghi pnlPct + stakePct (hai thứ còn có nghĩa); capitalRefixed luôn 0 —
+      // toast/log không còn nói dối "đã dán lại N mốc vốn".
       const pnl = pnlOf.get(t.id) ?? t.pnlPct ?? 0;
       if (Math.abs((t.pnlPct ?? 0) - pnl) > 0.005) {
         u.pnlPct = pnl;
@@ -292,26 +290,18 @@ export function repairBook(trades: AuditTradeRow[], base?: number): RepairPlan {
       }
       const stake = clampStake(t.stakePct ?? 10);
       if (stake !== (t.stakePct ?? 10)) u.stakePct = stake;
-      const delta = round2(cb * (stake / 100) * (pnl / 100));
+      // delta báo cáo theo single ledger: stakeAmt × pnl/100 (chuỗi cb×stake×pnl
+      // chỉ đúng khi stake tính trên vốn-dòng — không còn đúng sau migration)
+      const delta = round2(((t.stakeAmt ?? 0) * (pnl / 100)) * 100) / 100;
       deltaAt.set(t.id, delta);
-      const ca = Math.max(0, round2(cb + delta));
-      if (t.capitalAfter == null || Math.abs((t.capitalAfter ?? 0) - ca) > 0.005) {
-        u.capitalAfter = ca;
-      }
       // finalCapital set after loop as wallet
     } else {
-      // lệnh MỞ (hoặc closed thiếu exitPrice — mắt xích chuỗi, không delta riêng).
-      // Guard V3: ≥2 lệnh mở → bỏ qua hết (opensSkipped>0): mốc neo tại một thời
-      // điểm không xác định được cho từng lệnh khi nhiều lệnh kẹp giữa hai lần
-      // close — giữ nguyên mốc đang chạy để margin/stake% không bị méo. Lệnh
-      // closed thiếu exitPrice vẫn được dán lại (nó là mắt xích chuỗi vốn).
+      // lệnh MỞ (hoặc closed thiếu exitPrice): không có delta riêng — không ghi
+      // gì vào vốn (H8/M7). Vẫn kiểm stakePct lệch envelope để sửa.
       const isOpen = t.status !== "closed";
       if (isOpen && openCount > 1) continue;
-      const cb = round2(anchor + banked);
-      if (t.capitalBefore == null || Math.abs((t.capitalBefore ?? 0) - cb) > 0.005) {
-        u.capitalBefore = cb;
-        capitalRefixed += 1;
-      }
+      const stake = clampStake(t.stakePct ?? 10);
+      if (stake !== (t.stakePct ?? 10)) u.stakePct = stake;
     }
     if (Object.keys(u).length > 1) updates.set(t.id, u);
   }

@@ -17,6 +17,7 @@
 import { db } from "@/lib/db";
 import { engineSnapshot } from "@/lib/engine";
 import { readAutoState } from "@/lib/autostate";
+import { readUnifiedSettled } from "@/lib/unified-balance";
 import { comboStats, isTradeable, type ScanRow } from "@/lib/autotrade";
 import { readDqfFile, DQF_MIN_N, type DqfBand } from "@/lib/dqf";
 import { outcomeOf, type XgbBiasRow } from "@/lib/history";
@@ -492,31 +493,32 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
   const auto = await safe("auto", async () => {
     const st = st0 ?? (await readAutoState());
     const lw = pval("LESSON_WEIGHT", LESSON_WEIGHT);
-    const newestClosed = st.trades.find((t) => t.status === "closed") ?? null;
-    // kiểm chéo sổ vốn: trades đang mở phải có capitalBefore == capitalAfter của
-    // closed trades mới nhất (engine ghi 2 số này ở 2 thời điểm khác nhau — lệch
-    // ⇒ có đóng/mở chen ngang hoặc dữ liệu tay đụng vào)
-    const chainOk =
-      !st.open ||
-      !newestClosed ||
-      st.open.capitalBefore == null ||
-      newestClosed.capitalAfter == null ||
-      Math.abs(st.open.capitalBefore - newestClosed.capitalAfter) < 0.01;
-    // đường vốn: chuỗi capitalAfter theo thời điểm đóng lệnh (client vẽ line)
-    const eq = await db.autoTrade.findMany({
-      where: { status: "closed", capitalAfter: { not: null }, exitTime: { not: null } },
-      select: { exitTime: true, capitalAfter: true },
-      orderBy: { exitTime: "asc" },
+    // H8 — chain check mới: MỌI lệnh đóng phải có stakeAmt > 0 (nguồn delta USDT
+    // duy nhất của single ledger). Chuỗi capitalBefore/capitalAfter đã chết.
+    const closedCurve = await db.autoTrade.findMany({
+      where: { status: "closed", exitTime: { not: null } },
+      select: { exitTime: true, stakeAmt: true, pnlPct: true },
+      orderBy: { exitTime: "desc" },
       take: 300,
     });
-    const eqPoints = eq
-      .filter((r) => r.exitTime != null && r.capitalAfter != null)
-      .map((r) => ({ t: new Date(r.exitTime as Date).getTime(), v: r.capitalAfter as number }));
+    const chainOk = closedCurve.length === 0 || closedCurve.every((r) => (r.stakeAmt ?? 0) > 0);
+    // đường vốn: tái lập từ delta = stakeAmt × pnlPct/100, neo vào ví settled
+    // hiện hành — điểm cuối của đường luôn bằng số dư thật (không còn lệch UI/Telegram)
+    const deltas = closedCurve.map((r) => ((r.stakeAmt ?? 0) * (r.pnlPct ?? 0)) / 100);
+    const settledNow = (await readUnifiedSettled().catch(() => null))?.balance ?? null;
+    let cum = settledNow != null ? Math.round((settledNow - deltas.reduce((s, x) => s + x, 0)) * 100) / 100 : 0;
+    const eqPoints = closedCurve
+      .slice()
+      .reverse()
+      .map((r, i) => {
+        cum = Math.round((cum + deltas[closedCurve.length - 1 - i]) * 100) / 100;
+        return { t: new Date(r.exitTime as Date).getTime(), v: cum };
+      });
     return {
       state: (chainOk ? "ok" : "warn") as StatState,
       note: chainOk
-        ? "Equity chain OK: open.capitalBefore == lastClosed.capitalAfter — matches closeTradeDirect. Paper dry-run only (AutoTrade DB)."
-        : "Equity chain MISMATCH: open.capitalBefore ≠ lastClosed.capitalAfter — check for a manual close or PATCH in between.",
+        ? "Equity chain OK: every closed trade carries stakeAmt — deltas anchored to the live settled wallet. Paper dry-run only (AutoTrade DB)."
+        : "Equity chain INCOMPLETE: some closed trades lack stakeAmt (legacy rows) — their USDT delta is unknown, the curve may drift for old trades.",
       accPct: st.stats.closed > 0 ? wilsonLB(st.stats.wins, st.stats.closed) : 0,
       accNote: st.stats.closed > 0 ? `Wilson 95% lower bound on ${st.stats.closed} trades` : "no closed trades yet",
       accent: "emerald" as StatAccent,
@@ -527,7 +529,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
                 kind: "line" as const,
                 unit: "$",
                 points: eqPoints,
-                hint: "Equity curve: virtual capital after each closed trade (the capitalAfter chain, $1000 start). Rising = compounded paper profits; hover a dot for time + exact value.",
+                hint: "Equity curve: settled wallet + Σ(stakeAmt × pnlPct/100) per closed trade, anchored so the last point equals the live settled balance. Rising = compounded paper profits; hover a dot for time + exact value.",
               },
             ],
           }
