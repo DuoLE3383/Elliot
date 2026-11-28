@@ -88,7 +88,7 @@ scripts/wyckoff_crypto_*.csv
 # local artifacts (sandbox only — never push)
 agent-ctx/
 download/
-scripts/
+# (scripts/ ignore rule removed — 293 tracked files, new scripts were being silently dropped)
 upload/
 
 *.bak
