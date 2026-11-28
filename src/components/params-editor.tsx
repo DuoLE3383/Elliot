@@ -56,9 +56,12 @@ export function ParamsEditor({ lang }: { lang: Lang }) {
   }, []);
 
   useEffect(() => {
-    void load();
+    const initial = window.setTimeout(() => void load(), 0);
     const id = window.setInterval(() => void load(), 60_000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(id);
+    };
   }, [load]);
 
   const save = useCallback(

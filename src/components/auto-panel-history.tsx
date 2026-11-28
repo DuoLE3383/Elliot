@@ -9,8 +9,8 @@ function GateTicker({ lang }: { lang: string }) {
   const [g, setG] = useState<any>(null);
   useEffect(() => { let on = true; const f = async () => { try { const r = await fetch("/api/engine", { cache: "no-store" }); const j = await r.json(); if (on) setG(j); } catch {} }; f(); const id = setInterval(f, 30000); return () => { on = false; clearInterval(id); }; }, []);
   const pass = g?.lastGatePass; const block = g?.lastGateBlock;
-  const fmt = (x: any, label: string) => x ? `${label}: ${x.symbol} ${x.interval} ${x.side} \u00b7 Score ${Number(x.score ?? 0).toFixed(2)} \u00b7 Gate ${x.gate} ${x.gateName} ${label === "Gate Pass" ? "PASS" : "BLOCK"} \u00b7 ${new Date(x.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit" })}` : "";
-  const line = [fmt(pass, "Gate Pass"), fmt(block, "Gate Block")].filter(Boolean).join("  \u00b7  Next waiting gate: " + (block ? `${block.symbol} ${block.interval} ${block.side}` : "—"));
+  const fmt = (x: any, label: string) => x ? `${label}: ${x.symbol} ${x.interval} ${x.side} \u00b7 Score ${Number(x.score ?? 0).toFixed(2)} \u00b7 Gate ${x.gate} ${x.gateName} \u00b7 ${new Date(x.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-GB", { hour: "2-digit", minute: "2-digit" })}` : "";
+  const line = [fmt(pass, "Inverse gate PASS"), fmt(block, "Inverse gate BLOCK")].filter(Boolean).join("  \u00b7  ");
   if (!line) return null;
   return (<div className="overflow-hidden border-b border-zinc-800 px-4 py-1.5"><style>{`.gate-marquee{display:inline-block;white-space:nowrap;animation:gate-scroll 28s linear infinite}.gate-marquee:hover{animation-play-state:paused}@keyframes gate-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}`}</style><div className="gate-marquee font-mono text- text-zinc-300"><span>{line} &nbsp;\u00b7&nbsp; </span><span>{line}</span></div></div>);
 }
@@ -226,17 +226,21 @@ export function AutoHistory(props: any) {
                 const tradeable = r.bias !== "NEUTRAL" && r.auc >= ef.minAuc && r.acc >= ef.minAcc && (ef.minScore <= 0 || r.score >= ef.minScore);
                 const why = blockedWhy(r);
                 return (
-                  <button
+                  <div
                     key={`${r.symbol}-${r.interval}`}
-                    type="button"
-                    onClick={() => onPickPair(r.symbol, r.interval)}
-                    title={why ? t(lang, "auto.block.tip", { why }) : undefined}
                     className={`grid w-full grid-cols-[170px_40px_52px_60px_44px_54px_50px_64px] min-w- items-center gap-x-0.5 px-1.5 py-1 text-left font-mono text-[10px] hover:bg-zinc-800/60 ${
                       i === 0 ? "bg-teal-950/20" : ""
                     }`}
                   >
                     <span className="whitespace-normal leading-snug text-zinc-200">
-                      {r.symbol}
+                      <button
+                        type="button"
+                        onClick={() => onPickPair(r.symbol, r.interval)}
+                        title={why ? t(lang, "auto.block.tip", { why }) : undefined}
+                        className="text-left hover:text-teal-300"
+                      >
+                        {r.symbol}
+                      </button>
                       {confluenceMap[r.symbol] ? <span className="ml-1 text-s text-violet-400">· {confluenceMap[r.symbol]}</span> : null}
                       {r.regressed && (
                         <span
@@ -262,9 +266,51 @@ export function AutoHistory(props: any) {
                     <span className={`text-right ${r.acc >= ef.minAcc ? "text-emerald-400" : "text-zinc-500"}`}>{r.acc.toFixed(2)}%</span>
                     <span className={`text-right font-bold ${tradeable && !r.regressed ? "text-teal-300" : "text-zinc-600"}`}>{r.score.toFixed(2)}</span>
                     <span className="text-right">
-                      <button type="button" onClick={async (e) => { e.stopPropagation(); try { const st = await fetchForceStats(r.symbol, r.interval, r.bias); const warn = shouldWarnForce(st, r.symbol, r.interval, r.bias); if (warn && !confirm(warn + "\n\nForce anyway?")) return; } catch {} fetch("/api/force-open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol: r.symbol, interval: r.interval, bias: r.bias, agent: "HERCULES", score: r.score, riskPct: (cfg as any)?.riskPct ?? 10 }) }).then(() => window.location.reload()); }} className="rounded bg-teal-600 px-1.5 py-0.5 text- font-bold text-white hover:bg-teal-500 disabled:opacity-40" disabled={r.bias === "NEUTRAL"}>Force</button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (r.bias === "NEUTRAL") return;
+                          try {
+                            const stats = await fetchForceStats(r.symbol, r.interval, r.bias);
+                            const warning = shouldWarnForce(stats, r.symbol, r.interval, r.bias);
+                            if (warning && !window.confirm(`${warning}\n\nForce anyway?`)) return;
+                          } catch (error) {
+                            const detail = error instanceof Error ? error.message : "risk check unavailable";
+                            if (!window.confirm(`Force risk check failed: ${detail}\n\nForce anyway?`)) return;
+                          }
+                          try {
+                            const response = await fetch("/api/force-open", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                symbol: r.symbol,
+                                interval: r.interval,
+                                bias: r.bias,
+                                agent: "HERCULES",
+                                score: r.score,
+                                prob: r.prob,
+                                auc: r.auc,
+                                acc: r.acc,
+                                riskPct: (cfg as any)?.riskPct ?? 10,
+                              }),
+                            });
+                            const data = (await response.json().catch(() => ({}))) as { error?: string };
+                            if (!response.ok) {
+                              window.alert(data.error ?? `Force failed (HTTP ${response.status})`);
+                              return;
+                            }
+                            window.location.reload();
+                          } catch (error) {
+                            window.alert(error instanceof Error ? error.message : "Force request failed");
+                          }
+                        }}
+                        className="rounded bg-teal-600 px-1.5 py-0.5 font-bold text-white hover:bg-teal-500 disabled:opacity-40"
+                        disabled={r.bias === "NEUTRAL"}
+                      >
+                        Force
+                      </button>
                     </span>
-                  </button>
+                  </div>
                 );
               })}
               {rows.length === 0 && !scanning && (

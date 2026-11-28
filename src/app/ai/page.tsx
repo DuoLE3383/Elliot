@@ -325,15 +325,18 @@ export default function AiPage() {
 
   // seed LLM form from localStorage + engine snapshot
   useEffect(() => {
-    try {
-      const c = loadAutoConfig();
-      setLlmDraftUrl(c.llmUrl || "");
-      setLlmDraftModel(c.llmModel || "local");
-      setLlmDraftTimeout(c.llmTimeoutSec || 300);
-      setLlmDraftFailClosed(c.llmFailClosed === true);
-    } catch {
-      /* ignore */
-    }
+    const id = window.setTimeout(() => {
+      try {
+        const c = loadAutoConfig();
+        setLlmDraftUrl(c.llmUrl || "");
+        setLlmDraftModel(c.llmModel || "local");
+        setLlmDraftTimeout(c.llmTimeoutSec || 300);
+        setLlmDraftFailClosed(c.llmFailClosed === true);
+      } catch {
+        /* ignore */
+      }
+    }, 0);
+    return () => window.clearTimeout(id);
   }, [data?.engine?.syncedAt]);
 
   // ── Tự tiến hoá (0.2.54) — trạng thái vòng + lịch sử quyết định ──────────
@@ -398,14 +401,9 @@ export default function AiPage() {
   }, []);
 
   useEffect(() => {
-    void loadDiveHistory();
+    const id = window.setTimeout(() => void loadDiveHistory(), 0);
+    return () => window.clearTimeout(id);
   }, [loadDiveHistory]);
-
-  useEffect(() => {
-    // English is the app's main language (0.2.58): boot EN every visit — the
-    // VI/EN toggle still works for the current session only.
-    setLang("en");
-  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -465,9 +463,12 @@ export default function AiPage() {
 
 
   useEffect(() => {
-    void load();
+    const initial = window.setTimeout(() => void load(), 0);
     const iv = setInterval(() => void load(), 60_000);
-    return () => clearInterval(iv);
+    return () => {
+      window.clearTimeout(initial);
+      clearInterval(iv);
+    };
   }, [load]);
 
   // ── sync cfg từ TRÌNH DUYỆT NÀY lên backend engine (giống Auto panel) ──────

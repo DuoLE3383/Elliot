@@ -90,37 +90,40 @@ export default function AutoPage() {
   const hydratedRef = useRef(false);
 
   useEffect(() => {
-    try {
-      const s = localStorage.getItem("utp.settings");
-      if (s) {
-        let parsed = JSON.parse(s) as Partial<EngineSettings>;
-        // one-time legacy fix (gate v2) — y hệt dashboard, giữ 2 trang đồng bộ
-        if (localStorage.getItem("utp.gate.v2") !== "1") {
-          localStorage.setItem("utp.gate.v2", "1");
-          parsed = { ...parsed, smaFilter: false };
-          localStorage.setItem("utp.settings", JSON.stringify(parsed));
+    const id = window.setTimeout(() => {
+      try {
+        const s = localStorage.getItem("utp.settings");
+        if (s) {
+          let parsed = JSON.parse(s) as Partial<EngineSettings>;
+          // one-time legacy fix (gate v2) — y hệt dashboard, giữ 2 trang đồng bộ
+          if (localStorage.getItem("utp.gate.v2") !== "1") {
+            localStorage.setItem("utp.gate.v2", "1");
+            parsed = { ...parsed, smaFilter: false };
+            localStorage.setItem("utp.settings", JSON.stringify(parsed));
+          }
+          setSettings({ ...DEFAULT_SETTINGS, ...parsed });
         }
-        setSettings({ ...DEFAULT_SETTINGS, ...parsed });
-      }
-      const p = localStorage.getItem("utp.pairs");
-      if (p) {
-        const arr = JSON.parse(p);
-        if (Array.isArray(arr)) {
-          // migrate legacy spot names → perp listing, bỏ pair hết perp
-          const migrated = migratePairsTo(
-            arr.filter((x: unknown): x is string => typeof x === "string"),
-          ).slice(0, MAX_CUSTOM_PAIRS);
-          setCustomPairs(migrated);
-          if (JSON.stringify(migrated) !== JSON.stringify(arr)) {
-            localStorage.setItem("utp.pairs", JSON.stringify(migrated));
+        const p = localStorage.getItem("utp.pairs");
+        if (p) {
+          const arr = JSON.parse(p);
+          if (Array.isArray(arr)) {
+            // migrate legacy spot names → perp listing, bỏ pair hết perp
+            const migrated = migratePairsTo(
+              arr.filter((x: unknown): x is string => typeof x === "string"),
+            ).slice(0, MAX_CUSTOM_PAIRS);
+            setCustomPairs(migrated);
+            if (JSON.stringify(migrated) !== JSON.stringify(arr)) {
+              localStorage.setItem("utp.pairs", JSON.stringify(migrated));
+            }
           }
         }
+      } catch {
+        // localStorage hỏng → dùng DEFAULT, không chết trang
+      } finally {
+        hydratedRef.current = true;
       }
-    } catch {
-      // localStorage hỏng → dùng DEFAULT, không chết trang
-    } finally {
-      hydratedRef.current = true;
-    }
+    }, 0);
+    return () => window.clearTimeout(id);
   }, []);
 
   // persist sau khi hydrate xong (đỪng ghi đè trước khi đọc)
@@ -136,11 +139,14 @@ export default function AutoPage() {
   // `on` được HYDRATE từ engine lúc mount (engine là nguồn thật của start/stop).
   const [cfg, setCfg] = useState<AutoConfig>(AUTO_DEFAULTS);
   useEffect(() => {
-    try {
-      setCfg(loadAutoConfig());
-    } catch {
-      setCfg(AUTO_DEFAULTS);
-    }
+    const id = window.setTimeout(() => {
+      try {
+        setCfg(loadAutoConfig());
+      } catch {
+        setCfg(AUTO_DEFAULTS);
+      }
+    }, 0);
+    return () => window.clearTimeout(id);
   }, []);
   // đã có thao tác trước khi engine trả lời hydrate? → KHÔNG ghi đè lựa chọn
   const interactedRef = useRef(false);

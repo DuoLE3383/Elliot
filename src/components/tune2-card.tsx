@@ -66,10 +66,11 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
 
   useEffect(() => {
     aliveRef.current = true;
-    void load();
+    const initial = window.setTimeout(() => void load(), 0);
     const id = window.setInterval(() => void load(), 60_000);
     return () => {
       aliveRef.current = false;
+      window.clearTimeout(initial);
       window.clearInterval(id);
     };
   }, [load]);

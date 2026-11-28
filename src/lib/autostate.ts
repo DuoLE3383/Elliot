@@ -24,7 +24,7 @@ export function analyticsFromClosed(
   const sumLoss = Math.abs(losses.reduce((s, x) => s + x, 0));
 
   // max drawdown % từ đỉnh vốn trên chuỗi capitalAfter (fallback = ví gốc)
-  const equity: Array<{ t: string; capital: number; pnl?: number; symbol?: string; side?: string; exitKind?: string | null }> = Array();
+  const equity: Array<{ t: string; capital: number; pnl?: number; symbol?: string; side?: string; exitKind?: string | null }> = [];
   let runCapital = walletCapital ?? 0;
   if (walletCapital != null && walletCapital > 0) equity.push({ t: closedAsc.at(0)?.entryTime.toISOString() ?? new Date().toISOString(), capital: walletCapital });
   for (const t of closedAsc) {
@@ -238,7 +238,7 @@ function equityAll(events: Array<{ book: BookKey; exitTime: Date | null; entryTi
   for (const x of seeds) last.set(x.book, x.capital);
   const t0 = seeds.length ? new Date(Math.min(...seeds.map((x) => x.t.getTime()))) : new Date();
   const seedTotal = seeds.reduce((sum, x) => sum + x.capital, 0);
-  const out: Array<{ t: string; capital: number; pnl?: number; symbol?: string; side?: string; exitKind?: string | null }> = Array();
+  const out: Array<{ t: string; capital: number; pnl?: number; symbol?: string; side?: string; exitKind?: string | null }> = [];
   out.push({ t: t0.toISOString(), capital: Math.round(seedTotal * 100) / 100 });
   const evs = events.filter((e) => e.capitalAfter != null).sort((a, b) => ((a.exitTime ?? a.entryTime).getTime() - (b.exitTime ?? b.entryTime).getTime()));
   let total = Math.round(seedTotal * 100) / 100;

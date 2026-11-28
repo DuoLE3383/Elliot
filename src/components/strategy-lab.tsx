@@ -52,7 +52,8 @@ export function StrategyLab({ lang, symbol, interval, refreshKey, onApply }: Pro
   }, [symbol, interval]);
 
   useEffect(() => {
-    void load();
+    const id = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(id);
   }, [load, refreshKey]);
 
   const ranked = useMemo(() => rankOf(rows ?? []), [rows]);

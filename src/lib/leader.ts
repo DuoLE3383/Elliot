@@ -65,8 +65,8 @@ export function useLeaderElection(channel = "elliott-leader"): LeaderState {
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
-      setState({ leader: true, supported: false });
-      return;
+      const id = window.setTimeout(() => setState({ leader: true, supported: false }), 0);
+      return () => window.clearTimeout(id);
     }
     const id = newTabId();
     let alive = true;

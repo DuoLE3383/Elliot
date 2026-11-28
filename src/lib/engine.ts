@@ -1592,6 +1592,8 @@ async function cycleTick(): Promise<void> {
   const c = p.cfg;
   if (!c.on || !p.syncedAt) return;
   v.lastCycleAt = Date.now();
+  v.lastGatePass = null;
+  v.lastGateBlock = null;
   try {
     const st = await readAutoState();
 
@@ -1747,14 +1749,14 @@ async function cycleTick(): Promise<void> {
         if (!memWhy) memWhy = `${cand.symbol} ${cand.interval}: ${why}`;
         continue;
       }
-      best = cand;
-      price = px;
       // MARK GATE — ScanRow không có field price, giá scan = close nến đóng mà model học từ đó.
       // Lọc cuối bằng mark: mark chạy >1% so với close thì bỏ, không đuổi giá. continue để thử combo kế.
       try {
         const scanPx = await closePriceOf(cand.symbol, cand.interval);
-        if (scanPx > 0 && Math.abs(price - scanPx) / scanPx > 0.01) { console.log(`[engine] MARK GATE skip ${cand.symbol} — mark ${price} lệch >1% so với close scan ${scanPx}, không đuổi`); guardBlocked++; continue; }
+        if (scanPx > 0 && Math.abs(px - scanPx) / scanPx > 0.01) { console.log(`[engine] MARK GATE skip ${cand.symbol} — mark ${px} lệch >1% so với close scan ${scanPx}, không đuổi`); guardBlocked++; continue; }
       } catch {}
+      best = cand;
+      price = px;
       break;
     }
     if (!best) {
@@ -1774,6 +1776,9 @@ async function cycleTick(): Promise<void> {
         .filter(Boolean)
         .join(" · ");
       const whyTag = why ? ` (${why})` : "";
+      const floorTag = blocked.floor > 0
+        ? ` · floor S≥${fl.minScore} AUC≥${fl.minAuc.toFixed(2)} ACC≥${fl.minAcc}%`
+        : "";
       if (cands.length === 0 && rows.length > 0) {
         console.log(`[engine] 0 combo tradeable — ${rows.length} dòng scan${whyTag}`);
       }
@@ -1785,10 +1790,10 @@ async function cycleTick(): Promise<void> {
               ? `all in cooldown · ${regressedCount} combo regress${memTag}`
               : `all in cooldown${memTag}`
             : regressedCount > 0
-              ? `no tradeable combo · ${regressedCount} regress${whyTag}`
+              ? `no tradeable combo · ${regressedCount} regress${whyTag}${floorTag}`
               : memBlocked > 0
-                ? `combo tốt nhất đang thua (memory) — ${memWhy}`
-                : `no tradeable combo${whyTag}`;
+                ? `combo tốt nhất đang thua (memory) — ${memWhy}${floorTag}`
+                : `no tradeable combo${whyTag}${floorTag}`;
       if (memBlocked > 0) console.log(`[engine] combo memory — chặn ${memBlocked} combo, ví dụ ${memWhy}`);
       return;
     }

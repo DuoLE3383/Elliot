@@ -26,26 +26,26 @@ export interface CapBody {
 
 /** Lấy số liệu vốn theo chế độ; làm mới mỗi 60 giây. */
 export function useCapital(mode: "dry" | "live"): CapBody | null {
-  const [cap, setCap] = useState<CapBody | null>(null);
+  const [result, setResult] = useState<{ mode: "dry" | "live"; cap: CapBody } | null>(null);
   useEffect(() => {
     let alive = true;
-    setCap(null);
     const pull = async (): Promise<void> => {
       try {
         const r = await fetch(`/api/capital?mode=${mode}`, { cache: "no-store" });
-        if (r.ok && alive) setCap((await r.json()) as CapBody);
+        if (r.ok && alive) setResult({ mode, cap: (await r.json()) as CapBody });
       } catch {
         /* giữ số cũ */
       }
     };
-    void pull();
+    const initial = window.setTimeout(() => void pull(), 0);
     const id = window.setInterval(() => void pull(), 60_000);
     return () => {
       alive = false;
+      window.clearTimeout(initial);
       window.clearInterval(id);
     };
   }, [mode]);
-  return cap;
+  return result?.mode === mode ? result.cap : null;
 }
 
 const fmtUsd = (n: number | null): string =>

@@ -40,7 +40,6 @@ export function RailContext({ lang, a, stats, whale, openPaper, confirmed }: Pro
   const [fallback] = useState(() => Date.now());
   const [live, setLive] = useState<number | null>(null);
   useEffect(() => {
-    setLive(Date.now());
     const id = window.setInterval(() => setLive(Date.now()), 30_000);
     return () => window.clearInterval(id);
   }, []);

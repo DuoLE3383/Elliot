@@ -51,9 +51,12 @@ export function AutoTopbar({ lang, liveOn, dryOn, breadth, notifCount = 0, onTog
   }, []);
 
   useEffect(() => {
-    void loadBinance();
+    const initial = window.setTimeout(() => void loadBinance(), 0);
     const id = window.setInterval(() => void loadBinance(), 30_000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(id);
+    };
   }, [loadBinance]);
 
   const run = (kind: "start" | "stop") => () => {

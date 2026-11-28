@@ -8,7 +8,7 @@ import { OpenPositionsModal, type OpenPositionItem } from "./open-positions-moda
 
 // Launcher riêng cho modal Gemini — tự giữ state, không cần chèn useState vào AutoPanel
 function OpenPositionsModalLauncher(props: any) {
-  const { opens, tickers, capitalNow, roiOf, closeOpen, closeNow } = props;
+  const { opens, tickers, capitalNow, roiOf, closeNow } = props;
   const modalPositions: OpenPositionItem[] = (opens ?? []).map((o: any) => {
     const tk: any = (tickers as any)?.[o.symbol] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "")] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "") + "USDT"];
     const mark = Number(tk?.price ?? tk?.mark ?? tk?.last ?? tk?.close ?? tk?.markPrice ?? o.entryPrice ?? 0);
@@ -59,10 +59,8 @@ function OpenPositionsModalLauncher(props: any) {
       positions={modalPositions}
       onClose={() => {}}
       onClosePosition={(pos) => {
-        try {
-          if (closeOpen) (closeOpen as any)(pos.id);
-          else if (closeNow) (closeNow as any)(pos.id);
-        } catch {}
+        const open = opens.find((item: any) => item.id === pos.id);
+        if (open && closeNow) void closeNow(open);
       }}
     />
   );
@@ -434,14 +432,17 @@ const langRef = useRef(lang);
 
   // initial load — position book + telegram configuration probe
   useEffect(() => {
-    void refreshAuto();
-    void telegramConfigured().then((ok) => mountedRef.current && setTgConfigured(ok));
-    void telegramStatus().then((s) => {
-      if (!mountedRef.current) return;
-      setTgConfigured(s.configured);
-      setTgChatId(s.chatId);
-      setTgChatSrc(s.source ?? null);
-    });
+    const id = window.setTimeout(() => {
+      void refreshAuto();
+      void telegramConfigured().then((ok) => mountedRef.current && setTgConfigured(ok));
+      void telegramStatus().then((s) => {
+        if (!mountedRef.current) return;
+        setTgConfigured(s.configured);
+        setTgChatId(s.chatId);
+        setTgChatSrc(s.source ?? null);
+      });
+    }, 0);
+    return () => window.clearTimeout(id);
   }, [refreshAuto]);
 
   // ── doScan — submit a scan job to the BACKEND and let the poller draw it ────
@@ -1584,7 +1585,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
 
           </CardContent>
         </Card>
-        <OpenPositionsModalLauncher opens={opens} tickers={tickers} capitalNow={capitalNow} roiOf={typeof roiOf !== 'undefined' ? roiOf : undefined} closeOpen={typeof closeOpen !== 'undefined' ? closeOpen : undefined} closeNow={closeNow} />
+        <OpenPositionsModalLauncher opens={opens} tickers={tickers} capitalNow={capitalNow} roiOf={roiOf} closeNow={closeNow} />
         {/* List cu da thay bang Open Positions modal — cho gon */}
       </div>
       <AutoHistory auto={auto} capitalNow={capitalNow} cfg={cfg} lang={lang} t={t} auditRes={auditRes} auditBusy={auditBusy} doAudit={doAudit} entryCloseRes={entryCloseRes} entryCloseBusy={entryCloseBusy} doAuditEntryClose={doAuditEntryClose} doResetCapital={doResetCapital} resetOpen={resetOpen} setResetOpen={setResetOpen} resetAmount={resetAmount} setResetAmount={setResetAmount} resetBusy={resetBusy} closedHist={closedHist} sideClass={sideClass} onPickPair={onPickPair} NOISE_BAND={NOISE_BAND} ConfluenceTable={typeof ConfluenceTable !== 'undefined' ? ConfluenceTable : undefined} best={typeof best !== 'undefined' ? best : undefined} flipped={typeof flipped !== 'undefined' ? flipped : undefined} rows={typeof rows !== 'undefined' ? rows : undefined} confluenceMap={typeof confluenceMap !== 'undefined' ? confluenceMap : undefined} TOP_N={typeof TOP_N !== 'undefined' ? TOP_N : undefined} ef={typeof ef !== 'undefined' ? ef : undefined} blockedWhy={typeof blockedWhy !== 'undefined' ? blockedWhy : undefined} probShown={typeof probShown !== 'undefined' ? probShown : undefined} scanning={typeof scanning !== 'undefined' ? scanning : undefined} trainHist={typeof trainHist !== 'undefined' ? trainHist : undefined} bcastSnap={typeof bcastSnap !== 'undefined' ? bcastSnap : undefined} ListChecks={typeof ListChecks !== 'undefined' ? ListChecks : undefined} />

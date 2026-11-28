@@ -23,7 +23,8 @@ let pass = 0;
 let fail = 0;
 const check = (name: string, ok: boolean, extra = ""): void => {
   console.log(`  ${ok ? "✅" : "❌"} ${name}${ok ? "" : ` — ${extra}`}`);
-  ok ? pass++ : fail++;
+  if (ok) pass++;
+  else fail++;
 };
 const mk = (score: number, auc: number, acc: number, pnl: number) => ({ score, auc, acc, pnlPct: pnl });
 const CFG: DqfFloors = { minScore: 60, minAuc: 0.8, minAcc: 70 };

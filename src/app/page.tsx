@@ -208,6 +208,9 @@ export default function Home() {
 
   // ── localStorage hydration (client only, after first paint) ────────────────
   useEffect(() => {
+    let active = true;
+    const id = window.setTimeout(() => {
+    if (!active) return;
     try {
       const s = localStorage.getItem("utp.settings");
       if (s) {
@@ -268,6 +271,11 @@ export default function Home() {
     } finally {
       hydratedRef.current = true;
     }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(id);
+    };
   }, []);
 
   useEffect(() => {
@@ -315,11 +323,14 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    void loadData(symbol, interval, false);
-    prevKeyRef.current = `${symbol}-${interval}`;
-    prevPapersRef.current = null; // key switch → no toast burst
-    setPinnedTime(null);
-    setView(null); // đổi cặp/khung → panel đợi view MỚI của combo đó (kéo snapshot cũ)
+    const id = window.setTimeout(() => {
+      void loadData(symbol, interval, false);
+      prevKeyRef.current = `${symbol}-${interval}`;
+      prevPapersRef.current = null; // key switch → no toast burst
+      setPinnedTime(null);
+      setView(null); // đổi cặp/khung → panel đợi view MỚI của combo đó (kéo snapshot cũ)
+    }, 0);
+    return () => window.clearTimeout(id);
   }, [symbol, interval, loadData]);
 
   // Nhịp "vá lịch sử" — luồng SSE chỉ vá ĐUÔI dãy nến (nến đang chạy + nến mới);
@@ -797,6 +808,8 @@ export default function Home() {
   const aiSavedRef = useRef("");
   useEffect(() => {
     let alive = true;
+    const id = window.setTimeout(() => {
+    if (!alive) return;
     if (xgb && xgb.key === key) {
       aiSavedRef.current = key;
       setAiSaved(null); // kết quả phiên mới hơn — bỏ fallback
@@ -812,8 +825,10 @@ export default function Home() {
         if (alive) setAiSaved(null);
       }
     })();
+    }, 0);
     return () => {
       alive = false;
+      window.clearTimeout(id);
     };
   }, [symbol, interval, key, xgb]);
 

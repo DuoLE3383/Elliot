@@ -112,6 +112,50 @@ const toneEdge = (tone?: StatTone): string => (tone ? TONE_EDGE[tone] : "border-
 const LIME = "#34d399";
 const GREY = "#9aa0a6";
 
+function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={`rounded-2xl border border-[#232329] bg-[#101014]/95 shadow-[0_1px_0_rgba(255,255,255,0.03)_inset] ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+function PanelHead({ label, right, dot = "#8b8b94" }: { label: string; right?: ReactNode; dot?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-2 border-b border-[#1d1d23] px-4 py-2.5">
+      <p className="flex min-w-0 items-center gap-2 text-[12.5px] font-semibold text-zinc-100">
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: dot }} />
+        <span className="whitespace-normal leading-snug">{label}</span>
+      </p>
+      {right}
+    </div>
+  );
+}
+
+function BarRow({ label, sub, pct, color, badge }: { label: string; sub?: string; pct: number; color: string; badge?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2.5 px-4 py-1.5">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="whitespace-normal leading-snug text-[11px] text-zinc-300">{label}</p>
+          {sub && <p className="shrink-0 font-mono text-[9.5px] text-zinc-500">{sub}</p>}
+        </div>
+        <div className="mt-1 flex items-center gap-1">
+          {[0, 1, 2].map((seg) => {
+            const segPct = Math.min(1, Math.max(0, pct * 3 - seg));
+            return (
+              <span key={seg} className="h-[5px] flex-1 overflow-hidden rounded-full bg-[#1c1c22]">
+                <span className="block h-full rounded-full" style={{ width: `${segPct * 100}%`, background: color, opacity: seg === 0 ? 1 : seg === 1 ? 0.75 : 0.5 }} />
+              </span>
+            );
+          })}
+        </div>
+      </div>
+      {badge}
+    </div>
+  );
+}
+
 /** một dòng bảng con theo cặp của /api/journal?symbol=ALL */
 interface PerPair { symbol: string; kpi: KpiStats; signals: number }
 interface JournalAllResp { kpi: KpiStats; basis: number; per: PerPair[] | null; failed: string[]; papers: Paper[] }
@@ -193,12 +237,6 @@ export default function StatsPage() {
   const [dqfOn, setDqfOn] = useState<boolean>(true);
   const [dqfBusy, setDqfBusy] = useState(false);
 
-  useEffect(() => {
-    // English is the app's main language (0.2.58): boot EN every visit — the
-    // VI/EN toggle still works for the current session only.
-    setLang("en");
-  }, []);
-
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -220,8 +258,9 @@ export default function StatsPage() {
   useEffect(() => {
     let alive = true;
     if (view !== "journal" && view !== "lab") return;
-    setClientBusy(true);
-    (async () => {
+    const id = window.setTimeout(() => {
+      setClientBusy(true);
+      (async () => {
       if (pickSym === PICK_ALL) {
         try {
           const res = await fetch(`/api/journal?interval=${encodeURIComponent(pickTf)}&symbol=ALL`, { cache: "no-store" });
@@ -265,16 +304,21 @@ export default function StatsPage() {
       setJournalPapers(j ? j.papers : null);
       setViewPayload(v);
       setClientBusy(false);
-    })();
+      })();
+    }, 0);
     return () => {
       alive = false;
+      window.clearTimeout(id);
     };
   }, [pickSym, pickTf, view]);
 
   useEffect(() => {
-    void load();
+    const initial = window.setTimeout(() => void load(), 0);
     const id = window.setInterval(() => void load(), 60_000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(id);
+    };
   }, [load]);
 
   const switchLang = () => {
@@ -304,7 +348,10 @@ export default function StatsPage() {
     [],
   );
   useEffect(() => {
-    if (typeof snap?.dqfOn === "boolean") setDqfOn(snap.dqfOn);
+    const id = window.setTimeout(() => {
+      if (typeof snap?.dqfOn === "boolean") setDqfOn(snap.dqfOn);
+    }, 0);
+    return () => window.clearTimeout(id);
   }, [snap?.dqfOn]);
 
   // 0.2.82 — Lab apply variant → utp.settings (giữ nguyên cơ chế cũ)
@@ -439,48 +486,9 @@ export default function StatsPage() {
     );
   };
 
-  /** khung panel APM dùng chung */
-  const Panel = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
-    <div className={`rounded-2xl border border-[#232329] bg-[#101014]/95 shadow-[0_1px_0_rgba(255,255,255,0.03)_inset] ${className}`}>{children}</div>
-  );
-
-  /** thanh tiêu đề panel: chấm màu + nhãn + phần phải tuỳ ý */
-  const PanelHead = ({ label, right, dot = "#8b8b94" }: { label: string; right?: ReactNode; dot?: string }) => (
-    <div className="flex items-center justify-between gap-2 border-b border-[#1d1d23] px-4 py-2.5">
-      <p className="flex min-w-0 items-center gap-2 text-[12.5px] font-semibold text-zinc-100">
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: dot }} />
-        <span className="whitespace-normal leading-snug">{label}</span>
-      </p>
-      {right}
-    </div>
-  );
-
-  /** hàng thanh %-dùng chung cho 3 widget Health (kiểu Latency/Capacity/Conversion) */
-  const BarRow = ({ label, sub, pct, color, badge }: { label: string; sub?: string; pct: number; color: string; badge?: ReactNode }) => (
-    <div className="flex items-center gap-2.5 px-4 py-1.5">
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="whitespace-normal leading-snug text-[11px] text-zinc-300">{label}</p>
-          {sub && <p className="shrink-0 font-mono text-[9.5px] text-zinc-500">{sub}</p>}
-        </div>
-        <div className="mt-1 flex items-center gap-1">
-          {[0, 1, 2].map((seg) => {
-            const segPct = Math.min(1, Math.max(0, pct * 3 - seg));
-            return (
-              <span key={seg} className="h-[5px] flex-1 overflow-hidden rounded-full bg-[#1c1c22]">
-                <span className="block h-full rounded-full" style={{ width: `${segPct * 100}%`, background: color, opacity: seg === 0 ? 1 : seg === 1 ? 0.75 : 0.5 }} />
-              </span>
-            );
-          })}
-        </div>
-      </div>
-      {badge}
-    </div>
-  );
-
   // ── RAIL PHẢI — Events / Gate Health / Engine Health / Session Health / Scorecard
   // (đọc snap + byKey qua closure của component — KHÔNG nhận prop)
-  const Rail = () => {
+  const renderRail = () => {
     // Events tổng hợp từ snapshot (toàn bộ số liệu do server cung cấp)
     const ev: { dot: string; text: string; right?: string; dim?: boolean }[] = [];
     if (flow) {
@@ -1080,7 +1088,7 @@ export default function StatsPage() {
               {bottomTabs}
 
               {/* Rail xếp chồng cho màn <2xl */}
-              <div className="grid gap-3 lg:grid-cols-2 2xl:hidden">{Rail()}</div>
+              <div className="grid gap-3 lg:grid-cols-2 2xl:hidden">{renderRail()}</div>
             </div>
           )}
 
@@ -1100,7 +1108,7 @@ export default function StatsPage() {
 
         {/* ── RAIL PHẢI cố định (2xl+) — y cột phải ảnh tham chiếu ── */}
         <aside className="sticky top-12 hidden h-[calc(100vh-3rem)] w-[330px] shrink-0 overflow-y-auto border-l border-[#1d1d23] bg-[#0c0c10] p-3 2xl:block">
-          <Rail />
+          {renderRail()}
         </aside>
       </div>
     </div>
