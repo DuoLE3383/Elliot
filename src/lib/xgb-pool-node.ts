@@ -32,12 +32,12 @@ export interface QueueHooks {
   onComboProgress?: (sym: string, itv: string, p: number) => void;
 }
 
-/** Pool width — leave one core for the server itself; cap 6 (fetch + RAM). XGB_WORKERS env overrides. */
+/** Pool width — leave cores for server + LLM + fetch; cap 24 by default, 32 via env. XGB_WORKERS env overrides. */
 export function xgbPoolSize(): number {
   const env = Number(process.env.XGB_WORKERS);
-  if (Number.isFinite(env) && env >= 1) return Math.min(6, Math.floor(env));
+  if (Number.isFinite(env) && env >= 1) return Math.min(32, Math.floor(env));
   const cores = os.cpus()?.length ?? 4;
-  return Math.max(2, Math.min(6, cores - 1));
+  return Math.max(2, Math.min(24, cores - 4));
 }
 
 /** The esbuild-bundled worker (postbuild) — probed from the usual boot cwds. */
@@ -83,7 +83,7 @@ export class XgbPoolNode {
   private destroyed = false;
 
   constructor(size?: number) {
-    this.size = Math.max(1, Math.min(6, size ?? xgbPoolSize()));
+    this.size = Math.max(1, Math.min(32, size ?? xgbPoolSize()));
     this.file = workerFile();
   }
 
@@ -192,8 +192,8 @@ export class XgbPoolNode {
   /** Sequential fallback — no worker bundle (dev mode). Same math, one core. */
   private async runInline(req: XgbTrainRequest, onProgress?: (p: number) => void): Promise<TrainOutcome> {
     try {
-      let klines = req.klines ?? (await fetchKlinesDirect(req.sym, req.itv, 1500)); // train co lessons: 500 nen qua ngan -> outside
-      // Page nguoc ve oldestTrade - WARMUP*interval: 1500 nen gan nhat chua du cho trade cu
+      let klines = req.klines ?? (await fetchKlinesDirect(req.sym, req.itv, 1500)); // Train with lessons: 500 candles is too short, may fall outside the lesson window
+      // Page back to oldestTrade - WARMUP * interval: 1500 recent candles may not cover the oldest trade
       if (req.trades?.length && klines.length) {
         const oldest = Math.min(...req.trades.map((x: any) => x.t));
         const needStart = oldest - 110 * (INTERVAL_MS[req.itv] ?? 300_000);
