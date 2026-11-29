@@ -121,11 +121,12 @@ for r in closed_sorted[-args.limit:]:
 print(f"\n-- KET LUAN Book B: issues {len(issues)} | fixed {fixed} (neu --fix)")
 print(f"   Anchor {anchor:.2f} -> FinalCapital tinh lai {run_cap:.2f} (anchor + sum stake*pnl)")
 print(f"   Neu Balance card hien khac {run_cap:.2f} -> vi unified-balance chua sync, chay audit+repair tren /api/autotrade hoac --fix + reset vi ve {run_cap:.2f}")
-# 5. Cac book khac
-for book in ['VulcanBook','WyckoffBook','LiquidBook','LiveBook']:
+# 5. Cac book khac — VulcanBook/LiveBook dung roePct (khong co pnlPct); LiveBook thieu stakeAmt → khong tinh PnL$
+for book, col in [('VulcanBook','roePct'),('WyckoffBook','pnlPct'),('LiquidBook','pnlPct'),('LiveBook','roePct')]:
     if book in tables:
         try:
-            br = cur.execute(f"SELECT status, COUNT(*) c, SUM(CASE WHEN pnlPct>0 THEN 1 ELSE 0 END) w, SUM(pnlPct) net, SUM(COALESCE(stakeAmt,0)*COALESCE(pnlPct,0)/100) pnlU FROM \"{book}\" GROUP BY status").fetchall()
+            stake_term = f"SUM(COALESCE(stakeAmt,0)*COALESCE({col},0)/100) pnlU" if book != 'LiveBook' else "0 pnlU"
+            br = cur.execute(f"SELECT status, COUNT(*) c, SUM(CASE WHEN {col}>0 THEN 1 ELSE 0 END) w, SUM({col}) net, {stake_term} FROM \"{book}\" GROUP BY status").fetchall()
             print(f"\n-- {book}:")
             for r in br: print("  ", dict(r))
         except Exception as e: print(f"  (loi {book}: {e})")
