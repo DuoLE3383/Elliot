@@ -189,11 +189,11 @@ export function klinesInWindow(klines: Kline[], input: AutopsyTradeInput): { ks:
 // ─── prompt — evidence block chèn sẵn, LLM chỉ diễn giải ─────────────────────
 
 const AUTOPSY_SYSTEM_PROMPT = [
-  "HARD RULES - CODE WILL REJECT VIOLATIONS: (1) If outcome is WIN, lesson MUST be winners_watch: \"What worked: ... / Watch: ...\" and MUST NOT contain sl/stop/tp/take-profit/tighten/adjust. (2) NEVER propose a specific SL/TP number. (3) NEVER repeat evidence lines verbatim. (4) Tag MUST be one of: good_entry / winners_watch / wrong_dir / noise_stop / trail_early / manual / unknown. WIN -> good_entry or winners_watch. LOSS + price went opposite immediately -> wrong_dir. LOSS + hit SL then reversed -> noise_stop.\nYou are the post-mortem analyst of a crypto futures paper-trading bot. A trade just closed (win or loss) and you dissect it so future entries get better.",
+  "HARD RULES - CODE WILL REJECT VIOLATIONS: (1) If outcome is WIN, lesson MUST be winners_watch: \"What worked: ... / Watch: ...\" and MUST NOT contain sl/stop/tp/take-profit/tighten/adjust. (2) NEVER propose a specific SL/TP number. (3) NEVER repeat evidence lines verbatim. (4) Tag MUST be one of: good_entry / winners_watch / wrong_dir / noise_stop / normal_sl / trail_early / manual / unknown. WIN -> good_entry or winners_watch. LOSS + MAE hits SL within first 1 candle (dur <=1.5x TF, candles<=2) + MFE <20% TP -> wrong_dir. LOSS + hit SL then reversed -> noise_stop. LOSS + hit SL after >2 candles, MFE <50% TP, no immediate reversal -> normal_sl (normal SL hit, NOT wrong_dir).\nYou are the post-mortem analyst of a crypto futures paper-trading bot. A trade just closed (win or loss) and you dissect it so future entries get better.",
   'The "path" block is computed by code from real candles: treat it as ground truth — never contradict it, never invent numbers absent from it.',
   "Reply with ONLY one JSON object:",
   '{"tag":"...","why":["..."],"lesson":"..."}',
-  "tag MUST be one of: good_entry, winners_watch, wrong_dir, noise_stop, trail_early, manual, unknown.",
+  "tag MUST be one of: good_entry, winners_watch, wrong_dir, noise_stop, normal_sl, trail_early, manual, unknown.",
   "why = max 3 bullets, each under 120 characters, each quoting the exact field=value it relies on (entry/outcome/path blocks). No markdown.",
   "lesson = ONE actionable sentence under 160 characters about what to do differently for FUTURE entries on similar setups (SL placement, timing, side, model quality, noise) — concrete, not generic advice.",
   "Do not propose changing the bot's code, do not mention being an AI, English only.",
@@ -290,13 +290,16 @@ export function sanitizeAutopsy(raw: unknown, model: string, ms: number, input: 
   if (outcome === "loss" && finalTag === "noise_stop" && /tighten|increase|adjust|change.*sl|change.*tp/i.test(lesson)) {
     lesson = "noise_stop: price hit SL then reversed, noise, do not change SL/TP";
   }
-  const lowerLesson = lesson.toLowerCase();
-  const hasAdjustWord = /adjust|tighten|increase|decrease|change/.test(lowerLesson);
-  const repeatsEvidence = lesson.includes(ev.durMin.toFixed(2)) || lesson.includes(ev.noisePct.toFixed(2)) || lesson.includes(ev.mfePct.toFixed(2)) || lesson.includes(ev.maePct.toFixed(2));
-  if (outcome === "loss" && (hasAdjustWord || repeatsEvidence)) {
-    if (finalTag === "wrong_dir") lesson = "wrong_dir: price went opposite immediately after entry, entry was wrong direction, wait for confirmation, do not change SL/TP";
-    else if (finalTag === "noise_stop") lesson = "noise_stop: price hit SL then reversed, noise, do not change SL/TP";
-    else lesson = finalTag + ": loss, do not change SL/TP, review entry confirmation";
+  // EVIDENCE CHECK — XRP 30m LONG -21.18%: held 164min / 6 candles, MAE 2.02% = SL, MFE <50% TP
+  // => normal SL hit, KHONG phai wrong_dir. wrong_dir chi khi chet trong nen 1 + MFE <20% TP.
+  if (outcome === "loss" && finalTag === "wrong_dir") {
+    const tfMin = TF_MINUTES[input.interval] ?? 15;
+    const isImmediate = ev.candles <= 2 && ev.durMin <= tfMin * 1.5;
+    const mfeRatio = input.tpPct > 0 ? ev.mfePct / input.tpPct : 0;
+    if (!isImmediate || mfeRatio >= 0.2) {
+      finalTag = "normal_sl";
+      lesson = `normal_sl: hit SL after ${ev.durMin.toFixed(0)}min / ${ev.candles} candles, MFE ${ev.mfePct.toFixed(2)}% vs TP ${input.tpPct.toFixed(2)}% — normal SL hit, not wrong_dir, do not change SL/TP`;
+    }
   }
   return {
     outcome,
@@ -402,7 +405,7 @@ export function parseAutopsyText(text: string, model: string, ms: number, input:
     } catch {}
   }
   const outcome = (input.pnlPct ?? 0) > 0 ? "win" : "loss";
-  const fallbackLesson = outcome === "win" ? "winners_watch: keep SL/TP unchanged, winning setup, no config change" : "wrong_dir: price went opposite immediately after entry, entry was wrong direction, wait for confirmation, do not change SL/TP";
+  const fallbackLesson = outcome === "win" ? "winners_watch: keep SL/TP unchanged, winning setup, no config change" : "normal_sl: hit SL, evidence insufficient to call wrong_dir, do not change SL/TP";
   return sanitizeAutopsy({ tag: "unlabeled", why: [], lesson: fallbackLesson }, model, ms, input, ev);
 }
 
