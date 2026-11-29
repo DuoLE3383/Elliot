@@ -406,7 +406,8 @@ export function parseAutopsyText(text: string, model: string, ms: number, input:
   }
   const outcome = (input.pnlPct ?? 0) > 0 ? "win" : "loss";
   const fallbackLesson = outcome === "win" ? "winners_watch: keep SL/TP unchanged, winning setup, no config change" : "normal_sl: hit SL, evidence insufficient to call wrong_dir, do not change SL/TP";
-  return sanitizeAutopsy({ tag: "unlabeled", why: [], lesson: fallbackLesson }, model, ms, input, ev);
+  const fallbackTag = outcome === "win" ? "winners_watch" : "normal_sl";
+  return sanitizeAutopsy({ tag: fallbackTag, why: [], lesson: fallbackLesson }, model, ms, input, ev);
 }
 
 const inflight = new Set<string>(); // chống chạy đôi cùng một lệnh (watcher + route)
