@@ -961,7 +961,10 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                             by[key] += (margin2 * roi2) / 100;
                           }
                           const START_CAP = 1000; // wallet start
-                          const TOTAL_CAP = Number((capitalNow ?? START_CAP) as any); // settled wallet (wallet-settled), not hardcoded 1000
+                          const TOTAL_CAP = Number((capitalNow ?? START_CAP) as any); // Available Balance
+                          const LOCKED = (tot as any).entry ?? 0; // Open Margin
+                          const EQUITY = TOTAL_CAP + LOCKED; // Equity = Available + Locked
+                          const ROI_PCT = ((EQUITY - START_CAP) / START_CAP) * 100;
                           const totalPnl = (tot as any).pnl ?? 0;
                           const fmt2 = (v: number) => `${v >= 0 ? "+" : ""}$${v.toFixed(2)}`;
                           return (

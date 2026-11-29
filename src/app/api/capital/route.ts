@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { buildStatsSnapshot } from "@/lib/stats";
 import { liveAccount, liveIncomeSince, resetLiveBaseline } from "@/lib/binance-live";
-import { readUnifiedSettled } from "@/lib/unified-balance";
+import { readUnifiedSettled, getLockedMargin } from "@/lib/unified-balance";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +17,8 @@ type Body = {
   equity: number | null;
   startEquity: number | null;
   pnlUsd: number | null;
+  realizedPnl: number | null;
+  unrealizedPnl: number | null;
   roiPct: number | null;
   winRate: number | null;
   closed: number;
@@ -31,26 +33,81 @@ const NONE = { A: EMPTY, B: EMPTY, C: EMPTY, D: EMPTY };
 async function dryStats(): Promise<Body> {
   const wallet = await db.dryRunState.findUnique({ where: { id: "wallet" } });
   const start = wallet?.capital ?? 1000;
-  const snap = await buildStatsSnapshot();
-  const L = snap.flow?.ledger;
-  if (!L) return { mode: "dry", equity: null, startEquity: start, pnlUsd: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: "Stats are not ready yet." };
-  const book = (k: "A" | "B" | "C" | "D"): Book => {
-    const b = L.perBook[k];
-    if (!b) return EMPTY;
-    return { pnlUsd: r2(b.pnlClosed), closed: b.closed, wr: b.closed ? (b.wins / b.closed) * 100 : null };
+  
+  const settledRow = await db.dryRunState.findUnique({ where: { id: "wallet-settled" } });
+  const available = settledRow?.capital ?? start;
+
+  // 1. Tính Locked (Open Trade Value)
+  let locked = 0;
+  const models = ["autoTrade", "vulcanBook", "wyckoffBook", "liquidBook"] as const;
+  for (const model of models) {
+    const rows: any[] = await (db as any)[model].findMany({ where: { status: "open" }, select: { stakeAmt: true } });
+    for (const r of rows) {
+      const s = Number(r.stakeAmt ?? 0);
+      if (Number.isFinite(s) && s > 0) locked += s;
+    }
+  }
+  locked = Math.round(locked * 100) / 100;
+
+  // 2. Total Balance = Available + Locked
+  const equity = Math.round((available + locked) * 100) / 100;
+  
+  // 3. PnL = Equity - Start
+  const pnl = Math.round((equity - start) * 100) / 100;
+  const roi = start > 0 ? (pnl / start) * 100 : null;
+
+  // 4. Tính winrate và PnL từng sổ từ Database
+  let totalClosed = 0;
+  let totalWins = 0;
+  const books = { A: { pnl: 0, closed: 0, wins: 0 }, B: { pnl: 0, closed: 0, wins: 0 }, C: { pnl: 0, closed: 0, wins: 0 }, D: { pnl: 0, closed: 0, wins: 0 } };
+  
+  const bookMap: Record<string, keyof typeof books> = {
+    "vulcanBook": "A", "autoTrade": "B", "wyckoffBook": "C", "liquidBook": "D"
   };
-  const settled = await readUnifiedSettled().catch(() => null);
-  const pnl = r2(L.pnlClosed + L.pnlOpen);
-  const equityBase = settled ? settled.balance : start + L.pnlClosed;
+  const pnlCols: Record<string, string> = {
+    "vulcanBook": "roePct", "autoTrade": "pnlPct", "wyckoffBook": "pnlPct", "liquidBook": "pnlPct"
+  };
+
+  for (const model of models) {
+    const col = pnlCols[model];
+    const key = bookMap[model];
+    const rows: any[] = await (db as any)[model].findMany({ where: { status: "closed" }, select: { stakeAmt: true, [col]: true } });
+    for (const r of rows) {
+      const s = Number(r.stakeAmt ?? 0);
+      const pct = Number(r[col] ?? 0);
+      if (s > 0) {
+        const pnlVal = (s * pct) / 100;
+        books[key].pnl += pnlVal;
+        books[key].closed++;
+        totalClosed++;
+        if (pct > 0) {
+          books[key].wins++;
+          totalWins++;
+        }
+      }
+    }
+  }
+
+  const formatBook = (k: keyof typeof books): Book => {
+    const b = books[k];
+    return { 
+      pnlUsd: Math.round(b.pnl * 100) / 100, 
+      closed: b.closed, 
+      wr: b.closed > 0 ? (b.wins / b.closed) * 100 : null 
+    };
+  };
+
   return {
     mode: "dry",
-    equity: r2(equityBase + L.pnlOpen),
+    equity: equity,
     startEquity: start,
     pnlUsd: pnl,
-    roiPct: start > 0 ? (pnl / start) * 100 : null,
-    winRate: L.closed ? (L.wins / L.closed) * 100 : null,
-    closed: L.closed,
-    books: { A: book("A"), B: book("B"), C: book("C"), D: book("D") },
+    realizedPnl: Math.round((equity - start) * 100) / 100, // Tạm tính
+    unrealizedPnl: 0, 
+    roiPct: roi,
+    winRate: totalClosed > 0 ? (totalWins / totalClosed) * 100 : null,
+    closed: totalClosed,
+    books: { A: formatBook("A"), B: formatBook("B"), C: formatBook("C"), D: formatBook("D") },
   };
 }
 
@@ -67,17 +124,17 @@ const parseMeta = (note: string): LiveMeta => {
 async function liveStats(): Promise<Body> {
   const acc = await liveAccount();
   if (!acc.ok || acc.walletBalance == null || acc.marginBalance == null) {
-    return { mode: "live", equity: null, startEquity: null, pnlUsd: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: acc.note ?? "Unable to read the Binance account." };
+    return { mode: "live", equity: null, startEquity: null, pnlUsd: null, realizedPnl: null, unrealizedPnl: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: acc.note ?? "Unable to read the Binance account." };
   }
 
   const base = await db.dryRunState.findUnique({ where: { id: "live" } });
   if (!base) {
-    return { mode: "live", equity: r2(acc.marginBalance), startEquity: null, pnlUsd: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: "Live trading has not started; PnL is measured from the time START was pressed." };
+    return { mode: "live", equity: r2(acc.marginBalance), startEquity: null, pnlUsd: null, realizedPnl: null, unrealizedPnl: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: "Live trading has not started; PnL is measured from the time START was pressed." };
   }
   const meta = parseMeta(base.note);
   const inc = await liveIncomeSince(base.resetAt.getTime());
   if (!inc.ok) {
-    return { mode: "live", equity: r2(acc.marginBalance), startEquity: r2(base.capital), pnlUsd: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: inc.note };
+    return { mode: "live", equity: r2(acc.marginBalance), startEquity: r2(base.capital), pnlUsd: null, realizedPnl: null, unrealizedPnl: null, roiPct: null, winRate: null, closed: 0, books: NONE, note: inc.note };
   }
 
   const dUnreal = acc.unrealizedPnl != null && meta.u != null ? acc.unrealizedPnl - meta.u : 0;
@@ -90,6 +147,8 @@ async function liveStats(): Promise<Body> {
     equity: r2(acc.marginBalance),
     startEquity: r2(base.capital),
     pnlUsd: pnl,
+    realizedPnl: pnl,
+    unrealizedPnl: 0,
     roiPct: denom > 0 ? (pnl / denom) * 100 : null,
     winRate: wr,
     closed: inc.fills,

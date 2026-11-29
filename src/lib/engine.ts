@@ -37,6 +37,7 @@ import {
   comboMemoryReason,
   flipDecision,
   feeRoi,
+  feeRoiExact,
   levAdjSlTp,
   levNormScale,
   liquidationHit,
@@ -625,7 +626,7 @@ export async function closeTradeDirect(
   // = FEE_PCT × lev mỗi bên; lệnh chốt trừ đúng round-trip 2 bên (entry đã
   // trả lúc mở + exit trả ngay lúc này). Thanh lý vẫn −100 (margin đã sạch —
   // phí chẳng còn gì để trừ); phí cũng không kéo ROI xuống dưới bottom −100.
-  let remPnl = Math.round((movePct * row.leverage - feeRoi(row.leverage)) * 100) / 100;
+  let remPnl = Math.round((movePct * row.leverage - feeRoiExact(row.leverage, row.entryPrice, exitPrice)) * 100) / 100; // fee exact Binance: notional exit/entry
   // C1 fix — liquidation clamp qua helper chung: movePct đã đánh dấu chiều theo
   // vị thế (dương = lãi) nên thanh lý là movePct <= -100/lev cho CẢ HAI phía.
   // Code cũ đảo dấu cho SHORT (adverse = -movePct) khiến SHORT THẮNG đủ lớn
@@ -2597,7 +2598,8 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
       try {
         // p1Pct lưu SAU PHÍ round-trip riêng của phần banked (cùng settlement
         // 0.2.77 với closeTradeDirect) — combine lúc đóng ra ROI tổng đúng.
-        const p1Net = Math.round((plan.p1Pct - feeRoi(open.leverage)) * 100) / 100;
+        const tp1Price = open.side === 'SHORT' ? open.entryPrice * (1 - open.tpPct / 100) : open.entryPrice * (1 + open.tpPct / 100);
+        const p1Net = Math.round((plan.p1Pct - feeRoiExact(open.leverage, open.entryPrice, tp1Price)) * 100) / 100; // fee exact tai gia TP1
         await db.autoTrade.update({
           where: { id: open.id },
           data: { p1Pct: p1Net, p1Share: plan.share, tp2Pct: plan.tp2Pct, trailPct: Math.max(runnerTrailPct(open.tpPct, open.leverage, 2), runnerTrailFloor(p1Net, plan.share, open.leverage, feeRoi(open.leverage))) },

@@ -529,8 +529,8 @@ export function AutoHistory(props: any) {
                 const entry = r.entryPrice ?? null;
                 const exit = r.exitPrice ?? null;
                 const lev = r.leverage ?? null;
-                const margin = r.stakeAmt ?? (r.stakePct != null && capitalNow ? (r.stakePct / 100) * capitalNow : null);
-                const pnlUsd = r.pnlPct != null && margin != null ? (r.pnlPct / 100) * margin : null;
+                const margin = Number((r as any).stakeAmt ?? (r as any).margin ?? (r as any).size ?? 0);
+                const stake = (r as any).stakeAmt ?? (margin as any) ?? 0; const pnlUsd = r.pnlPct != null && margin > 0 ? (r.pnlPct / 100) * margin : null;
                 const t0 = r.entryTime ? new Date(r.entryTime).getTime() : 0;
                 const t1 = r.exitTime ? new Date(r.exitTime).getTime() : 0;
                 const holdMs = t0 && t1 ? Math.max(0, t1 - t0) : 0;

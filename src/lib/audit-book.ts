@@ -18,7 +18,7 @@
 //
 // Thuần (không IO) — API route đọc DB rồi truyền vào; test chạy trực tiếp.
 
-import { feeRoi, clampStake } from "./params";
+import { feeRoi, feeRoiExact, clampStake } from "./params";
 import { fetchKlinesDirect } from "./klines-direct";
 import { combineClosePnl } from "./trade-mgmt";
 
@@ -100,7 +100,7 @@ export function expectedPnlPctOf(row: Pick<AuditTradeRow, "side" | "entryPrice" 
   const lev = row.leverage;
   if (!entry || !exit || !(lev > 0)) return null;
   const movePct = row.side === "SHORT" ? ((entry - exit) / entry) * 100 : ((exit - entry) / entry) * 100;
-  let rem = Math.round((movePct * lev - feeRoi(lev)) * 100) / 100;
+  let rem = Math.round((movePct * lev - feeRoiExact(lev, entry, exit)) * 100) / 100; // fee exact Binance: notional exit/entry
   if (lev > 1 && movePct <= -(100 / lev)) rem = -100;
   else if (rem < -100) rem = -100;
   // FIX 0.3.x — lệnh Runner đã bank TP1: tổng = combine(p1, rem), không phải rem trần.
@@ -270,6 +270,15 @@ export function repairBook(trades: AuditTradeRow[], base?: number): RepairPlan {
   let finalCapital: number | null = null;
 
   const chron = [...trades].sort((a, b) => tEn(a) - tEn(b));
+  // Chuoi von: von truoc khi mo = anchor + tong delta cua cac settle da chot truoc gio mo
+  const settledDeltaBefore = (t: AuditTradeRow): number => {
+    let sum = 0;
+    for (const s of settle) {
+      if (s.id === t.id) continue;
+      if (tEx(s) <= tEn(t) + 2000) sum += round2(((s.stakeAmt ?? 0) * ((pnlOf.get(s.id) ?? s.pnlPct ?? 0) / 100)) * 100) / 100;
+    }
+    return sum;
+  };
   for (const t of chron) {
     // nạp mọi settle đã CHỐT trước lúc MỞ lệnh này (+2s cho đóng/mở cùng tick)
     while (sweep < settle.length && tEx(settle[sweep]) <= tEn(t) + 2_000) {
@@ -294,6 +303,11 @@ export function repairBook(trades: AuditTradeRow[], base?: number): RepairPlan {
       // chỉ đúng khi stake tính trên vốn-dòng — không còn đúng sau migration)
       const delta = round2(((t.stakeAmt ?? 0) * (pnl / 100)) * 100) / 100;
       deltaAt.set(t.id, delta);
+      // Ghi lai chuoi von de statLines/Balance doc dung, khong phai de settle lai
+      const capBefore = round2(anchor + settledDeltaBefore(t));
+      const capAfter = round2(capBefore + delta);
+      if ((t.capitalBefore ?? null) !== capBefore) { u.capitalBefore = capBefore; capitalRefixed += 1; }
+      if ((t.capitalAfter ?? null) !== capAfter) { u.capitalAfter = capAfter; }
       // finalCapital set after loop as wallet
     } else {
       // lệnh MỞ (hoặc closed thiếu exitPrice): không có delta riêng — không ghi

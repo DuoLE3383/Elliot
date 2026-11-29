@@ -41,7 +41,7 @@ import { agentGateTuple, agentIconOf, agentPresetOf } from "./agent-presets";
 // feeRoi định nghĩa ở ./params từ 0.2.78 (llm.ts cần chính công thức đó mà không
 // được import autotrade — autotrade đã import llm → vòng); re-export để
 // engine/tg-msgs/route giữ nguyên import cũ.
-export { CONF_W, NEAR_FRAC, REGRESS_EPS, feeRoi } from "./params";
+export { CONF_W, NEAR_FRAC, REGRESS_EPS, feeRoi, feeRoiExact } from "./params";
 import { fmtPrice } from "./i18n";
 
 // ─── Scan rows ────────────────────────────────────────────────────────────────
@@ -1302,7 +1302,7 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
   const opened = st.trades.filter((x) => new Date(x.entryTime).getTime() >= sinceMs);
   const wins = recent.filter((x) => (x.pnlPct ?? 0) > 0).length;
   const net = recent.reduce((a, x) => a + (x.pnlPct ?? 0), 0); // tong ROI-margin, KHONG phai Equity ROI
-  const pnlParts = recent.map((x) => { const b = Number((x as any).capitalBefore); const e = Number((x as any).capitalAfter); return Number.isFinite(b) && Number.isFinite(e) ? e - b : null; });
+  const pnlParts = recent.map((x) => { const rawB = (x as any).capitalBefore; const rawE = (x as any).capitalAfter; const b = rawB != null ? Number(rawB) : NaN; const e = rawE != null ? Number(rawE) : NaN; if (Number.isFinite(b) && Number.isFinite(e)) return e - b; const st2 = Number((x as any).stakeAmt ?? 0); const pp = Number((x as any).pnlPct ?? 0); return st2 > 0 ? (st2 * pp) / 100 : null; }); // fallback stakeAmt*pnlPct khi capitalBefore/After null (post-wipe)
   const pnlUsd: number = pnlParts.reduce((a: number, v) => a + (v ?? 0), 0);
   const pnlTxt = pnlParts.some((v) => v != null) ? `PnL <b>${pnlUsd >= 0 ? "+" : ""}${pnlUsd.toFixed(2)} USDT</b>` : "PnL —";
   const wr = recent.length ? `${Math.round((wins / recent.length) * 100)}%` : "—";

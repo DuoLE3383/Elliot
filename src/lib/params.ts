@@ -224,6 +224,12 @@ export function feeRoi(lev: number, sides = 2): number {
   const f = Number(pval("FEE_PCT", FEE_PCT));
   return f > 0 && lev > 0 ? f * lev * sides : 0;
 }
+/** Fee ROI exact nhu Binance: fee tren NOTIONAL moi ben. Entry notional = stake*lev, exit notional = stake*lev*(exit/entry). */
+export function feeRoiExact(lev: number, entry: number, exit: number): number {
+  const f = Number(pval("FEE_PCT", FEE_PCT));
+  if (!(f > 0) || !(lev > 0) || !(entry > 0) || !(exit > 0)) return feeRoi(lev, 2);
+  return f * lev * (1 + exit / entry);
+}
 
 // ── 4e · RISK ENVELOPE — trần exposure tuyệt đối (0.2.79) ────────────────────
 // Audit 04/11: leverage ×10 + stake 10% + dcaMax 2 ⇒ 1 lệnh ~100% vốn notional,

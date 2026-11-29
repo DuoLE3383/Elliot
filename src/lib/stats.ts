@@ -730,7 +730,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     const last7d = closed.filter((r) => r.exitTime && now - new Date(r.exitTime).getTime() < 7 * 86_400_000).length;
     // Hourly and daily breakdown: PNL USD from margin times ROI, PNL pct from totals
     const pnlUsdOf = (r: typeof closed[number]) => {
-      if (r.capitalBefore != null && r.stakePct != null && r.pnlPct != null) return ((r.capitalBefore * r.stakePct) / 100) * (r.pnlPct / 100);
+      if (r.capitalBefore != null && r.stakePct != null && r.pnlPct != null) return ((r as any).stakeAmt ?? 0) * (r.pnlPct / 100);
       if (r.capitalAfter != null && r.capitalBefore != null) return r.capitalAfter - r.capitalBefore;
       return 0;
     };
@@ -753,7 +753,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
         if ((r.pnlPct ?? 0) > 0) g.wins += 1;
         g.sumPnlPct += r.pnlPct ?? 0;
         g.sumUsd += pnlUsdOf(r);
-        if (r.capitalBefore != null && r.stakePct != null) g.margin += (r.capitalBefore * r.stakePct) / 100;
+        if (r.capitalBefore != null && r.stakePct != null) g.margin += (r as any).stakeAmt ?? 0;
         m.set(k, g);
       }
       return m;
@@ -773,7 +773,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
       if ((r.pnlPct ?? 0) > 0) g.wins += 1;
       g.sumPnlPct += r.pnlPct ?? 0;
       g.sumUsd += pnlUsdOf(r);
-      if (r.capitalBefore != null && r.stakePct != null) g.margin += (r.capitalBefore * r.stakePct) / 100;
+      if (r.capitalBefore != null && r.stakePct != null) g.margin += (r as any).stakeAmt ?? 0;
       inner.set(h, g);
     }
     const toBarItems = (m: Map<string, HistGroup>) => [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([label, g]) => {
@@ -785,7 +785,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     const hourItems = toBarItems(byHourMap);
     const dayItems = toBarItems(byDayMap);
     const totalUsd = closed.reduce((a, r) => a + pnlUsdOf(r), 0);
-    const totalMargin = closed.reduce((a, r) => a + (r.capitalBefore != null && r.stakePct != null ? (r.capitalBefore * r.stakePct) / 100 : 0), 0);
+    const totalMargin = closed.reduce((a, r) => a + (r.capitalBefore != null && r.stakePct != null ? (r as any).stakeAmt ?? 0 : 0), 0);
     const totalPnlPct = totalMargin > 0 ? (totalUsd / totalMargin) * 100 : null;
     // PnL 20 lệnh đóng gần nhất (cũ → mới) — client vẽ cột xanh/đỏ
     // (0.2.91) mỗi cột kèm chi tiết hover: phía · kiểu đóng + thời điểm
@@ -858,8 +858,10 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     // VOLUME (round-trip notional, Binance-style): notional mở + notional đóng.
     // Chỉ hiển thị thêm; không đổi PnL / WR / ROI.
     const volOf = (r: typeof closed[number]) => {
-      if (!r.capitalBefore || !r.stakePct || !r.leverage) return 0;
-      const open = (r.capitalBefore * r.stakePct / 100) * r.leverage;
+      const stake = Number((r as any).stakeAmt ?? 0);
+      const lev = Number(r.leverage ?? 1);
+      if (stake <= 0) return 0;
+      const open = stake * lev;
       const close = r.entryPrice && r.exitPrice ? open * (r.exitPrice / r.entryPrice) : open;
       return open + close;
     };

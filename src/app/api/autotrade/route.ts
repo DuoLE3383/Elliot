@@ -214,11 +214,15 @@ export async function PATCH(req: NextRequest) {
           where: { id: u.id },
           data: {
             ...(u.pnlPct !== undefined ? { pnlPct: u.pnlPct } : {}),
-
-
+            ...(u.capitalBefore !== undefined ? { capitalBefore: u.capitalBefore } : {}),
+            ...(u.capitalAfter !== undefined ? { capitalAfter: u.capitalAfter } : {}),
             ...(u.stakePct !== undefined ? { stakePct: u.stakePct } : {}),
           },
         });
+      }
+      if (plan.finalCapital != null && plan.finalCapital > 0) {
+        await resetSettledWallet(plan.finalCapital);
+        console.log('[autotrade] audit+repair — synced wallet to finalCapital', plan.finalCapital);
       }
       const after = await db.autoTrade.findMany({ orderBy: { createdAt: "asc" } });
       const reportAfter = auditBook(after);
