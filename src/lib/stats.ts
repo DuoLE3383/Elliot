@@ -1065,29 +1065,41 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
             const br: any[] = await (db as any)[b.model].findMany({ take: 5000, orderBy: { createdAt: "asc" } });
             for (const r of br) {
               if (r.status === "closed" || r.exitPrice != null) {
-                const before = Number(r.capitalBefore ?? r.balanceBefore ?? NaN);
-                const after = Number(r.capitalAfter ?? r.balanceAfter ?? NaN);
-                if (Number.isFinite(before) && Number.isFinite(after)) pc += after - before;
                 const pct = Number(r.pnlPct ?? r.roePct ?? NaN);
                 if (Number.isFinite(pct)) { c++; if (pct > 0) w++; }
+                // PnL$ CHUẨN single ledger (khớp settlement engine + section 7): S × pnlPct/100.
+                // stakeAmt thiếu (row cổ) → fallback chuỗi vốn THẬT của era cũ (khác null);
+                // đều không có → góp 0 USD, KHÔNG bịa (chặn bẫy Number(null)=0).
+                const s = Number(r.stakeAmt);
+                if (Number.isFinite(s) && s > 0 && Number.isFinite(pct)) { pc += (s * pct) / 100; continue; }
+                const before = r.capitalBefore ?? r.balanceBefore;
+                const after = r.capitalAfter ?? r.balanceAfter;
+                if (before != null && after != null) {
+                  const bb = Number(before), aa = Number(after);
+                  if (Number.isFinite(bb) && Number.isFinite(aa)) pc += aa - bb;
+                }
               }
             }
           } catch {}
           perBook[b.name] = { start: b.start, pnlClosed: Math.round(pc*100)/100, closed: c, wins: w };
           pnlClosed += pc; wins += w; closed += c;
         }
-        // Open net (da tru phi, da gom TP1) - dung allOpens, margin theo capitalBefore*stakePct
+        // Open net (da tru phi, da gom TP1) - dung allOpens, margin = stakeAmt thật lúc mở
         let pnlOpen = 0;
-        const marginOfL = (r: any) => {
-          const d = Number(r.margin ?? r.entryCapital ?? NaN);
+        const marginOfL = (r: any): number => {
+          const s = Number(r.stakeAmt);
+          if (Number.isFinite(s) && s > 0) return s; // single ledger: stake đã lock lúc mở — nguồn chuẩn
+          const d = Number(r.margin ?? r.entryCapital ?? NaN); // legacy: margin ghi sẵn
           if (Number.isFinite(d) && d > 0) return d;
           const stakeRaw = Number(r.stakePct ?? r.stake ?? NaN);
-          const stake = Number.isFinite(stakeRaw) && stakeRaw > 0 ? stakeRaw : 10; // VulcanBook khong luu stake -> mac dinh 10% (VULCAN_STAKE_PCT)
-          const base = Number(r.capitalBefore ?? r.balanceBefore ?? r.capital ?? NaN);
+          const stake = Number.isFinite(stakeRaw) && stakeRaw > 0 ? stakeRaw : 10; // VulcanBook cổ không lưu stake → 10% (VULCAN_STAKE_PCT)
+          const base = r.capitalBefore != null ? Number(r.capitalBefore) : NaN; // chống Number(null)=0
           if (Number.isFinite(base) && base > 0) return base * (stake / 100);
-          return 1000 * (stake / 100);
+          return 0; // không đoán — lệnh không đo được margin thì không góp open PnL
         };
         for (const x of allOpens as any[]) {
+          const m = marginOfL(x);
+          if (!(m > 0)) continue;
           const px = priceMap[x.symbol] ?? Number((x as any).markPrice ?? (x as any).lastPrice ?? NaN);
           const lev = Number(x.leverage ?? 1);
           const gross = Number.isFinite(px) && x.entryPrice ? (x.side === "SHORT" ? (x.entryPrice - px) / x.entryPrice : (px - x.entryPrice) / x.entryPrice) * 100 * lev : 0;
@@ -1096,7 +1108,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
           const share = sr > 1 ? Math.min(1, sr/100) : Math.min(1, Math.max(0, sr));
           const hasTp1 = (x as any).p1Pct != null && share > 0;
           const net = hasTp1 ? share * Number((x as any).p1Pct) + (1-share)*(gross - fee) : gross - fee;
-          pnlOpen += marginOfL(x) * (net/100);
+          pnlOpen += m * (net/100);
         }
         pnlClosed = Math.round(pnlClosed*100)/100; pnlOpen = Math.round(pnlOpen*100)/100;
         // Wallet start from DryRunState "wallet": one paper wallet across A-D, not a hard-coded 2000.
@@ -1104,48 +1116,9 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
         const totalStart = walletRow?.capital ?? 1000;
         return { perBook, totalStart, pnlClosed, pnlOpen, totalPnl: Math.round((pnlClosed+pnlOpen)*100)/100, totalEquity: Math.round((totalStart+pnlClosed+pnlOpen)*100)/100, wins, closed, open: (allOpens as any[]).length, winRate: closed ? wins/closed*100 : 0, netRoiClosed: totalStart ? pnlClosed/totalStart*100 : 0 };
       })();
-      // SO CAI CHUAN: PNL$ = sum(capitalAfter - capitalBefore) cua closed (da tru phi, da gom TP1)
-      // + sum(open unrealized NET). Khong dung margin*ROI gross (thieu phi, thieu so).
-      // Open: ROI net = share*p1Pct + (1-share)*(gross - 0.05*lev*2) neu co TP1, else gross - 0.05*lev*2
-      const totalPnlAllBooks = await (async () => {
-        let s = 0;
-        // Closed: chuoi von cua ca 5 so - lay capitalAfter-before, khong tinh lai tu ROI
-        const bookNames = ["autoTrade","vulcanBook","wyckoffBook","liquidBook","liveBook"] as const;
-        for (const bn of bookNames) {
-          try {
-            const br: any[] = await (db as any)[bn].findMany({ take: 5000, orderBy: { createdAt: "asc" } });
-            for (const r of br) {
-              if (r.status === "closed" || r.exitPrice != null) {
-                const before = Number(r.capitalBefore ?? r.balanceBefore ?? NaN);
-                const after = Number(r.capitalAfter ?? r.balanceAfter ?? NaN);
-                if (Number.isFinite(before) && Number.isFinite(after)) s += after - before;
-              }
-            }
-          } catch {}
-        }
-        // Open: unrealized NET
-        const marginOf2 = (r: any) => {
-          const d = Number(r.margin ?? r.entryCapital ?? NaN);
-          if (Number.isFinite(d) && d > 0) return d;
-          const stakeRaw = Number(r.stakePct ?? r.stake ?? NaN);
-          const stake = Number.isFinite(stakeRaw) && stakeRaw > 0 ? stakeRaw : 10; // VulcanBook khong luu stake -> mac dinh 10% (VULCAN_STAKE_PCT)
-          const base = Number(r.capitalBefore ?? r.balanceBefore ?? r.capital ?? NaN);
-          if (Number.isFinite(base) && base > 0) return base * (stake / 100);
-          return 1000 * (stake / 100);
-        };
-        for (const x of allOpens as any[]) {
-          const px = priceMap[x.symbol] ?? Number((x as any).markPrice ?? (x as any).lastPrice ?? NaN);
-          const lev = Number(x.leverage ?? 1);
-          const gross = Number.isFinite(px) && x.entryPrice ? (x.side === "SHORT" ? (x.entryPrice - px) / x.entryPrice : (px - x.entryPrice) / x.entryPrice) * 100 * lev : 0;
-          const fee = feeRoi(lev) // feeRoi = 0.05*lev*2, khop settlement engine.ts;
-          const shareRaw = Number(x.p1Share ?? 0);
-          const share = shareRaw > 1 ? Math.min(1, shareRaw / 100) : Math.min(1, Math.max(0, shareRaw));
-          const hasTp1 = (x as any).p1Pct != null && share > 0;
-          const net = hasTp1 ? share * Number((x as any).p1Pct) + (1 - share) * (gross - fee) : gross - fee;
-          s += marginOf2(x) * (net / 100);
-        }
-        return Math.round(s * 100) / 100;
-      })();
+      // SỔ CÁI CHUẨN: PnL$ = Σ stakeAmt × pnlPct/100 (closed — đã trừ phí, đã gom TP1)
+      // + Σ open unrealized NET. Khối "totalPnlAllBooks" (bản sao chết treo trên
+      // capitalBefore/After, KHÔNG có reader nào) đã xóa — tiết kiệm 5 findMany × 5000 rows mỗi tick.
       return {
         universePool: UNIVERSE.length,
         publishedTop: uRows.length,
