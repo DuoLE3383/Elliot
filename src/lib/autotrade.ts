@@ -739,22 +739,35 @@ export function trailMovePct(side: string, entry: number, peak: number): number 
  *  Khi vừa armed, stop ≈ hoà vốn hoặc tốt hơn nếu dist ≤ act — đúng tinh thần
  *  "lock profit"; trước đó SL tĩnh gốc vẫn là lưới an toàn duy nhất. */
 
-/** Trail ROI (B) — peakROI > TRAIL_ROI_ARM (3%) => stopROI = peakROI - TRAIL_ROI_GIVEBACK (2%).
+/** Trail ROI (B) — trail exit must win >= 3% NET. Gross floor = 3% + round-trip fee.
  *  Tra ve gia stop tuong ung: LONG entry*(1+(stopROI)/lev/100),
  *  SHORT entry*(1-(stopROI)/lev/100). ROI o day la % (vd 8.91 = +8.91%). */
 export function trailRoiStopPrice(side: string, entry: number, peakRoi: number, leverage: number, arm = TRAIL_ROI_ARM, giveback = TRAIL_ROI_GIVEBACK): number | null {
   if (!entry || !leverage || peakRoi < arm) return null;
-  // Lock minimum 2% ROI, gap = giveback from peak (only increases via monotonic peak). Old spec: tối thiểu 2% ROI, gap 1% từ peak (chỉ tăng nhờ peak monotonic)
-  const stopRoi = Math.max(peakRoi - giveback, 2);
+  // Trail exit must win >= 3% NET. Gross floor = 3% + round-trip fee. Arm only when peak can lock it.
+  const fee = feeRoi(leverage);
+  const minStopRoi = 3 + fee;
+  const effectiveArm = Math.max(arm, minStopRoi + giveback);
+  if (peakRoi < effectiveArm) return null;
+  const stopRoi = Math.max(peakRoi - giveback, minStopRoi);
   const m = stopRoi / leverage / 100;
   return side === "SHORT" ? entry * (1 - m) : entry * (1 + m);
 }
 
-export function trailStopPrice(side: string, entry: number, peak: number, actPct: number, distPct: number): number | null {
+export function trailStopPrice(side: string, entry: number, peak: number, actPct: number, distPct: number, leverage?: number): number | null {
   if (!entry || !peak) return null;
-  if (trailMovePct(side, entry, peak) < Math.abs(actPct)) return null;
-  const d = Math.abs(distPct) / 100;
-  return side === "SHORT" ? peak * (1 + d) : peak * (1 - d);
+  // ROI-based: moi so sanh deu bang ROI, khong dung % gia tho.
+  const lev = leverage && leverage > 0 ? leverage : 1;
+  const peakRoi = trailMovePct(side, entry, peak) * lev;
+  const actRoi = Math.abs(actPct) * lev;
+  const distRoi = Math.abs(distPct) * lev;
+  if (peakRoi < actRoi) return null;
+  const fee = feeRoi(lev);
+  const minStopRoi = 3 + fee;
+  if (peakRoi < minStopRoi + distRoi) return null;
+  const stopRoi = Math.max(peakRoi - distRoi, minStopRoi);
+  const m = stopRoi / lev / 100;
+  return side === "SHORT" ? entry * (1 - m) : entry * (1 + m);
 }
 
 /** TỰ ĐỀ XUẤT thông số trailing RIÊNG cho từng lệnh theo 3 yếu tố (0.2.63):
@@ -768,15 +781,13 @@ export function trailStopPrice(side: string, entry: number, peak: number, actPct
  *    đường về; vừa armed stop ≈ hoà vốn/lãi nhẹ).
  *  Ví dụ: BTC 15m êm (ATR 0.3%, lev 10) → act 0.36 / dist 0.27; PEPE 15m nóng
  *  (ATR 1.5%) → act 1.8 / dist 1.35; cùng cặp lev 20 → siết còn ×0.71. */
-export function trailAutoLevels(atrPct: number, leverage: number): { actPct: number; distPct: number; levScale: number } {
+export function trailAutoLevels(atrPct: number, leverage: number): { actPct: number; distPct: number; levScale: number; actRoi: number; distRoi: number } {
   const r2 = (v: number) => Math.round(v * 100) / 100;
-  const levScale = Math.min(2, Math.max(0.5, Math.sqrt(10 / Math.max(1, leverage))));
+  // ROI-based: act/dist gia = ATR * he so (khong phu thuoc lev). ROI = gia * lev.
   const cl = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, r2(v)));
-  return {
-    actPct: cl(atrPct * 1.2 * levScale, 0.2, 6),
-    distPct: cl(atrPct * 0.9 * levScale, 0.15, 5),
-    levScale: r2(levScale),
-  };
+  const actPct = cl(atrPct * 1.2, 0.2, 6);
+  const distPct = cl(atrPct * 0.9, 0.15, 5);
+  return { actPct, distPct, levScale: 1, actRoi: r2(actPct * Math.max(1, leverage)), distRoi: r2(distPct * Math.max(1, leverage)) };
 }
 
 // ─── Per-combo win-rate stats ────────────────────────────────────────────────

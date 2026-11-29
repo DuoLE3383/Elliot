@@ -114,6 +114,19 @@ export function trailRatchet(cur: number, move1x: number, lock: number): number 
   const candidate = Math.max(0, move1x) * Math.min(1, Math.max(0, lock));
   return Math.round(Math.max(cur, candidate) * 1000) / 1000;
 }
+/** Runner trail = ROI runner - 2% (gross). move1x = price move % tu entry. Tra ve trailPct (price %). */
+export function runnerTrailPct(move1x: number, leverage: number, givebackRoi = 2): number {
+  if (!leverage || leverage <= 0) return 0;
+  const candidate = Math.max(0, move1x) - givebackRoi / leverage;
+  return Math.round(Math.max(0, candidate) * 1000) / 1000;
+}
+/** Floor trailPct (price %) de tong trade >= 3% NET: total = share*p1Net + (1-share)*(trailPct*lev - fee). */
+export function runnerTrailFloor(p1Net: number, share: number, leverage: number, feeRoiVal: number): number {
+  const rest = 1 - share;
+  if (!leverage || rest <= 0) return 0;
+  const need = (3 - share * p1Net + rest * feeRoiVal) / (rest * leverage);
+  return Math.round(Math.max(0, need) * 1000) / 1000;
+}
 
 /** TP2 — TP mở rộng của runner (price move %): tpPct × runnerTpMult, min = tp1. */
 export function runnerTp2(tpPct: number, tpMult: number): number {

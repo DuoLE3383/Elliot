@@ -147,6 +147,8 @@ import {
   slConfirmStep,
   trailHit,
   trailRatchet,
+  runnerTrailPct,
+  runnerTrailFloor,
   tp1Plan,
   TRAIL_ROI_ARM,
   TRAIL_ROI_GIVEBACK,
@@ -2507,7 +2509,7 @@ async function updateTrail(
   const arm = c.trailRoiArm ?? TRAIL_ROI_ARM;
   const giveback = c.trailRoiGiveback ?? TRAIL_ROI_GIVEBACK;
   const roiStop = trailRoiStopPrice(open.side, open.entryPrice, peakRoi, open.leverage, arm, giveback);
-  const stop = roiStop ?? trailStopPrice(open.side, open.entryPrice, peak, act, dist);
+  const stop = roiStop ?? trailStopPrice(open.side, open.entryPrice, peak, act, dist, open.leverage);
   const curRoi = trailMovePct(open.side, open.entryPrice, price) * open.leverage;
   const hit = stop != null && (roiStop != null
     ? curRoi <= peakRoi - giveback
@@ -2560,7 +2562,9 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
       return { closed: await closeTradeDirect(open.id, mark, TRAIL_KIND, last), kind: TRAIL_KIND };
     }
     // ratchet lock profit — CHỈ TĂNG, state nằm trên ROW (restart an toàn)
-    const lock = trailRatchet(trail, Math.max(0, move1x), c.runnerTrailLock);
+    // Runner trail = ROI runner - 2%, bat ngay khi runner kich hoat. Floor de tong >= 3% net.
+    const floorTrail = runnerTrailFloor(open.p1Pct ?? 0, open.p1Share ?? 0.7, open.leverage, feeRoi(open.leverage));
+    const lock = Math.max(trail, runnerTrailPct(Math.max(0, move1x), open.leverage, 2), floorTrail);
     if (lock > trail) {
       try {
         await db.autoTrade.update({ where: { id: open.id }, data: { trailPct: lock } });
@@ -2596,7 +2600,7 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
         const p1Net = Math.round((plan.p1Pct - feeRoi(open.leverage)) * 100) / 100;
         await db.autoTrade.update({
           where: { id: open.id },
-          data: { p1Pct: p1Net, p1Share: plan.share, tp2Pct: plan.tp2Pct, trailPct: Math.max(0, Math.round((open.tpPct - (c.dcaTp1SlExtra ?? 1)) * 100) / 100) },
+          data: { p1Pct: p1Net, p1Share: plan.share, tp2Pct: plan.tp2Pct, trailPct: Math.max(runnerTrailPct(open.tpPct, open.leverage, 2), runnerTrailFloor(p1Net, plan.share, open.leverage, feeRoi(open.leverage))) },
         });
         console.log(
           `[engine] TP1 partial ${open.symbol} ${open.interval} — bank ${(plan.share * 100).toFixed(2)}% stake (+${p1Net.toFixed(2)}% ROI sau phí) · runner SL khoá tại giá TP1 (${open.tpPct.toFixed(2)}% giá) · để lời chạy theo trail`,

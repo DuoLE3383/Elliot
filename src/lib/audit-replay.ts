@@ -10,7 +10,7 @@ import {
   trailNextPeak, trailMovePct, trailRoiStopPrice, trailStopPrice, trailAutoLevels,
   slTpHit, liquidationHit,
 } from "./autotrade";
-import { trailHit, trailRatchet, movePct1x, runnerTp2, tp1Plan, combineClosePnl, SL_DEEP_FRAC, TRAIL_ROI_GIVEBACK } from "./trade-mgmt";
+import { trailHit, trailRatchet, runnerTrailPct, runnerTrailFloor, movePct1x, runnerTp2, tp1Plan, combineClosePnl, SL_DEEP_FRAC, TRAIL_ROI_GIVEBACK } from "./trade-mgmt";
 import { expectedPnlPctOf } from "./audit-book";
 
 export interface ReplayKline { t: number; c: number; o?: number; h?: number; l?: number; }
@@ -62,7 +62,7 @@ export function replayExit(
     else if (trade.side === "SHORT" ? wick < peakPrice : wick > peakPrice) peakPrice = wick;
   }
   const peakRoi = peakPrice != null ? Math.round(trailMovePct(trade.side, entry, peakPrice) * trade.leverage * 100) / 100 : null;
-  const trailArmed = peakRoi != null && peakRoi >= 0 && (peakRoi / Math.max(1, trade.leverage)) >= act; // peak move% >= act
+  const trailArmed = peakRoi != null && peakRoi >= 0 && peakRoi >= act * Math.max(1, trade.leverage); // peak ROI >= act ROI
   // Missed close: nếu peak đã armed mà replay vẫn đóng thấp hơn nhiều → giá trail lẽ ra chốt = peak lùi 1% ROI (roiStop)
   let missedClosePrice: number | null = null, missedPnlPct: number | null = null;
   if (peakPrice != null && peakRoi != null && peakRoi > 3) {
@@ -87,7 +87,8 @@ export function replayExit(
       const move1x = movePct1x(trade.side, entry, price);
       // 0.3.40 - drop hard TP2 close: runner follows trail to end of position
       if (trailHit(trade.side, price, entry, trailPct)) return finish(price, sorted[i].t, "trail", p1Pct, p1Share, trade, notes, { peakPrice, peakRoi, trailArmed, missedClosePrice, missedPnlPct });
-      const lock = trailRatchet(trailPct, Math.max(0, move1x), cfg.runnerTrailLock);
+      const floorTrail = runnerTrailFloor(p1Pct ?? 0, p1Share ?? 0.7, trade.leverage, feeRoi(trade.leverage));
+      const lock = Math.max(trailPct, runnerTrailPct(Math.max(0, move1x), trade.leverage, 2), floorTrail);
       if (lock > trailPct) trailPct = lock;
       continue;
     }
@@ -98,7 +99,7 @@ export function replayExit(
       peak = trailNextPeak(trade.side, peak, peakWick);
       const peakRoi = trailMovePct(trade.side, entry, peak) * trade.leverage;
       const roiStop = trailRoiStopPrice(trade.side, entry, peakRoi, trade.leverage);
-      const stop = roiStop ?? trailStopPrice(trade.side, entry, peak, act, dist);
+      const stop = roiStop ?? trailStopPrice(trade.side, entry, peak, act, dist, trade.leverage);
       if (stop != null) {
         // hit check: has bar extreme touched stop yet
         const hitHit = trade.side === "SHORT" ? (bar.h ?? bar.c) : (bar.l ?? bar.c);
@@ -122,7 +123,7 @@ export function replayExit(
       const plan = tp1Plan({ runnerOn: cfg.runnerOn, runnerSharePct: cfg.runnerSharePct, runnerTpMult: cfg.runnerTpMult }, trade.tpPct, trade.leverage, 0);
       if (plan) {
         const p1Net = Math.round((plan.p1Pct - feeRoi(trade.leverage)) * 100) / 100;
-        p1Pct = p1Net; p1Share = plan.share; tp2Pct = plan.tp2Pct; trailPct = trade.tpPct; runner = true;
+        p1Pct = p1Net; p1Share = plan.share; tp2Pct = plan.tp2Pct; trailPct = Math.max(runnerTrailPct(trade.tpPct, trade.leverage, 2), runnerTrailFloor(p1Net, plan.share, trade.leverage, feeRoi(trade.leverage))); runner = true;
         notes.push(`TP1 partial @ candle ${new Date(sorted[i].t).toISOString()} — bank ${(plan.share * 100).toFixed(2)}%`);
         continue;
       }
