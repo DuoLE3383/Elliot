@@ -267,12 +267,13 @@ export function confluenceTable(rows: ScanRow[]): Array<{
       if (side === "LONG") { longW += w; shortW += 0; nLong++; }
       else if (side === "SHORT") { shortW += w; nShort++; }
     }
-    const total = nLong + nShort;
+    const total = group.length; // mọi khung, kể cả NEUTRAL
+    const nNeutral = total - nLong - nShort;
     let verdict: "STRONG" | "LEAN" | "CONFLICT" = "CONFLICT";
     let agree = `${Math.max(nLong, nShort)}/${total || 1}`;
     let action = "Đứng ngoài — xung đột";
-    if (total >= 3 && (nLong === total || nShort === total)) { verdict = "STRONG"; action = nLong ? "Ưu tiên LONG" : "Ưu tiên SHORT"; }
-    else if (total >= 3 && Math.max(nLong, nShort) === total - 1) {
+    if (total >= 3 && nNeutral === 0 && (nLong === total || nShort === total)) { verdict = "STRONG"; action = nLong ? "Ưu tiên LONG" : "Ưu tiên SHORT"; }
+    else if (total >= 3 && nNeutral === 0 && Math.max(nLong, nShort) === total - 1) {
       // 3/4 — chỉ LEAN nếu khung lệch là khung nhỏ (5m/1m), khung lớn lệch → CONFLICT
       // NEUTRAL = FLAT cu, biasFrom khong bao gio tra FLAT
       const minority = group.find((r) => biasFrom(r.prob) !== (nLong > nShort ? "LONG" : "SHORT") && (biasFrom(r.prob) !== "NEUTRAL"));
