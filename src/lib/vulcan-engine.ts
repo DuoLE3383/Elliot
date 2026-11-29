@@ -115,9 +115,10 @@ export function decideVulcanLive(candles: Candle[], open: VulcanOpenState | null
       ? ((state.peak - open.entry) / open.entry) * 100
       : ((open.entry - state.peak) / open.entry) * 100;
     const peakRoi = peakMovePct * VULCAN_LEV;
-    if (!state.trailArmed && peakRoi >= (p.trailArmRoi ?? 4)) state.trailArmed = true;
+    // UNIFIED TRAIL ROI duy nhất: ROI>=4 => stop = ROI-1 (sổ A tp1Roi=null => luôn -1, bám tới TP)
+    if (!state.trailArmed && peakRoi >= 4) state.trailArmed = true;
     if (state.trailArmed) {
-      const stopRoi = Math.max(peakRoi - (p.trailGapRoi ?? 2), (p.trailLockRoi ?? 2));
+      const stopRoi = peakRoi - 1;
       const stopMovePct = stopRoi / VULCAN_LEV;
       const ts = open.side === "LONG"
         ? open.entry * (1 + stopMovePct / 100)

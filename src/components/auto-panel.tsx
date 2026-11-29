@@ -1220,6 +1220,8 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                   <Input type="number" min={0.5} max={20} step={0.1} value={cfg.trailRoiArm ?? 4} onChange={(e) => updateCfg({ trailRoiArm: Math.min(20, Math.max(0.5, Number(e.target.value) || 4)) })} style={{fontSize:10}} className="h-6 w-12 border-violet-900/60 bg-zinc-950/60 px-1 font-mono text-xs text-violet-300" />
                   <span className="text-zinc-500">Giveback</span>
                   <Input type="number" min={0} max={10} step={0.1} value={cfg.trailRoiGiveback ?? 1} onChange={(e) => updateCfg({ trailRoiGiveback: Math.min(10, Math.max(0, Number(e.target.value) || 1)) })} style={{fontSize:10}} className="h-6 w-12 border-violet-900/60 bg-zinc-950/60 px-1 font-mono text-xs text-violet-300" />
+                  <span className="text-zinc-500">Giveback sau TP1</span>
+                  <Input type="number" min={0} max={10} step={0.1} value={(cfg as any).trailRoiGivebackAfterTp1 ?? 2} onChange={(e) => updateCfg({ trailRoiGivebackAfterTp1: Math.min(10, Math.max(0, Number(e.target.value) || 2)) } as any)} style={{fontSize:10}} className="h-6 w-12 border-violet-900/60 bg-zinc-950/60 px-1 font-mono text-xs text-violet-300" />
                   <span className="text-zinc-500">SL Extra</span>
                   <Input type="number" min={0} max={5} step={0.1} value={cfg.dcaTp1SlExtra ?? 1} onChange={(e) => updateCfg({ dcaTp1SlExtra: Math.min(5, Math.max(0, Number(e.target.value) || 1)) })} style={{fontSize:10}} className="h-6 w-12 border-violet-900/60 bg-zinc-950/60 px-1 font-mono text-xs text-violet-300" />
                   <span className="text-zinc-600">% ROI / % price</span>

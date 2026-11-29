@@ -53,7 +53,6 @@ import {
   flipCooldownLeft,
   slTpHit,
   trailNextPeak,
-  trailStopPrice,
   trailMovePct,
   trailRoiStopPrice,
   trailAutoLevels,
@@ -152,6 +151,7 @@ import {
   tp1Plan,
   TRAIL_ROI_ARM,
   TRAIL_ROI_GIVEBACK,
+  TRAIL_ROI_GIVEBACK_AFTER_TP1,
   type SlPending,
 } from "./trade-mgmt";
 import { AGENT_PRESETS, type AgentId } from "./agent-presets";
@@ -2510,12 +2510,14 @@ async function updateTrail(
   const peakRoi = trailMovePct(open.side, open.entryPrice, peak) * open.leverage;
   const arm = c.trailRoiArm ?? TRAIL_ROI_ARM;
   const giveback = c.trailRoiGiveback ?? TRAIL_ROI_GIVEBACK;
-  const roiStop = trailRoiStopPrice(open.side, open.entryPrice, peakRoi, open.leverage, arm, giveback);
-  const stop = roiStop ?? trailStopPrice(open.side, open.entryPrice, peak, act, dist, open.leverage);
+  const givebackAfter = (c as any).trailRoiGivebackAfterTp1 ?? TRAIL_ROI_GIVEBACK_AFTER_TP1;
+  const tp1Pct = (open as any).p1Pct ?? (open as any).tpPct ?? null;
+  const tp1Roi = tp1Pct != null ? Math.abs(tp1Pct) * open.leverage : null;
+  const gbEff = tp1Roi != null && peakRoi > tp1Roi ? givebackAfter : giveback;
+  const roiStop = trailRoiStopPrice(open.side, open.entryPrice, peakRoi, open.leverage, tp1Roi, arm, giveback, givebackAfter);
+  const stop = roiStop;
   const curRoi = trailMovePct(open.side, open.entryPrice, price) * open.leverage;
-  const hit = stop != null && (roiStop != null
-    ? curRoi <= peakRoi - giveback
-    : open.side === "SHORT" ? price >= stop : price <= stop);
+  const hit = stop != null && curRoi <= peakRoi - gbEff;
   return { stop, hit, act, dist, atrPct: tr.atrPct, lev: tr.lev, src: tr.src };
 }
 

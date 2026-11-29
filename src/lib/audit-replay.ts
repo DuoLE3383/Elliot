@@ -7,7 +7,7 @@
 import { feeRoi } from "./params";
 import { atrLevelsAtEntry } from "./indicators";
 import {
-  trailNextPeak, trailMovePct, trailRoiStopPrice, trailStopPrice, trailAutoLevels,
+  trailNextPeak, trailMovePct, trailRoiStopPrice, trailAutoLevels,
   slTpHit, liquidationHit,
 } from "./autotrade";
 import { trailHit, trailRatchet, runnerTrailPct, runnerTrailFloor, movePct1x, runnerTp2, tp1Plan, combineClosePnl, SL_DEEP_FRAC, TRAIL_ROI_GIVEBACK } from "./trade-mgmt";
@@ -99,7 +99,7 @@ export function replayExit(
       peak = trailNextPeak(trade.side, peak, peakWick);
       const peakRoi = trailMovePct(trade.side, entry, peak) * trade.leverage;
       const roiStop = trailRoiStopPrice(trade.side, entry, peakRoi, trade.leverage);
-      const stop = roiStop ?? trailStopPrice(trade.side, entry, peak, act, dist, trade.leverage);
+      const stop = roiStop;
       if (stop != null) {
         // hit check: has bar extreme touched stop yet
         const hitHit = trade.side === "SHORT" ? (bar.h ?? bar.c) : (bar.l ?? bar.c);

@@ -38,6 +38,8 @@ export const TRAIL_ROI_ARM = 4;
 /** Trail ROI (B) — đuổi theo: stop bám đỉnh, nhường lại đúng số % ROI này
  *  (spec user 0.3.40: "ROI > 3% dời trail tới 2% rồi đuổi theo ROI"). */
 export const TRAIL_ROI_GIVEBACK = 1;
+/** Trail ROI duy nhất — sau TP1 nhường 2% ROI để chạy, trước TP1 nhường 1%. */
+export const TRAIL_ROI_GIVEBACK_AFTER_TP1 = 2;
 
 // ─── 1 · SL confirm — wick một nhịp không còn quét sạch stop ─────────────────
 

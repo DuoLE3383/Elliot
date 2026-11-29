@@ -15,7 +15,7 @@ import type { EngineSettings, Kline } from "./types";
 import { INTERVALS } from "./types";
 import { biasFrom, runXgb, type WhaleReadout, type WhaleTag, type XgbBias, type XgbResult } from "./xgb";
 import { LLM_MODEL_DEFAULT, LLM_URL_DEFAULT, type LlmSetup } from "./llm";
-import { TRAIL_ROI_ARM, TRAIL_ROI_GIVEBACK } from "./trade-mgmt";
+import { TRAIL_ROI_ARM, TRAIL_ROI_GIVEBACK, TRAIL_ROI_GIVEBACK_AFTER_TP1 } from "./trade-mgmt";
 import {
   CONF_W,
   FLIP_PROB_MIN,
@@ -743,14 +743,11 @@ export function trailMovePct(side: string, entry: number, peak: number): number 
 /** Trail ROI (B) — trail exit must win >= 3% NET. Gross floor = 3% + round-trip fee.
  *  Tra ve gia stop tuong ung: LONG entry*(1+(stopROI)/lev/100),
  *  SHORT entry*(1-(stopROI)/lev/100). ROI o day la % (vd 8.91 = +8.91%). */
-export function trailRoiStopPrice(side: string, entry: number, peakRoi: number, leverage: number, arm = TRAIL_ROI_ARM, giveback = TRAIL_ROI_GIVEBACK): number | null {
+export function trailRoiStopPrice(side: string, entry: number, peakRoi: number, leverage: number, tp1Roi: number | null = null, arm = TRAIL_ROI_ARM, giveback = TRAIL_ROI_GIVEBACK, givebackAfterTp1 = TRAIL_ROI_GIVEBACK_AFTER_TP1): number | null {
   if (!entry || !leverage || peakRoi < arm) return null;
-  // Trail exit must win >= 3% NET. Gross floor = 3% + round-trip fee. Arm only when peak can lock it.
-  const fee = feeRoi(leverage);
-  const minStopRoi = 3 + fee;
-  const effectiveArm = Math.max(arm, minStopRoi + giveback);
-  if (peakRoi < effectiveArm) return null;
-  const stopRoi = Math.max(peakRoi - giveback, minStopRoi);
+  const gb = tp1Roi != null && peakRoi > tp1Roi ? givebackAfterTp1 : giveback;
+  const stopRoi = peakRoi - gb;
+  if (stopRoi <= 0) return null;
   const m = stopRoi / leverage / 100;
   return side === "SHORT" ? entry * (1 - m) : entry * (1 + m);
 }
