@@ -114,7 +114,8 @@ export function KpiCards({
     const sl = slPriceOf(autoOpen.side, autoOpen.entryPrice, autoOpen.slPct);
     const tp = tpPriceOf(autoOpen.side, autoOpen.entryPrice, autoOpen.tpPct);
     const sideCls = autoOpen.side === "LONG" ? "text-emerald-400" : "text-rose-400";
-    const stake = ((autoOpen.capitalBefore ?? 0) * (autoOpen.stakePct ?? 100)) / 100;
+    // M6/single-ledger: stakeAmt là margin thật đã lock lúc mở (chuỗi capitalBefore × % đã chết)
+    const stake = autoOpen.stakeAmt ?? ((autoOpen.capitalBefore ?? 0) * (autoOpen.stakePct ?? 100)) / 100;
     const lo = Math.min(sl, tp);
     const hi = Math.max(sl, tp);
     const posPct = hi === lo ? 50 : Math.max(0, Math.min(100, ((live - lo) / (hi - lo)) * 100));

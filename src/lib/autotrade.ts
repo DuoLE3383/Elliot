@@ -965,6 +965,8 @@ export interface AutoTradeRow {
   score: number | null;
   capitalBefore: number | null;
   capitalAfter: number | null;
+  /** M6/single-ledger — margin (USDT) đã khóa lúc mở; PnL$ chuẩn = stakeAmt × pnlPct/100 (null = row cổ) */
+  stakeAmt?: number | null;
   /** verdict LLM lúc vào lệnh — go | skip | unreachable (null = trước 0.2.28) */
   llmVerdict: string | null;
   /** lý do đầu tiên của verdict lúc vào lệnh */
@@ -1303,15 +1305,24 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
   const opened = st.trades.filter((x) => new Date(x.entryTime).getTime() >= sinceMs);
   const wins = recent.filter((x) => (x.pnlPct ?? 0) > 0).length;
   const net = recent.reduce((a, x) => a + (x.pnlPct ?? 0), 0); // tong ROI-margin, KHONG phai Equity ROI
-  const pnlParts = recent.map((x) => { const b = Number((x as any).capitalBefore); const e = Number((x as any).capitalAfter); if (Number.isFinite(b) && Number.isFinite(e)) return e - b; const stake = Number((x as any).stakeAmt); const pct = Number((x as any).pnlPct); if (Number.isFinite(stake) && Number.isFinite(pct)) return stake * pct / 100; return null; }); // TG only: capital None -> fallback stakeAmt x pnlPct, UI khong doi
+  // PnL$ CHUẨN single ledger: S × pnlPct/100 — chặn bẫy Number(null)=0 từng bịa
+  // "+0.00 USDT" (capitalBefore/After đã ngừng ghi → null). Row cổ còn chuỗi THẬT
+  // (khác null) thì fallback chuỗi; cả hai đều không có → "PnL —" (thành thật).
+  const pnlParts = recent.map((x) => {
+    const s = Number((x as any).stakeAmt);
+    const p = Number(x.pnlPct);
+    if (Number.isFinite(s) && s > 0 && Number.isFinite(p)) return (s * p) / 100;
+    const b0 = (x as any).capitalBefore, e0 = (x as any).capitalAfter;
+    if (b0 != null && e0 != null) { const b = Number(b0), e = Number(e0); if (Number.isFinite(b) && Number.isFinite(e)) return e - b; }
+    return null;
+  });
   const pnlUsd: number = pnlParts.reduce((a: number, v) => a + (v ?? 0), 0);
   const pnlTxt = pnlParts.some((v) => v != null) ? `PnL <b>${pnlUsd >= 0 ? "+" : ""}${pnlUsd.toFixed(2)} USDT</b>` : "PnL —";
   const wr = recent.length ? `${Math.round((wins / recent.length) * 100)}%` : "—";
-  const oldest = recent[recent.length - 1] as any;
-  const newest = recent[0] as any;
-  const eqStart = Number(oldest?.capitalBefore ?? NaN);
-  const eqEnd = Number(newest?.capitalAfter ?? st.capital ?? NaN);
-  const eqDelta = Number.isFinite(eqStart) && eqStart > 0 && Number.isFinite(eqEnd) ? ((eqEnd - eqStart) / eqStart) * 100 : null;
+  // Balance Δ dựng lại từ delta chuẩn: start = balance hiện tại − Σ PnL cửa sổ
+  const eqEnd = Number(st.capital);
+  const eqStart = eqEnd - pnlUsd;
+  const eqDelta = Number.isFinite(eqEnd) && eqEnd > 0 && eqStart > 0 && pnlParts.some((v) => v != null) ? (pnlUsd / eqStart) * 100 : null;
   const roi = recent.length ? `ΣROI ${net >= 0 ? "+" : ""}${net.toFixed(2)}%` : "—";
   const eqTxt2 = eqDelta != null ? ` · Balance Δ ${eqDelta >= 0 ? "+" : ""}${eqDelta.toFixed(2)}%` : "";
   const capLabel = periodLabel.charAt(0).toUpperCase() + periodLabel.slice(1);

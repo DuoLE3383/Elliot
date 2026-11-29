@@ -38,9 +38,24 @@ export type ClosedLike = {
   status: string;
   exitTime?: string | Date | null;
   pnlPct?: number | null;
+  /** M6/single-ledger — margin (USDT) đã khóa lúc mở (null = row cổ) */
+  stakeAmt?: number | null;
   capitalBefore?: number | null;
   capitalAfter?: number | null;
 };
+
+/** PnL USDT của 1 lệnh đóng — chuẩn single ledger S × pnlPct/100; row cổ còn
+ *  chuỗi capitalBefore/After THẬT (khác null) thì fallback chuỗi. Không đoán
+ *  được → NaN (chặn bẫy Number(null)=0 từng bịa "+0.00"). */
+export function deltaUsdOf(t: ClosedLike): number {
+  const s = Number((t as any).stakeAmt);
+  const p = Number(t.pnlPct);
+  if (Number.isFinite(s) && s > 0 && Number.isFinite(p)) return (s * p) / 100;
+  const b = t.capitalBefore != null ? Number(t.capitalBefore) : NaN;
+  const a = t.capitalAfter != null ? Number(t.capitalAfter) : NaN;
+  if (Number.isFinite(b) && Number.isFinite(a)) return a - b;
+  return NaN;
+}
 
 /** Các lệnh thua LIÊN TIẾP tính tới hiện tại, mới nhất trước (pnl ≤ 0 = thua —
  *  hoà không reset chuỗi; thắng cắt chuỗi ngay). lossStreakOf = .length. */
@@ -68,8 +83,8 @@ export interface DdCross {
 }
 
 /**
- * Drawdown crossing — đỉnh vốn trong cửa book `windowMs` (quãng đường vốn đi
- * qua capitalBefore/capitalAfter của MỌI lệnh đóng trong cửa book), mức báo động
+ * Drawdown crossing — đỉnh vốn trong cửa book `windowMs` (dựng NGƯỢC từ anchor
+ * thật nowEq − Σ delta chuẩn của MỌI lệnh đóng trong cửa book), mức báo động
  * = peak × (1 − ddPct%). Bắn ĐÚNG LẦN đường vốn đi XUỐNG qua mức đó
  * (trước đó ≥ level, bây giờ < level) — hồi phục rồi phá tiếp mới bắn lại.
  * Không đủ dữ liệu cửa book (cold start) → null, không đoán.
@@ -85,8 +100,26 @@ export function ddCrossOf(
   if (!(ddPct > 0) || !(windowMs > 0)) return null;
   const win = trades.filter((x) => x.status === "closed" && x.exitTime && +new Date(x.exitTime) >= atMs - windowMs);
   if (win.length === 0) return null;
+  // Peak era CỔ: giá trị capitalBefore/After THẬT của lệnh trong cửa sổ (hành vi
+  // giữ nguyên cho row legacy còn chuỗi von).
   let peak = 0;
   for (const t of win) peak = Math.max(peak, t.capitalBefore ?? 0, t.capitalAfter ?? 0);
+  if (!(peak > 0)) {
+    // capitalBefore/After đã ngừng ghi (era stakeAmt) → peak cũ luôn = 0 →
+    // drawdown KHÔNG BAO GIỜ bắn. Dựng peak NGƯỢC từ anchor thật nowEq (balance
+    // sau lệnh vừa đóng), trừ dần delta chuẩn (S × pnlPct/100) theo thứ tự đóng
+    // mới → cũ; lệnh không đo được delta (NaN) thì bỏ qua — không bịa.
+    let eq = nowEq;
+    peak = eq > 0 ? eq : 0;
+    const seq = win
+      .map((t) => ({ at: +new Date(t.exitTime!), d: deltaUsdOf(t) }))
+      .filter((x) => Number.isFinite(x.d))
+      .sort((a, b) => b.at - a.at);
+    for (const x of seq) {
+      eq -= x.d;
+      if (eq > peak) peak = eq;
+    }
+  }
   if (!(peak > 0)) return null;
   const level = peak * (1 - ddPct / 100);
   if (level <= 0) return null;
@@ -113,7 +146,10 @@ export async function notifyClosed(closed: AutoTradeRow): Promise<void> {
     // the Binance API call, never from this helper.
     const unified = await readUnifiedSettled().catch(() => null);
     const balAfter = unified?.balance ?? st.capital ?? (closed.capitalAfter ?? 0);
-    const deltaUsdt = (closed.capitalAfter ?? 0) - (closed.capitalBefore ?? 0);
+    // Delta chuẩn single-ledger (S × pnlPct/100, fallback chuỗi cổ thật);
+    // NaN → giữ 0 như hành vi cũ — balBefore chỉ phụ vụ cho ngưỡng dd.
+    const dSelf = deltaUsdOf(closed);
+    const deltaUsdt = Number.isFinite(dSelf) ? dSelf : 0;
     const balBefore = balAfter - deltaUsdt;
     if (!tgMuted("close")) {
       await tgSendMessage(

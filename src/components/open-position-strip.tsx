@@ -67,7 +67,8 @@ export function OpenPositionStrip({
   const span = Math.abs(tp - sl) || 1;
   const raw = open.side === "SHORT" ? (sl - live) / span : (live - sl) / span;
   const posPct = Math.min(100, Math.max(0, raw * 100));
-  const stake = ((open.capitalBefore ?? 0) * (open.stakePct ?? 100)) / 100;
+  // M6/single-ledger: stakeAmt là margin thật đã lock lúc mở (chuỗi capitalBefore × % đã chết)
+  const stake = open.stakeAmt ?? ((open.capitalBefore ?? 0) * (open.stakePct ?? 100)) / 100;
   const sideCls = open.side === "LONG" ? "text-emerald-400" : "text-rose-400";
 
   return (

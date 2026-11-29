@@ -84,8 +84,6 @@ new_dry_stats = '''async function dryStats(): Promise<Body> {
     equity: equity,
     startEquity: start,
     pnlUsd: pnl,
-    realizedPnl: Math.round((equity - start) * 100) / 100, // Tạm tính
-    unrealizedPnl: 0, 
     roiPct: roi,
     winRate: totalClosed > 0 ? (totalWins / totalClosed) * 100 : null,
     closed: totalClosed,

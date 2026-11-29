@@ -13,7 +13,7 @@ import { usePathname } from "next/navigation";
 import { Activity, Bot, LineChart, Swords, BrainCircuit } from "lucide-react";
 
 /** version hiển thị — giữ đồng bộ package.json (prepush tự bump). */
-export const APP_VERSION = "v0.3.53";
+export const APP_VERSION = "v0.3.54";
 
 const NAV = [
   { href: "/", key: "Home", icon: Activity, accent: "text-zinc-400" },
