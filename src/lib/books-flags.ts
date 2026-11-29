@@ -1,14 +1,14 @@
-// ─── books-flags — cờ BẬT/TẮT từng sổ chiến lược (0.2.97) ────────────────────
+// ─── books-flags — cờ BẬT/TẮT từng book chiến lược (0.2.97) ────────────────────
 // Chia sẻ giữa engine.ts (viết, persist engine.json) ↔ vulcan-engine.ts /
 // wyckoff-engine.ts (đọc trong tick). Module nhỏ độc lập để không tạo vòng
-// import. Mặc định: A và C đều BẬT (sổ B đi theo cfg.on như cũ).
+// import. Mặc định: A và C đều BẬT (book B đi theo cfg.on như cũ).
 //
-// Tắt sổ chỉ NGĂN LỆNH MỚI — vị thế đang mở vẫn được quản lý exit bình thường
+// Tắt book chỉ NGĂN LỆNH MỚI — vị thế đang mở vẫn được quản lý exit bình thường
 // (không "tắt máy bỏ rơi" lệnh giữa chừng). Bật lại → tick kế tiếp quét entry.
 
 interface BooksFlags {
-  a: boolean; // sổ A — Vulcan/Donchian
-  c: boolean; // sổ C — Wyckoff gốc
+  a: boolean; // book A — Vulcan/Donchian
+  c: boolean; // book C — Wyckoff gốc
 }
 
 const g = globalThis as { __elliotBooks?: BooksFlags };

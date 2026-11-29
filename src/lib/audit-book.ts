@@ -14,7 +14,7 @@
 //              LONG/SHORT tách biệt trước & sau khi chuẩn hoá;
 //   • repair — ghi ROI đúng + TÍNH LẠI CHUỖI VỐN (capitalBefore/After chạy
 //              lại theo thời gian, stake% × ROI) — sửa một dòng mà không
-//              tái lập chuỗi vốn là sổ vẫn sai về equity.
+//              tái lập chuỗi vốn là book vẫn sai về equity.
 //
 // Thuần (không IO) — API route đọc DB rồi truyền vào; test chạy trực tiếp.
 
@@ -74,16 +74,16 @@ export interface AuditReport {
   checked: number;
   ok: number;
   issues: AuditRowIssue[];
-  /** thống kê theo phía — trước (sổ lưu) và sau (chuẩn hoá công thức hiện hành) */
+  /** thống kê theo phía — trước (book lưu) và sau (chuẩn hoá công thức hiện hành) */
   sides: { before: AuditSideStat[]; after: AuditSideStat[] };
-  /** tổng ROI toàn sổ: trước vs sau chuẩn hoá */
+  /** tổng ROI toàn book: trước vs sau chuẩn hoá */
   netBefore: number;
   netAfter: number;
 }
 
 // ─── Công thức chốt HIỆN HÀNH — một nguồn với closeTradeDirect / PATCH close ──
 // (entry/exit lấy TỪ DÒNG ĐÃ LƯU — audit không đoán lại giá vào/ra, chỉ tính
-// lại ROI đúng luật từ cùng cặp giá mà sổ ghi.)
+// lại ROI đúng luật từ cùng cặp giá mà book ghi.)
 
 /** ROI % kỳ vọng của một lệnh đã đóng theo công thức hiện hành (0.2.77+):
  *  move% × đòn bẩy − phí round-trip; thanh lý (di chuyển bất lợi chạm
@@ -210,7 +210,7 @@ export interface RepairPlan {
   capitalRefixed: number;
   /** vốn cuối chuỗi sau repair */
   finalCapital: number | null;
-  /** sổ có >1 lệnh mở — lệnh MỞ bị bỏ qua (không dán lại capitalBefore):
+  /** book có >1 lệnh mở — lệnh MỞ bị bỏ qua (không dán lại capitalBefore):
    *  chuỗi vốn chỉ biết mốc tại thời điểm createdAt, ≥2 lệnh mở cùng kẹp
    *  giữa hai lần close thì không có cách gán đúng cho cả hai — re-anchor
    *  loại này sẽ làm méo margin/stake% đang chạy (guard V3). */
@@ -218,23 +218,23 @@ export interface RepairPlan {
 }
 
 /**
- * Lập kế hoạch sửa toàn sổ — 0.3.55 RE-ANCHOR theo bất biến CAPITAL-AT-OPEN.
+ * Lập kế hoạch sửa toàn book — 0.3.55 RE-ANCHOR theo bất biến CAPITAL-AT-OPEN.
  *
  * Bản ≤0.3.54 nối chuỗi TUẦN TỰ theo createdAt (cb kế thừa ca lệnh trước) —
- * đúng cho sổ tuần tự thuần, nhưng SAI bản chất cho sổ chồng vị thế (nhiều
+ * đúng cho book tuần tự thuần, nhưng SAI bản chất cho book chồng vị thế (nhiều
  * lệnh chạy song song): cb của một lệnh là VỐN TẠI THỜI ĐIỂM MỞ (= base + Σ
  * pnl đã chốt trước lúc mở), không phải ca của lệnh close liền trước trong
- * thứ tự createdAt. Chạy repair cũ trên sổ chồng vị thế là dán sai cb cả hai
+ * thứ tự createdAt. Chạy repair cũ trên book chồng vị thế là dán sai cb cả hai
  * chiều + ghi lại delta sai — equity vẫn tự hợp lệ (ΣΔ không mất) nhưng từng mốc
- * vốn méo, audit báo "đứt" ồ ạt (46 dòng trên sổ B thật).
+ * vốn méo, audit báo "đứt" ồ ạt (46 dòng trên book B thật).
  *
  * Luật 0.3.55 (một nguồn với detector audit-capital-sync + engine ghi cb):
  *   • settle = lệnh đóng đủ dữ liệu, sắp theo thời điểm ĐÓNG (exitTime);
  *   • mốc neo = base ví (wallet-aware) > capitalBefore settle sớm nhất > 1000;
  *   • quét theo thời điểm MỞ tăng dần: cb = anchor + Σ delta các settle đã
- *     chốt với exitTime ≤ entryTime +2s (cửa sổ cùng tick đóng→mở);
- *   • delta = cb × stake% × ROI% (ROI chuẩn hiện hành), ca = cb + delta, đáy 0;
- *   • lệnh MỞ: chỉ dán cb khi sổ có ≤1 lệnh mở — ≥2 lệnh mở thì bỏ qua hết
+ *     chốt với exitTime ≤ entryTime +2s (cửa book cùng tick đóng→mở);
+ *   • delta = cb × stake% × ROI% (ROI chuẩn hiện hành), ca = cb + delta, bottom 0;
+ *   • lệnh MỞ: chỉ dán cb khi book có ≤1 lệnh mở — ≥2 lệnh mở thì bỏ qua hết
  *     (guard V3, opensSkipped>0) để không méo margin/stake% đang chạy.
  * Chạy hai lần liền cho ra cùng kết quả (idempotent) — lần hai 0 cập nhật.
  */

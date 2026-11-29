@@ -1,5 +1,5 @@
 // ─── binance-live — đặt lệnh THẬT qua Binance USDT-M (0.2.97) ────────────────
-// LIVE mode = lớp MIRROR của sổ dry-run B: engine giấy quyết định → module
+// LIVE mode = lớp MIRROR của book dry-run B: engine giấy quyết định → module
 // này gửi MARKET order thật + ghi khớp vào bảng LiveBook. Dry-run LUÔN chạy
 // dù live bật hay tắt.
 //
@@ -108,7 +108,7 @@ export interface BinanceBalance {
   note?: string;
 }
 
-/** totalWalletBalance (USDT-M) — vốn sổ live. */
+/** totalWalletBalance (USDT-M) — vốn book live. */
 export async function liveBalance(): Promise<BinanceBalance> {
   try {
     const r = await signed("GET", "/fapi/v2/account");
@@ -179,7 +179,7 @@ export interface LiveMirrorResult {
   liveId?: string;
 }
 
-/** Mirror một lệnh MỞ của sổ giấy → MARKET thật + dòng LiveBook.
+/** Mirror một lệnh MỞ của book giấy → MARKET thật + dòng LiveBook.
  *  notional = balance × stakePct% × leverage; qty floor theo stepSize;
  *  minNotional không đạt → bỏ lệnh (ghi note). */
 export async function liveOpen(symbol: string, side: "LONG" | "SHORT", dryRunTradeId: string, leverage: number, stakePct: number, note?: string): Promise<LiveMirrorResult> {
@@ -225,7 +225,7 @@ export async function liveOpen(symbol: string, side: "LONG" | "SHORT", dryRunTra
   }
 }
 
-/** Mirror một lệnh ĐÓNG của sổ giấy → MARKET reduceOnly ngược chiều.
+/** Mirror một lệnh ĐÓNG của book giấy → MARKET reduceOnly ngược chiều.
  *  dryRunTradeId khớp dòng LiveBook đang mở của cùng symbol. */
 export async function liveClose(symbol: string, side: "LONG" | "SHORT", dryRunTradeId: string, exitKind: string): Promise<LiveMirrorResult> {
   try {

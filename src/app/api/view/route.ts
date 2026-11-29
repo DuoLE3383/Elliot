@@ -49,7 +49,7 @@ function safeJson<T>(raw: string | null, fallback: T): T {
 }
 
 /** Trạng thái watchlist cho MỘT cặp — y hệt watchStatus cũ của watchlist.tsx:
- *  tín hiệu UT fresh trong 3 nến đóng cuối trên cửa sổ mini 48 nến. */
+ *  tín hiệu UT fresh trong 3 nến đóng cuối trên cửa book mini 48 nến. */
 function watchStatusOf(
   mini: Kline[] | undefined,
   atrKey: number,

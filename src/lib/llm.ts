@@ -16,6 +16,13 @@ import { FEE_PCT, LLM_MODEL_DEFAULT, LLM_TIMEOUT_MS, LLM_URL_DEFAULT, feeRoi, pv
 export { LLM_MODEL_DEFAULT, LLM_TIMEOUT_MS, LLM_URL_DEFAULT } from "./params";
 
 export interface LlmSetup {
+  sessionOpen?: string;
+  sessionOverlap?: number;
+  sessionBullPct?: number;
+  sessionDriftPct?: number;
+  universeScore?: number;
+  quoteVolume7d?: number;
+  volScore?: number;
   symbol: string;
   interval: string;
   side: "LONG" | "SHORT";
@@ -188,7 +195,7 @@ const SYSTEM_PROMPT = [
   "You are the risk-control officer of a crypto futures paper-trading bot.",
   "A gradient-boosted tree model picked a setup. Review it against the rubric and reply with ONLY one JSON object:",
   '{"verdict":"go"|"skip","confidence":0..1,"reasons":["..."]}',
-  "Skip when: validation AUC/accuracy is barely above coin flip; leverage puts liquidation dangerously close to the SL; round-trip fees invert the payoff or consume most of the TP ROI (fee_check); stake is oversized; or the model trained on too few samples.",
+  "Skip when: validation AUC/accuracy is barely above coin flip; session affinity contradicts setup (pair Bull% in current session <40% for LONG / >60% for SHORT with universe volume 7d below threshold); leverage puts liquidation dangerously close to the SL; round-trip fees invert the payoff or consume most of the TP ROI (fee_check); stake is oversized; or the model trained on too few samples.",
   "Approve otherwise. Max 3 reasons, each under 90 characters, English, no markdown.",
   // Anti-hallucination rule: the checks block in the user prompt is ground truth; the model must not contradict it.
   "The user prompt ends with a checks block computed by code (rr_check / fee_check / coinflip_check / liq_check / gate_check / sample_base) — treat it as ground truth: never contradict it, never recompute it.",
@@ -335,10 +342,14 @@ export function setupPrompt(s: LlmSetup): string {
       : liqRatio < 2
         ? `liq_check: liquidation ${liqPct.toFixed(2)}% is only ${liqRatio.toFixed(2)}x beyond the SL ${s.slPct.toFixed(2)}% — dangerously close`
         : `liq_check: liquidation ${liqPct.toFixed(2)}% is ${liqRatio.toFixed(2)}x beyond the SL ${s.slPct.toFixed(2)}% — NOT dangerously close`;
+  const sessionLine = s.sessionOpen ? `session: open=${s.sessionOpen} overlap=${s.sessionOverlap ?? 0} pairBullPct=${s.sessionBullPct != null ? s.sessionBullPct.toFixed(2) + "%" : "n/a"} pairDrift=${s.sessionDriftPct != null ? s.sessionDriftPct.toFixed(2) + "%" : "n/a"}` : "";
+  const universeLine = s.universeScore != null ? `universe: score=${s.universeScore.toFixed(3)} vol7d=${s.quoteVolume7d ?? 0} volScore=${s.volScore != null ? s.volScore.toFixed(3) : "n/a"}` : "";
   return [
     `pair=${s.symbol} tf=${s.interval} side=${s.side}`,
     `model_quality: prob=${s.prob.toFixed(2)} confidence=${s.confidence.toFixed(2)} val_auc=${s.auc.toFixed(2)} val_acc=${s.acc.toFixed(2)}% train_samples=${s.samples} horizon=${s.horizon}bars`,
     `risk: leverage=x${s.leverage} (liquidation at ${liqPct.toFixed(2)}% adverse) stake=${s.stakePct}%equity sl=${s.slPct.toFixed(2)}%price tp=${s.tpPct.toFixed(2)}%price rr=1:${rr.toFixed(2)}${feeSeg}`,
+    ...(sessionLine ? [sessionLine] : []),
+    ...(universeLine ? [universeLine] : []),
     // ── khối checks: tính sẵn bằng code — system prompt cấm model mâu thuẫn ──
     "checks (pre-computed by code — treat as ground truth, do NOT recompute or contradict):",
     ...(rr > 0
@@ -390,6 +401,33 @@ export function setupPrompt(s: LlmSetup): string {
         ]
       : []),
   ].join("\n");
+}
+
+export const LLM_MAX_CTX_TOKENS = 16384;
+export const LLM_CHUNK_TOKENS = 12000;
+export function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 3.5);
+}
+export function splitPromptIntoChunks(prompt: string, maxTokens = LLM_CHUNK_TOKENS): string[] {
+  const maxChars = Math.floor(maxTokens * 3.5);
+  if (prompt.length <= maxChars) return [prompt];
+  const lines = prompt.split("\n");
+  const chunks: string[] = [];
+  let cur = "";
+  for (const line of lines) {
+    if ((cur.length + line.length + 1) > maxChars && cur.length > 0) {
+      chunks.push(cur);
+      cur = line;
+    } else {
+      cur = cur ? cur + "\n" + line : line;
+    }
+  }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+export function buildPromptChunks(s: LlmSetup): string[] {
+  const full = setupPrompt(s);
+  return splitPromptIntoChunks(full, LLM_CHUNK_TOKENS);
 }
 
 /**
@@ -563,7 +601,38 @@ async function llmReviewDebugUnlocked(
 ): Promise<LlmDebugResult> {
   const started = Date.now();
   const prompt = setupPrompt(s);
-  const base = { prompt, url, model: model.trim() || LLM_MODEL_DEFAULT };
+  let effectivePrompt = prompt;
+  const chunks = buildPromptChunks(s);
+  if (chunks.length > 1) {
+    const summaries: string[] = [];
+    for (let i = 0; i < chunks.length - 1; i++) {
+      try {
+        const mid = await resolveLlmModel(url, model);
+        const r = await fetch(`${baseOf(url)}/v1/chat/completions`, {
+          method: "POST",
+          headers: jsonHeaders(),
+          signal: AbortSignal.timeout(Math.max(15000, Math.floor(timeoutMs / chunks.length))),
+          body: JSON.stringify({
+            model: mid,
+            messages: [
+              { role: "system", content: SYSTEM_PROMPT },
+              { role: "user", content: chunks[i] + "\n\nSummarize key risk points in 3 bullet lines, no verdict." },
+            ],
+            temperature: 0,
+            max_tokens: 600,
+            ...noThinkKwargs(),
+          }),
+        });
+        if (r.ok) {
+          const jj = (await r.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
+          const { text } = pickLlmText(jj);
+          if (text) summaries.push(`Part ${i + 1} summary: ${text.slice(0, 2000)}`);
+        }
+      } catch {}
+    }
+    effectivePrompt = [...summaries, chunks[chunks.length - 1], "Based on summaries above + this final part, give verdict."].join("\n");
+  }
+  const base = { prompt: effectivePrompt, url, model: model.trim() || LLM_MODEL_DEFAULT };
   try {
     // Resolve "local" → real model id from /v1/models (avoids silent hangs)
     const modelId = await resolveLlmModel(url, model);
@@ -571,7 +640,7 @@ async function llmReviewDebugUnlocked(
       model: modelId,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: prompt },
+        { role: "user", content: effectivePrompt },
       ],
       temperature: 0,
       // (0.2.91) budget động qua LLM_MAX_TOKENS (mặc định 1200): model think-mode

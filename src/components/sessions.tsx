@@ -238,7 +238,7 @@ export function SessionsPanel({
                       return (
                         <div key={f.key} className="flex items-baseline gap-2 text-[10.5px]">
                           {/* rail hẹp (228px): label + text mỗi phiếu 1 dòng, tràn thì …
-                              + tooltip đầy đủ — hết lỗi chữ tràn dọc đáy rail phải */}
+                              + tooltip đầy đủ — hết lỗi chữ tràn dọc bottom rail phải */}
                           <span className="w-[72px] shrink-0 truncate font-medium text-zinc-400" title={t(lang, `sess.fc.f.${f.key}`)}>
                             {t(lang, `sess.fc.f.${f.key}`)}
                           </span>

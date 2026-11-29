@@ -7,11 +7,11 @@
 // Trades. LOGIC TRANG GIỮ NGUYÊN từ 0.2.95–0.3.11:
 //   · settings/pairs  = localStorage (utp.settings / utp.pairs — cùng nguồn
 //     với dashboard, đổi ở đây → dashboard đọc lại lần sau)
-//   · cfg sổ B + books A/C = một nguồn dùng chung AutoPanel ↔ StrategyCards;
+//   · cfg book B + books A/C = một nguồn dùng chung AutoPanel ↔ StrategyCards;
 //     START ALL / STOP ALL dời lên Topbar (một POST sync kèm cfg.on + books)
 //   · tickers = /api/ticker?symbols=... (30s) · interface language is English
-//   · tiles = /api/arena (45s) + /api/autotrade (30s) — LIVE bật thì lấy sổ
-//     live, không thì gộp sổ dry-run A+B+C+D
+//   · tiles = /api/arena (45s) + /api/autotrade (30s) — LIVE bật thì lấy book
+//     live, không thì gộp book dry-run A+B+C+D
 // onPickPair: ghi utp.symbol/utp.interval rồi đưa về dashboard mở đúng cặp.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -122,7 +122,7 @@ export default function AutoPage() {
     if (hydratedRef.current) localStorage.setItem("utp.pairs", JSON.stringify(customPairs));
   }, [customPairs]);
 
-  // ── cfg sổ B — NGUỒN DUY NHẤT ở trang: AutoPanel + StrategyCards + Topbar
+  // ── cfg book B — NGUỒN DUY NHẤT ở trang: AutoPanel + StrategyCards + Topbar
   // cùng đổi một state; persist utp.auto như cũ (cùng key với dashboard).
   // `on` được HYDRATE từ engine lúc mount (engine là nguồn thật của start/stop).
   const [cfg, setCfg] = useState<AutoConfig>(AUTO_DEFAULTS);
@@ -208,8 +208,8 @@ export default function AutoPage() {
   }, [pushToast]);
   const langRef = useRef<Lang>("en");
 
-  // ── START ALL / STOP ALL (0.2.98 logic, dời lên Topbar): cả 3 sổ A/B/C một
-  // lượt — một POST sync duy nhất kèm cfg.on (sổ B) + books (sổ A/C); LIVE
+  // ── START ALL / STOP ALL (0.2.98 logic, dời lên Topbar): cả 3 book A/B/C một
+  // lượt — một POST sync duy nhất kèm cfg.on (book B) + books (book A/C); LIVE
   // mirror không đụng tới (liveStart/liveStop là hành động riêng).
   const setAll = useCallback(
     async (on: boolean) => {
@@ -397,7 +397,7 @@ export default function AutoPage() {
             pushToast={pushToast}
           />
 
-          {/* analytics chi tiết sổ B */}
+          {/* analytics chi tiết book B */}
           <AutoAnalyticsSection lang={lang} />
         </main>
       </div>

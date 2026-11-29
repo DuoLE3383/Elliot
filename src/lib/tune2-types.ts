@@ -5,7 +5,7 @@
 
 export type BookId = "a" | "b" | "c" | "d";
 
-/** Số lệnh đóng tối thiểu của MỘT sổ trước khi luật được phép phát ngôn. */
+/** Số lệnh đóng tối thiểu của MỘT book trước khi luật được phép phát ngôn. */
 export const TUNE2_MIN_N = 5;
 
 export interface Tune2Stats {

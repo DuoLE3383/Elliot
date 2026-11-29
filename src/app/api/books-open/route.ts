@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-// Trả về lệnh OPEN của 4 sổ A/B/C/D dạng AutoTradeRow để auto-panel merge vào POSITIONS OPENING.
+// Trả về lệnh OPEN của 4 book A/B/C/D dạng AutoTradeRow để auto-panel merge vào POSITIONS OPENING.
 // Chỉ ĐỌC — không đóng/mở lệnh ở đây.
-// A/C/D: VulcanBook/WyckoffBook/LiquidBook (lev/stake cố định theo sổ).
+// A/C/D: VulcanBook/WyckoffBook/LiquidBook (lev/stake cố định theo book).
 // B: AutoTrade (lev/stake/interval/capitalBefore lấy ĐÚNG từ row — HERCULES stake 10%, lev dynLeverage).
 function mapRow(r: any, book: string) {
   return {

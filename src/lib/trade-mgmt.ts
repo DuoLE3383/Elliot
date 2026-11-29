@@ -16,7 +16,7 @@
 //      → "chốt sớm" hết vì một nửa vẫn chạy tiếp; muốn RR cao không cần siết
 //      cổng vào lệnh — runner chạy ra RR. Banked ROI nằm trên lệnh (p1Pct/
 //      p1Share) và hợp nhất lúc đóng (combineClosePnl) — một lệnh vẫn một dòng
-//      sổ, chuỗi vốn capitalBefore/After không phá vỡ.
+//      book, chuỗi vốn capitalBefore/After không phá vỡ.
 //
 //   3. COMBINE CLOSE — đóng giữa runner phase: ROI tổng = p1Share × p1Pct +
 //      (1−p1Share) × phần còn lại. DCA đã xong trước TP1 thì stakePct giữ
@@ -84,7 +84,7 @@ export function slConfirmStep(
   return { close: false, next: p };
 }
 
-// ─── 2 · Runner — BE/trail hit, ratchet khoá lời, TP2 ────────────────────────
+// ─── 2 · Runner — BE/trail hit, ratchet lock profit, TP2 ────────────────────────
 
 /** Phía thuận hiện tại của lệnh, % GIÁ (không nhân đòn bẩy). */
 export function movePct1x(side: string, entry: number, price: number): number {
@@ -106,7 +106,7 @@ export function trailHit(side: string, price: number, entry: number, trailPct: n
 }
 
 /**
- * Ratchet khoá lời — CHỈ TĂNG: candidate = quãng đi thuận lần này × lock
+ * Ratchet lock profit — CHỈ TĂNG: candidate = quãng đi thuận lần này × lock
  * (mặc định khoá 50% excursion). Giá tụt → giữ nguyên mức đã khoá. Round 3 số
  * lẻ (0.001% giá ≈ đủ mịn cho mọi cặp).
  */

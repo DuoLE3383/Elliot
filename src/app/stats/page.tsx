@@ -5,10 +5,10 @@
 // Application Performance Monitoring): shell APM 3 vùng:
 //   • TOP BAR — ☰ + brand + pill phải (Dive /ai · EN/VI · Refresh lime)
 //   • SIDEBAR TRÁI — điều hướng từng "trạm" (icon + nhãn, active sáng)
-//   • CENTER — "Trading Flow Map": sơ đồ phễu Sankey 2 cột node nối bằng
+//   • CENTER — "Trading Flow Map": sơ đồ funnel Sankey 2 cột node nối bằng
 //     dải băng cong DÀY THEO SỐ LƯỢNG, MÀU THEO TÌNH TRẠNG (lime Success /
 //     đỏ Error / xám Normal / đỏ đứt Pending) + cột "Net result" bên phải map
-//     + tabs đáy (Equity / Win rate / Exits) — y cấu trúc "Application Flow
+//     + tabs bottom (Equity / Win rate / Exits) — y cấu trúc "Application Flow
 //     Map + Net result + Load/Response/Errors" của ảnh.
 //   • RAIL PHẢI — Events · Gate Health · Engine Health · Session Health ·
 //     Trade Scorecard (bar + count) — y cấu trúc Events/Business Transaction
@@ -661,7 +661,7 @@ export default function StatsPage() {
     </div>
   );
 
-  // ── tabs đáy view flow: Equity / Win rate / Exits (y cấu trúc Load/Response/Errors)
+  // ── tabs bottom view flow: Equity / Win rate / Exits (y cấu trúc Load/Response/Errors)
   // Equity curve nằm ở section auto (line $); Win rate ở combo (bars max 100);
   // Exit mix ở hist (stack) — tra theo kind cho chắc, không theo index.
   const eqChart = byKey.auto?.charts?.find((c) => c.kind === "line");
@@ -1075,7 +1075,7 @@ export default function StatsPage() {
                 {netRow}
               </div>
 
-              {/* tabs đáy — Equity / Win rate / Exits */}
+              {/* tabs bottom — Equity / Win rate / Exits */}
               {bottomTabs}
 
               {/* Rail xếp chồng cho màn <2xl */}

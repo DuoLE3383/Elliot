@@ -157,7 +157,7 @@ export function llmTestSetup(
     tpPct: cfg.tpMode === "manual" ? cfg.tpPct : pick.tpPct,
     leverage,
     // RISK ENVELOPE — “Duyệt thử” thấy stake engine THỰC SỰ sẽ cam (sau kẹp
-    // trần RISK_MAX_STAKE), cùng con số prompt Risk Officer đang duyệt.
+    // cap RISK_MAX_STAKE), cùng con số prompt Risk Officer đang duyệt.
     stakePct: clampStake(cfg.riskPct),
     horizon: pick.horizon,
     samples: pick.samples,
@@ -379,7 +379,7 @@ export function withChampion(r: ScanRow, champAuc: number, champAcc: number): Sc
   };
 }
 
-/** 0.3.1 — funnel vào lệnh phải NÓI RA lý do: đếm số dòng scan bị TỪNG cổng
+/** 0.3.1 — funnel vào lệnh phải NÓI RA lý do: đếm số scan rows bị TỪNG cổng
  *  chặn (phân loại theo cổng trượt ĐẦU TIÊN — một dòng chỉ đếm một lần, đúng
  *  thứ tự engine kiểm tra). Client vẽ tooltip từng dòng, server ghép vào status
  *  "no tradeable combo (…)" — hết cảnh bảng có signal mà không hiểu vì sao
@@ -426,9 +426,9 @@ export function bestTradeableAvoid(
   const shortMin = pval("SHORT_PROB_MIN", SHORT_PROB_MIN);
   // 0.2.89 — EV GATE: kỳ vọng ROI của chính candidate (prob/tp/sl của nó ×
   // đòn bẩy cấu hình − phí round-trip) phải ≥ EV_GATE_MIN. Lệnh cấu trúc âm
-  // chết ở cổng thay vì đợi sổ phán — audit 08/11: LONG payoff 0.48 với prob
+  // chết ở cổng thay vì đợi book phán — audit 08/11: LONG payoff 0.48 với prob
   // "tự tin" 0.72–0.79 vẫn thua ⇒ prob không bảo vệ được lệnh EV âm. Lưu ý:
-  // dùng sl/tp dòng scan (train-time); mode "dyn" thay mức live lúc vào nên
+  // dùng sl/tp scan rows (train-time); mode "dyn" thay mức live lúc vào nên
   // gate là xấp xỉ — chấp nhận được vì cùng gốc ATR. lev ≤ 0 hoặc knob
   // ≤ −100 → tắt (tương thích cũ, test cũ không đổi).
   const evMin = pval("EV_GATE_MIN", EV_GATE_MIN);
@@ -491,7 +491,7 @@ export function bestTradeableAvoid(
   );
   const hotCount = cands.filter((r) => effGate(r).tag === "HOT").length;
   const warmCount = cands.filter((r) => effGate(r).tag === "WARM").length;
-  if (hotCount > 0 || warmCount > 0) console.log(`[engine] HOT/WARM — ${hotCount} HOT / ${warmCount} WARM combo qua gate nới (HOT -5/-0.02/-3, WARM -2)`);
+  if (hotCount > 0 || warmCount > 0) console.log(`[engine] HOT/WARM — ${hotCount} HOT / ${warmCount} WARM combo passed relaxed gate (HOT -5/-0.02/-3, WARM -2)`);
   const regressedCount = blocked.regress; // cùng ngữ nghĩa: đạt sàn nhưng tụt vs champion
   const free = cands.find((r) => slCooldownLeft(trades, r.symbol, r.interval, cooldownMin) === 0) ?? null;
   return { best: free, allInCooldown: free == null && cands.length > 0, cands, regressedCount, blocked };
@@ -681,7 +681,7 @@ export function levAdjSlTp(sl: number, tp: number, scale: number, lev: number): 
     s *= k;
     t *= k;
   }
-  // MUI TRẦN LỖ ROI (0.2.89) — audit sổ 08/11: OP −60 ROI ở ×20 là hợp lệ
+  // MUI TRẦN LỖ ROI (0.2.89) — audit book 08/11: OP −60 ROI ở ×20 là hợp lệ
   // theo mui thanh khoản (SL 2.9% giá). TB thua −17.76 ROI trong khi TB thắng
   // chỉ +8.49 — payoff 0.48 là nguồn chảy máu chính của LONG. Trần ROI-at-SL:
   // s × lev không vượt SL_ROI_MAX, vượt thì co SL+TP cùng hệ số (R:R giữ
@@ -719,7 +719,7 @@ export function nearHit(side: string, price: number, entry: number, slPct: numbe
 
 // ─── Trailing stop — dừng lệnh di động bảo vệ lợi nhuận ───────────────────────
 
-/** Đỉnh/gáy mới cho trailing: LONG giữ giá cao nhất seen, SHORT giữ đáy thấp nhất.
+/** Đỉnh/gáy mới cho trailing: LONG giữ giá cao nhất seen, SHORT giữ bottom thấp nhất.
  *  prevPeak = 0 (mới mở) → lấy giá hiện tại; caller khởi tạo peak = entry. */
 export function trailNextPeak(side: string, prevPeak: number, price: number): number {
   if (!price) return prevPeak;
@@ -735,9 +735,9 @@ export function trailMovePct(side: string, entry: number, peak: number): number 
 }
 
 /** Giá stop trailing hiện hành — null = CHƯA armed (đỉnh chưa đạt mức kích hoạt).
- *  LONG: stop = đỉnh × (1 − dist%); SHORT: stop = đáy × (1 + dist%).
+ *  LONG: stop = đỉnh × (1 − dist%); SHORT: stop = bottom × (1 + dist%).
  *  Khi vừa armed, stop ≈ hoà vốn hoặc tốt hơn nếu dist ≤ act — đúng tinh thần
- *  "khoá lời"; trước đó SL tĩnh gốc vẫn là lưới an toàn duy nhất. */
+ *  "lock profit"; trước đó SL tĩnh gốc vẫn là lưới an toàn duy nhất. */
 
 /** Trail ROI (B) — peakROI > TRAIL_ROI_ARM (3%) => stopROI = peakROI - TRAIL_ROI_GIVEBACK (2%).
  *  Tra ve gia stop tuong ung: LONG entry*(1+(stopROI)/lev/100),
@@ -762,7 +762,7 @@ export function trailStopPrice(side: string, entry: number, peak: number, actPct
  *    chính khung giao dịch của lệnh: cặp nóng (PEPE, DOGE…) hay khung lớn
  *    (4h/1d) có ATR% lớn → đề xuất rộng hơn; cặp êm/khung nhỏ → sát hơn.
  *  • đòn bẩy — levScale = √(10/leverage) kẹp [0.5, 2]: đòn cao hơn tham chiếu
- *    ×10 → siết khoá lời chặt hơn (bảo vệ ROI), đòn thấp → nới room cho giá chạy.
+ *    ×10 → siết lock profit chặt hơn (bảo vệ ROI), đòn thấp → nới room cho giá chạy.
  *  • công thức: act = atrPct × 1.2 × levScale (đi được ~1.2 ATR mới coi là xu
  *    hướng có thịt để khoá), dist = atrPct × 0.9 × levScale (nhường ~0.9 ATR
  *    đường về; vừa armed stop ≈ hoà vốn/lãi nhẹ).
@@ -815,12 +815,12 @@ export function comboStats(rows: Pick<AutoTradeRow, "symbol" | "interval" | "sta
   return out.sort((a, b) => b.closed - a.closed || b.winRate - a.winRate);
 }
 
-// ─── Combo memory — phản hồi THẬT từ sổ dry-run (0.2.86) ─────────────────────
-// AUC/ACC của model không đo được hiệu quả LIVE của combo; sổ dry-run mới là
+// ─── Combo memory — phản hồi THẬT từ book dry-run (0.2.86) ─────────────────────
+// AUC/ACC của model không đo được hiệu quả LIVE của combo; book dry-run mới là
 // sự thật. Hàm thuần (không IO) đọc danh sách lệnh NEWEST-FIRST (đúng thứ tự
 // AutoState.trades trả về) và trả về:
 //   • streak — số lệnh LỖ liên tiếp mới nhất của combo (0 = lệnh mới nhất thắng)
-//   • net / n — tổng ROI % và số lệnh trong cửa sổ `lookback` lệnh đóng gần nhất
+//   • net / n — tổng ROI % và số lệnh trong cửa book `lookback` lệnh đóng gần nhất
 // engine dùng comboMemoryReason() để tạm loại combo đang chảy máu khỏi vòng
 // chọn lệnh — tự học khép kín, không cần đợi ai train lại.
 
@@ -876,7 +876,7 @@ export function comboMemoryReason(
   return null;
 }
 
-// ─── Rolling champion — champion CÔNG BẰNG theo cửa sổ (0.2.86) ──────────────
+// ─── Rolling champion — champion CÔNG BẰNG theo cửa book (0.2.86) ──────────────
 // Champion cũ là best-ever SUỐT ĐỜI mọi run: một lần train "trúng số" (đặc
 // biệt train tay difficulty cao — dead-zone/horizon khác hẳn quét) nâng thanh
 // ngang vĩnh viễn, mọi lần quét sau bị gắn regressed → combo không bao giờ
@@ -907,7 +907,7 @@ export function rollingChampions(
     const k = `${r.symbol}|${r.interval}`;
     if (win > 0) {
       const c = seen.get(k) ?? 0;
-      if (c >= win) continue; // ngoài cửa sổ N run gần nhất
+      if (c >= win) continue; // ngoài cửa book N run gần nhất
       seen.set(k, c + 1);
       if (r.lv !== 0) continue; // train tay difficulty cao — khác thang đo quét
     }
@@ -968,7 +968,7 @@ export interface AutoTradeRow {
   p1Share: number | null;
   /** TP mở rộng của runner (price move %) — null = chưa vào runner phase */
   tp2Pct: number | null;
-  /** mức khoá lời hiện tại của trail runner (price move %, ≥0; 0 = breakeven) */
+  /** mức lock profit hiện tại của trail runner (price move %, ≥0; 0 = breakeven) */
   trailPct: number | null;
   createdAt: string;
 }
@@ -1111,7 +1111,7 @@ export async function resetAutoTrades(): Promise<boolean> {
 }
 
 /**
- * LỆNH RESET VỐN DRY-RUN (0.2.86) — xoá sạch sổ lệnh + đặt vốn về `capital`
+ * LỆNH RESET VỐN DRY-RUN (0.2.86) — xoá sạch book lệnh + đặt vốn về `capital`
  * (thiếu → giữ vốn ví hiện có / 1000). Vốn ghi vào ví DryRunState nên UI thấy
  * NGAY sau reset, sống qua restart; lệnh kế mở với capitalBefore đúng con số đó.
  */
@@ -1160,7 +1160,7 @@ export interface AutoAuditResult {
   error?: string;
 }
 
-/** Rà lại toàn bộ sổ dry-run: repair=false → chỉ báo cáo; true → sửa ROI +
+/** Rà lại toàn bộ book dry-run: repair=false → chỉ báo cáo; true → sửa ROI +
  *  chạy lại chuỗi vốn (PATCH /api/autotrade action "audit"). */
 export async function auditAutoBook(repair: boolean): Promise<AutoAuditResult> {
   try {
@@ -1280,8 +1280,8 @@ const baseSym = (s: string): string => s.replace(/USDT$/, "");
  *  - bảng lệnh monospace CÓ CỘT: icon kết quả đầu dòng, PnL thẳng cột, side L/S,
  *    mã exit (TP/SL/FL/MN), nhóm theo ngày
  *  - CHỈ liệt kê lệnh đóng TRONG CỬA SỔ báo cáo (hourly = 1h, daily = 24h) —
- *    hết kiểu hourly đổ cả lịch sử 28 lệnh cũ ra mỗi giờ; cửa sổ trống → 1 dòng 😴
- * Vẫn đếm OPENS trong cửa sổ (báo "0 lệnh" ngay sau khi vừa mở lệnh đọc như
+ *    hết kiểu hourly đổ cả lịch sử 28 lệnh cũ ra mỗi giờ; cửa book trống → 1 dòng 😴
+ * Vẫn đếm OPENS trong cửa book (báo "0 lệnh" ngay sau khi vừa mở lệnh đọc như
  * hỏng) và hiện "—" thay vì 0% win-rate giả khi chưa có lệnh nào chốt.
  */
 export function statLines(st: AutoState, sinceMs: number, title: string, periodLabel: string, floor?: { minScore: number; minAuc: number; minAcc: number; src: string }): string[] {
@@ -1357,7 +1357,7 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
   if (recent.length > winners.length + losers.length) lines.push(`…+${recent.length - winners.length - losers.length} other trades`);
 
   // 💡 Lesson rollup (0.2.71) — khi per-trade AUTOPSY bị mute (TG_MUTE), bài
-  // học VẪN lọt vào digest: lấy autopsy MỚI NHẤT trong cửa sổ, gọn 1 dòng.
+  // học VẪN lọt vào digest: lấy autopsy MỚI NHẤT trong cửa book, gọn 1 dòng.
   // JSON hỏng / rỗng → bỏ im lặng; không có lệnh nào → không in gì thêm.
   if ((st.stats?.closed ?? 0) < 10) {
     lines.push("", `💡 Lesson: Not enough samples (n=${st.stats?.closed ?? 0}/10); at least 10 closed trades are required.`);
@@ -1465,7 +1465,7 @@ export interface AutoConfig {
   flipCooldownMin: number;
   /** TRAILING STOP — dừng lệnh di động bảo vệ lợi nhuận: khi lời (theo % di
    *  chuyển giá, chưa nhân đòn bẩy) đạt trailActPct thì stop bám theo đỉnh
-   *  (LONG) / đáy (SHORT) cách trailDistPct%; giá lùi đủ khoảng cách là chốt
+   *  (LONG) / bottom (SHORT) cách trailDistPct%; giá lùi đủ khoảng cách là chốt
    *  lời tại chỗ (exitKind "trail"). TP/SL tĩnh vẫn hiệu lực như lưới an toàn. */
   trailOn: boolean;
   /** 🤖 TỰ ĐỀ XUẤT thông số trailing theo pair × đòn bẩy × khung giờ (0.2.63):
@@ -1476,7 +1476,7 @@ export interface AutoConfig {
   trailAuto: boolean;
   /** % di chuyển giá (chưa nhân đòn bẩy) cần đạt trước khi stop bắt đầu bám */
   trailActPct: number;
-  /** khoảng cách % từ đỉnh/đáy tốt nhất tới stop trailing */
+  /** khoảng cách % từ đỉnh/bottom tốt nhất tới stop trailing */
   trailDistPct: number;
   /** Trail ROI arm - peak ROI above this starts trailing, % ROI */
   trailRoiArm: number;
@@ -1486,7 +1486,7 @@ export interface AutoConfig {
   dcaTp1SlExtra: number;
   /** 0.3.3 — TP1 PARTIAL → RUNNER: chạm TP lần đầu chỉ chốt runnerSharePct% stake
    *  (sau phí), phần còn lại chạy tiếp với SL về breakeven (BE), TP mở rộng
-   *  ×runnerTpMult và trail ratchet khoá lời runnerTrailLock × quãng đi. false =
+   *  ×runnerTpMult và trail ratchet lock profit runnerTrailLock × quãng đi. false =
    *  đóng toàn bộ tại TP như cũ. Trả lời "chốt sớm" — một nửa vẫn chạy tiếp,
    *  muốn RR cao hơn không cần đẩy TP xa tới mức không còn lệnh nào chạm. */
   runnerOn: boolean;
@@ -1507,7 +1507,7 @@ export const AUTO_DEFAULTS: AutoConfig = {
   agent: "HERCULES",
   capital: 1000,
   // audit 04/11: 25% vốn/lệnh là nguyên nhân −40% net ROI hoá nhỏ thành
-  // swing vốn lớn; khuyến nghị 2-3%/lệnh — mặc định 3, trần RISK_MAX_STAKE
+  // swing vốn lớn; khuyến nghị 2-3%/lệnh — mặc định 3, cap RISK_MAX_STAKE
   // (params §4e) kẹp bất kể panel đặt gì. SET CỨNG [10,20,30,50] ở RISK_CHOICES.
   riskPct: 5,
   tpMode: "dyn",

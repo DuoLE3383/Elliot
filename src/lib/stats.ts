@@ -118,7 +118,7 @@ export interface StatSection {
   /** 0.2.68 — các biểu đồ kèm section (client render dưới lưới field) */
   charts?: StatChart[];
 }
-/** 0.3.4 — khối số liệu THÔ cho layout APM của trang /stats (sơ đồ phễu
+/** 0.3.4 — khối số liệu THÔ cho layout APM của trang /stats (sơ đồ funnel
  *  Sankey + rail phải Events/Health/Scorecard + cột Net result). Tách khỏi
  *  metrics dạng chữ để client không phải parse string — mọi số đây là số
  *  nguyên/thật từ cùng nguồn DB + engine với các section. */
@@ -129,7 +129,7 @@ export interface StatsFlow {
   ledger: Ledger;
   totalEquity?: number;
   totalStartCapital?: number;
-  // ── phễu quét (trái sơ đồ) ──
+  // ── funnel quét (trái sơ đồ) ──
   universePool: number; // tổng cặp UNIVERSE (11 staples + mở rộng)
   publishedTop: number; // cặp được chấm điểm lần re-rank gần nhất
   uptrend: number; // trong đó đang uptrend
@@ -141,7 +141,7 @@ export interface StatsFlow {
   neutral: number; // combo NEUTRAL (bỏ qua)
   bcastPass: number;
   bcastTotal: number;
-  // ── sổ lệnh (giữa/phải sơ đồ) ──
+  // ── book lệnh (giữa/phải sơ đồ) ──
   tradesTotal: number;
   openTrades: number;
   closedTrades: number;
@@ -251,7 +251,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
   //   • lean = (Σ prob LONG − Σ prob SHORT) / (Σ prob cả hai), bỏ NEUTRAL —
   //     prob đã căn theo phía bias lúc scan nên cộng thẳng được.
   //   • regime từ universe (tỉ lệ cặp uptrend) + vector phiên one-hot model
-  //     đang nhận + cửa sổ thanh khoản. Ngưỡng ±15% mới gọi là nghiêng hẳn.
+  //     đang nhận + cửa book thanh khoản. Ngưỡng ±15% mới gọi là nghiêng hẳn.
   const market = await safe("market", async () => {
     const active = sessionOf(now);
     const ov = sessionOverlap(now);
@@ -994,7 +994,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     };
   });
 
-  // ─── 0.3.4 — khối FLOW cho sơ đồ APM: 1 query sổ lệnh + số liệu đã có ──
+  // ─── 0.3.4 — khối FLOW cho sơ đồ APM: 1 query book lệnh + số liệu đã có ──
   // DB chết → flow = null, trang vẫn render các section bình thường.
   const flow = await (async (): Promise<StatsFlow | null> => {
     try {

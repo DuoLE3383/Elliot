@@ -1,5 +1,5 @@
 // ─── binance-keys — key Binance API cho auto trade (server-only, 0.2.96) ─────
-// Mục đích: sổ dry-run giữ nguyên (KHÔNG gửi lệnh thật), nhưng key được lưu
+// Mục đích: book dry-run giữ nguyên (KHÔNG gửi lệnh thật), nhưng key được lưu
 // sẵn + test kết nối để bước sau (live mode / đọc balance / rate limit cao hơn)
 // chỉ cần bật flag — không phải đập lại hạ tầng. Mô hình storage y hệt
 // telegram-store: file JSON trong $DATA_DIR (db/binance-keys.json), env làm

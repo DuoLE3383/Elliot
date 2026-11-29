@@ -76,7 +76,7 @@ export function dumpPressure(i: SqueezeInputs): number {
   const o4 = i.oiChgPct.h4;
   if (num(i.lsRatio) && i.lsRatio > 1.3) s += 30 * clamp01((i.lsRatio - 1.3) / 1.1); // crowd long (đỉnh ~2.4)
   if (num(i.fundingRatePct) && i.fundingRatePct > 0.015) s += 10 * clamp01((i.fundingRatePct - 0.015) / 0.085);
-  if (num(i.takerBuySell) && i.takerBuySell < 0.95) s += 25 * clamp01((0.95 - i.takerBuySell) / 0.35); // bán áp đảo (đáy ~0.60)
+  if (num(i.takerBuySell) && i.takerBuySell < 0.95) s += 25 * clamp01((0.95 - i.takerBuySell) / 0.35); // bán áp đảo (bottom ~0.60)
   if (num(p4) && p4 < -0.5) s += 20 * clamp01((-0.5 - p4) / 3.5); // giá đang rơi (−4%/4h bão hòa)
   if (num(p4) && num(o4) && p4 < -0.2 && o4 < -2) s += 20 * clamp01((-2 - o4) / 4); // giá↓ + OI↓ = cascade
   else if (num(p4) && num(o4) && p4 > 0.2 && o4 > 3 && num(i.lsRatio) && i.lsRatio >= 1.5)
@@ -90,7 +90,7 @@ export function pumpPressure(i: SqueezeInputs): number {
   let s = 0;
   const p4 = i.priceChgPct.h4;
   const o4 = i.oiChgPct.h4;
-  if (num(i.lsRatio) && i.lsRatio < 0.7) s += 30 * clamp01((0.7 - i.lsRatio) / 0.25); // crowd short (đáy ~0.45)
+  if (num(i.lsRatio) && i.lsRatio < 0.7) s += 30 * clamp01((0.7 - i.lsRatio) / 0.25); // crowd short (bottom ~0.45)
   if (num(i.fundingRatePct) && i.fundingRatePct < -0.015) s += 10 * clamp01((-0.015 - i.fundingRatePct) / 0.085);
   if (num(i.takerBuySell) && i.takerBuySell > 1.05) s += 25 * clamp01((i.takerBuySell - 1.05) / 0.35);
   if (num(p4) && p4 > 0.5) s += 20 * clamp01((p4 - 0.5) / 3.5);

@@ -14,7 +14,7 @@
 //     - Range box: SC → AR, chiều cao giới hạn min/max (× ATR), re-anchor khi
 //       climax mới phá phía climax (tối đa `maxReanchors` lần), hết hạn sau
 //       `maxRangeLife` nến.
-//     - ST/Test: chạm vùng đáy range với volume KHÔ (z-score thấp).
+//     - ST/Test: chạm vùng bottom range với volume KHÔ (z-score thấp).
 //     - Spring/UTAD: phá range ≤ `maxSpringDepthAtr` × ATR rồi ĐÓNG lại trong
 //       `springCloseBars` nến — kèm Quality Score 0-100 (độ sâu, volume khô,
 //       tốc độ đóng lại, vị trí close trong nến).
@@ -27,7 +27,7 @@
 //     - TP1 = 0.5 × chiều cao range trên breakout; TP2 = 1.0 × chiều cao range;
 //     - TP3 = cause target (range height scale theo độ dài range, cap
 //       `causeMaxMult`);
-//     - SL theo `stopMode`: midpoint range / đáy LPS / cực trị Spring + buffer;
+//     - SL theo `stopMode`: midpoint range / bottom LPS / cực trị Spring + buffer;
 //     - sau TP1 stop về entry (breakeven) — engine thực hiện trong watcher;
 //     - Setup Score 0-100 → grade A/B/C, lọc `minGrade`.
 //
@@ -46,11 +46,11 @@ export type EyeEntryMode = "lps" | "lps+spring";
 export type EyeGrade = "A" | "B" | "C";
 
 export interface EyeSettings {
-  /** số nến lookback để xác nhận climax (đáy/đỉnh của cửa sổ) */
+  /** số nến lookback để xác nhận climax (đáy/đỉnh của cửa book) */
   climaxLookback: number;
   /** trend EMA — SC phải đóng dưới, BC trên EMA này */
   trendEmaLen: number;
-  /** cửa sổ tính volume mean/std cho z-score */
+  /** cửa book tính volume mean/std cho z-score */
   volZLen: number;
   /** climax volume z-score ≥ ngưỡng này mới là "bất thường" */
   climaxVolZ: number;
@@ -86,7 +86,7 @@ export interface EyeSettings {
   lpsZoneAtr: number;
   /** "lps" = entry cổ điển sau SOS; "lps+spring" = thêm entry sớm sau Test */
   entryMode: EyeEntryMode;
-  /** SL: midpoint range / đáy LPS / cực trị Spring + buffer */
+  /** SL: midpoint range / bottom LPS / cực trị Spring + buffer */
   stopMode: EyeStopMode;
   /** buffer thêm vào cực trị Spring khi stopMode = "spring" (× ATR) */
   springBufferAtr: number;
@@ -284,7 +284,7 @@ interface Ctx {
   emaTv: number | null;
 }
 
-/** Phân tích Eye Wyckoff Phases trên toàn cửa sổ nến — máy bước trên NẾN ĐÓNG. */
+/** Phân tích Eye Wyckoff Phases trên toàn cửa book nến — máy bước trên NẾN ĐÓNG. */
 export function eyeScan(
   klines: Kline[],
   settings: EyeSettings = EYE_DEFAULTS,
@@ -326,9 +326,9 @@ export function eyeScan(
     p.evs.push(e);
   };
 
-  /** climax rule (T-space) — loT của cửa sổ + volume z + bar rộng + phía EMA.
+  /** climax rule (T-space) — loT của cửa book + volume z + bar rộng + phía EMA.
    *  Mọi giá trị đã là T-space (dist đảo dấu sẵn trong ctx) nên MỘT luật cho
-   *  cả hai chiều: climax = đáy T-space dưới trend EMA. */
+   *  cả hai chiều: climax = bottom T-space dưới trend EMA. */
   const isClimax = (p: EyePat, c: Ctx, loMin: number, hiMax: number): boolean => {
     void p; void hiMax;
     const extreme = c.loT <= loMin;
@@ -363,7 +363,7 @@ export function eyeScan(
     } else if (s.stopMode === "mid") {
       slT = p.rLow + 0.5 * height;
     } else {
-      // "lps" — đáy pullback quanh breakout / nửa dưới range
+      // "lps" — bottom pullback quanh breakout / nửa dưới range
       slT = p.rLow + 0.25 * height;
     }
     const tp1T = breakoutT + s.tp1Frac * height;
@@ -454,7 +454,7 @@ export function eyeScan(
           reset(p);
           return;
         }
-        // đáy mới sâu quá mà không phải climax → SC cũ không phải đáy
+        // bottom mới sâu quá mà không phải climax → SC cũ không phải đáy
         if (c.atrV > 0 && c.loT < p.cLow - s.maxSpringDepthAtr * c.atrV) {
           reset(p);
           return;
@@ -542,7 +542,7 @@ export function eyeScan(
           }
           return;
         }
-        // ST thường: chạm vùng đáy với volume khô
+        // ST thường: chạm vùng bottom với volume khô
         if (c.loT <= p.rLow + 0.25 * height && c.volZ < s.stVolZ) {
           ev(p, c.i, c.loT, "ST");
         }
@@ -615,7 +615,7 @@ export function eyeScan(
         // SOS xong — tìm LPS/LPSY entry trong lpsWindow nến
         p.sosSince += 1;
         if (p.sosSince > s.lpsWindow) {
-          p.st = 6; // hết cửa sổ — chỉ theo dõi markup, không entry
+          p.st = 6; // hết cửa book — chỉ theo dõi markup, không entry
           ev(p, c.i, c.hiT, p.d === 1 ? "Markup" : "Markdown");
           return;
         }
@@ -661,7 +661,7 @@ export function eyeScan(
     const av = atrV[i];
     if (av == null) continue;
 
-    // extremes cửa sổ climax (T-space acc: loMin = min low, hiMax = max high)
+    // extremes cửa book climax (T-space acc: loMin = min low, hiMax = max high)
     let loMin = Infinity;
     let hiMax = -Infinity;
     for (let j = Math.max(0, i - s.climaxLookback); j <= i; j++) {

@@ -43,7 +43,7 @@ export interface TailEvent {
 /**
  * Vá đuôi dãy klines bằng tail từ luồng live — THUẦN, client lẫn test đều dùng:
  *   • cùng open time  → thay nến cuối (nến đang chạy nhảy từng tick);
- *   • open time mới   → nối nến mới, trượt cửa sổ (giữ nguyên chiều dài maxLen);
+ *   • open time mới   → nối nến mới, trượt cửa book (giữ nguyên chiều dài maxLen);
  *   • open time cũ hơn → bỏ qua (tin đến trễ sau khi client đã nạp đè toàn bộ).
  * prev rỗng → trả nguyên prev (đợi full load đầu tiên định hình lịch sử).
  */
@@ -269,7 +269,7 @@ export function startLiveStream(
   // flush 1s — chỉ đẩy khi đuôi đổi (tin kèm ticker mới vẫn ép gửi qua force)
   const flush = setInterval(() => sendIfChanged(), LIVE_FLUSH_MS);
 
-  // khởi động: seed đuôi bằng REST (chắc có dữ liệu ngay) rồi nối websocket
+  // starting: seed đuôi bằng REST (chắc có dữ liệu ngay) rồi nối websocket
   void (async () => {
     try {
       const { klines } = await fetchKlinesDirectResolved(symbol, interval, 2);

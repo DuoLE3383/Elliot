@@ -159,7 +159,7 @@ export function TechBackground() {
         ))}
       </svg>
 
-      {/* phủ tối dần về đáy — nội dung chữ vẫn dễ đọc trên nền động */}
+      {/* phủ tối dần về bottom — nội dung chữ vẫn dễ đọc trên nền động */}
       <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#020617]/30 to-[#020617]/75" />
     </div>
   );

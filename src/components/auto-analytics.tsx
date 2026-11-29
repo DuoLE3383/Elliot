@@ -1,6 +1,6 @@
 "use client";
 
-// ─── AutoAnalytics (0.2.97) — phân tích chi tiết sổ B ở trang /auto ───────────
+// ─── AutoAnalytics (0.2.97) — phân tích chi tiết book B ở trang /auto ───────────
 // Nguồn: AutoState.analytics (tính server-side ở autostate.readAutoState — một
 // nguồn cho UI + Telegram). Vẽ: hàng KPI (net/WR/expectancy/PF/maxDD/hold
 // TB/streak), đường vốn SVG thuần, bảng theo lý do thoát / theo symbol / theo

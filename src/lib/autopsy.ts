@@ -59,9 +59,9 @@ export interface AutopsyEvidence {
   durMin: number;
   /** biên độ nến trung bình % giá trong thời gian giữ (đo nhiễu vs SL) */
   noisePct: number;
-  /** số nến trong cửa sổ giữ lệnh */
+  /** số nến trong cửa book giữ lệnh */
   candles: number;
-  /** cửa sổ nến có phủ tới lúc vào lệnh không (false = dữ liệu thiếu — LLM
+  /** cửa book nến có phủ tới lúc vào lệnh không (false = dữ liệu thiếu — LLM
    *  phải phán trên entry/outcome thôi) */
   covered: boolean;
   regime: string;
@@ -111,7 +111,7 @@ export interface AutopsyTradeInput {
 // ─── evidence — tính từ nến thật, không cho LLM đụng vào ─────────────────────
 
 /**
- * MFE/MAE/nhiễu/R từ mảng nến (đã lọc cửa sổ giữ lệnh ở caller). Nến nạp
+ * MFE/MAE/nhiễu/R từ mảng nến (đã lọc cửa book giữ lệnh ở caller). Nến nạp
  * limited nên `covered` do caller quyết định (nến đầu có phủ trước entry?).
  * Giá trị % luôn kẹp dương [0, 999] — nến h/l lệch entry theo phía thuận/ngược.
  */
@@ -176,7 +176,7 @@ export function computeEvidence(klines: Kline[], input: AutopsyTradeInput): Auto
   };
 }
 
-/** Lọc nến cửa sổ giữ lệnh (bao cả nến chứa entry) + tự chấm `covered`. */
+/** Lọc nến cửa book giữ lệnh (bao cả nến chứa entry) + tự chấm `covered`. */
 export function klinesInWindow(klines: Kline[], input: AutopsyTradeInput): { ks: Kline[]; covered: boolean } {
   const tfMin = TF_MINUTES[input.interval] ?? 15;
   const from = input.entryTime - tfMin * 60_000; // nến chứa entry
@@ -461,7 +461,7 @@ export async function autopsyClosedTrade(row: {
     const env = llmEnvEndpoint();
     const url = env.url || opts?.url?.trim() || LLM_URL_DEFAULT;
     const model = env.model || opts?.model?.trim() || LLM_MODEL_DEFAULT;
-    // nến cửa sổ giữ lệnh — thiếu thì vẫn mổ nhưng path_check báo data thiếu
+    // nến cửa book giữ lệnh — thiếu thì vẫn mổ nhưng path_check báo data thiếu
     let ks: Kline[] = [];
     let covered = false;
     const tfMin = TF_MINUTES[input.interval] ?? 15;
@@ -478,13 +478,13 @@ export async function autopsyClosedTrade(row: {
     const { system, user } = autopsyPrompt(input, ev);
     const call = await autopsyLlmCall(url, model, system, user);
     if (!call) {
-      console.warn(`[autopsy] ${input.symbol} ${input.interval} — llama không trả lời, bỏ lượt mổ này`);
+      console.warn(`[autopsy] ${input.symbol} ${input.interval} — llama no reply, skip autopsy`);
       return null;
     }
     const json = parseAutopsyText(call.text, model, call.ms, input, ev);
     if (json && json.outcome === 'win' && /\bsl\b|\btp\b|stop loss|take profit/i.test(json.lesson || '')) { json.lesson = (json.lesson || '').split('.')[0] + '. (win — no SL/TP change proposed, monitoring only.)'; }
     if (!json) {
-      console.warn(`[autopsy] ${input.symbol} ${input.interval} — JSON/lesson hỏng, bỏ lượt mổ (${call.text.slice(0, 120)})`);
+      console.warn(`[autopsy] ${input.symbol} ${input.interval} — JSON/lesson corrupt, skip autopsy (${call.text.slice(0, 120)})`);
       return null;
     }
     await db.autoTrade.update({ where: { id: input.id }, data: { autopsy: JSON.stringify(json) } });

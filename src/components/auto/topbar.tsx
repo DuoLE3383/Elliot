@@ -20,7 +20,7 @@ interface BinanceStatus {
 interface Props {
   /** engine live flag (LIVE thật) */
   liveOn: boolean;
-  /** sổ B dry-run đang chạy? (DRY-RUN pill sáng khi cfg.on) */
+  /** book B dry-run đang chạy? (DRY-RUN pill sáng khi cfg.on) */
   dryOn: boolean;
   /** breadth Wyckoff — hiển thị cạnh session khi có */
   breadth: number | null;

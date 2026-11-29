@@ -105,7 +105,7 @@ export async function readUnifiedSettled(): Promise<UnifiedSettled> {
 // Real-wallet helpers — H9: MỘT định nghĩa "Locked" duy nhất theo stakeAmt.
 // Định nghĩa cũ (capitalBefore × stakePct/100) luôn trả 0 sau migration single
 // ledger vì không còn ai ghi capitalBefore → guard "hết vốn" của engine thành
-// dead code (H1 nửa hai). Locked = tổng stakeAmt lệnh open trên cả 4 sổ,
+// dead code (H1 nửa hai). Locked = tổng stakeAmt lệnh open trên cả 4 book,
 // dùng chung cho staking.getLocked và engine guard.
 export async function sumOpenStakeAmt(): Promise<number> {
   let locked = 0;

@@ -1,22 +1,22 @@
-// ─── TUNE-2 — "NÂNG CẤP CẤP 2" (0.3.0): RR + Quality floor cho cả 3 sổ ───────
+// ─── TUNE-2 — "NÂNG CẤP CẤP 2" (0.3.0): RR + Quality floor cho cả 3 book ───────
 // Yêu cầu của user: "dùng nâng cấp 'cấp2' — chỉ chỉnh tham số RR và Quality
-// floor cho tất cả các sổ A B C và lưu đề xuất ở một ô cạnh ô setting ở phần
+// floor cho tất cả các book A B C và lưu đề xuất ở một ô cạnh ô setting ở phần
 // dry-run, nêu rõ lý do".
 //
 // Thiết kế:
-//   • CẤP 2 = bậc tinh chỉnh NHẸ — ĐÚNG 2 nhóm núm mỗi sổ, không đụng gì khác:
-//       sổ A Vulcan  — RR: VUL_ATR_STOP_MULT (độ rộng stop ATR) · floor: VUL_VOL_FACTOR
-//       sổ B Elliott — RR: RR_TP_RATIO (TP = SL × ratio, trước đây cứng 1.4)
+//   • CẤP 2 = bậc tinh chỉnh NHẸ — ĐÚNG 2 nhóm núm mỗi book, không đụng gì khác:
+//       book A Vulcan  — RR: VUL_ATR_STOP_MULT (độ rộng stop ATR) · floor: VUL_VOL_FACTOR
+//       book B Elliott — RR: RR_TP_RATIO (TP = SL × ratio, trước đây cứng 1.4)
 //                      floor: bộ ba minScore/minAuc/minAcc (Auto panel)
-//       sổ C Wyckoff — RR: WYC_EXIT_SL_PCT (stop cấu trúc −x%) · floor:
+//       book C Wyckoff — RR: WYC_EXIT_SL_PCT (stop cấu trúc −x%) · floor:
 //                      WYC_RPS50_MIN / WYC_RPS120_MIN
-//   • Đề xuất sinh từ SỐ THẬT của từng sổ (bảng VulcanBook / AutoTrade /
+//   • Đề xuất sinh từ SỐ THẬT của từng book (bảng VulcanBook / AutoTrade /
 //     WyckoffBook, cùng nguồn với /api/arena) bằng LUẬT SỐ thuần (không LLM,
 //     cùng phong cách decidePatch của self-improve) — mỗi đề xuất có lý do kèm
 //     số: WR, payoff (lãi TB / lỗ TB), expectancy, net, phí round-trip.
 //   • LƯU ĐỀ XUẤT vào db/tune2-proposal.json (DATA_DIR) — sống qua restart;
 //     áp = setOverride (runtime, hiệu lực tick kế tiếp) + syncEngine cho floor
-//     sổ B; trạng thái pending/applied/dismissed giữ trong cùng file.
+//     book B; trạng thái pending/applied/dismissed giữ trong cùng file.
 //
 // Ma trận luật (n = số lệnh đóng, cần ≥ TUNE2_MIN_N):
 //   RR SIẾT (A: stop hẹp lại / B: ratio↑ / C: stop hẹp lại)
@@ -25,8 +25,8 @@
 //   RR NỚI (A: stop rộng ra / B: ratio↓ / C: stop rộng ra)
 //     khi WR ≤ 40% nhưng payoff ≥ 1.6 — mỗi lệnh thắng to nhưng quá hiếm → hạ
 //    _REQ RR để TP gần hơn, đánh đổi WR lên.
-//   FLOOR NÂNG khi expectancy < 0 — sổ đang chảy máu → lọc tín hiệu yếu hơn.
-//   FLOOR HẠ NHẸ (về hướng mặc định, không xuống dưới default) khi sổ khỏe
+//   FLOOR NÂNG khi expectancy < 0 — book đang chảy máu → lọc tín hiệu yếu hơn.
+//   FLOOR HẠ NHẸ (về hướng mặc định, không xuống dưới default) khi book khỏe
 //     (exp ≥ 0.3 · WR ≥ 48% · n ≥ 20) — đừng bỏ lỡ tín hiệu đủ ăn.
 //   Còn lại → giữ nguyên (không item).
 
@@ -63,7 +63,7 @@ export function tune2Current(): Record<BookId, Tune2Cur> {
 }
 
 /**
- * minScore/minAuc/minAcc sổ B không nằm trong params-store (chúng sống trong
+ * minScore/minAuc/minAcc book B không nằm trong params-store (chúng sống trong
  * cfg engine, sync từ Auto panel) — pval("minScore") chỉ đúng khi ai đó đã
  * đặt key trùng tên; NGUỒN THẬT là engine.json. Đọc file trực tiếp (không
  * import engine.ts — nặng + vòng) như arena.ts làm với cờ live.
@@ -88,7 +88,7 @@ export function bookBEngineCfg(): { minScore: number; minAuc: number; minAcc: nu
   }
 }
 
-/** tune2Current() nhưng floor sổ B lấy từ engine.json (nguồn thật của panel). */
+/** tune2Current() nhưng floor book B lấy từ engine.json (nguồn thật của panel). */
 export function tune2CurrentWithEngine(): Record<BookId, Tune2Cur> {
   const cur = tune2Current();
   const eng = bookBEngineCfg();
@@ -112,7 +112,7 @@ function toTune2Stats(s: ReturnType<typeof statsFromRois>): Tune2Stats {
   };
 }
 
-/** Đo cả ba sổ từ DB. Lỗi DB (kể cả vụ hỏng thật) → stats null cho sổ đó,
+/** Đo cả ba book từ DB. Lỗi DB (kể cả vụ hỏng thật) → stats null cho book đó,
  *  KHÔNG ném — trang đề xuất phải luôn render được dù DB đang bệnh. */
 export async function measureTune2Books(): Promise<{ books: Record<BookId, Tune2Stats | null>; bLev: number }> {
   const out: Record<BookId, Tune2Stats | null> = { a: null, b: null, c: null, d: null };
@@ -298,7 +298,7 @@ function argsOf(s: Tune2Stats, fee: number, from: number, to: number, extras: Tu
 }
 
 /**
- * Sinh đề xuất cho MỘT sổ theo ma trận luật — THUẦN (không DB/fs) để test.
+ * Sinh đề xuất cho MỘT book theo ma trận luật — THUẦN (không DB/fs) để test.
  * fee = % ROI phí round-trip mỗi lệnh (feeRoi(lev)) — chỉ để trích vào lý do.
  */
 export function tune2ItemsForBook(book: BookId, s: Tune2Stats | null, cur: Tune2Cur, fee: number): Tune2Item[] {
@@ -392,7 +392,7 @@ export function saveTune2File(f: Tune2File): void {
   }
 }
 
-/** Đo + sinh đề xuất cho cả 3 sổ, trạng thái pending, LƯU file. */
+/** Đo + sinh đề xuất cho cả 3 book, trạng thái pending, LƯU file. */
 export async function computeTune2File(): Promise<Tune2File> {
   const { books, bLev } = await measureTune2Books();
   const cur = tune2CurrentWithEngine();

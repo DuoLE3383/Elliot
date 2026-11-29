@@ -1,7 +1,7 @@
 // vulcan.ts — CHIẾN LƯỢC A: port TypeScript của DonchianBreakout (VulcanTrader)
 // Nguồn: user_data/strategies/DonchianBreakout.py (thuonghoi3-stack/VulcanTrader)
-// Vai trò trong app: engine A chạy sổ dry-run riêng (bảng VulcanBook), đối trọng
-// với chiến lược Elliott hiện tại (sổ B, bảng AutoTrade). ROI/fee tính ĐỒNG
+// Vai trò trong app: engine A chạy book dry-run riêng (bảng VulcanBook), đối trọng
+// với chiến lược Elliott hiện tại (book B, bảng AutoTrade). ROI/fee tính ĐỒNG
 // NHẤT theo công thức Elliot: roi = movePct × lev − FEE_PCT × lev × 2.
 // Hai lớp chống ồn Thêm so với gốc (khai báo rõ, chỉnh được): cooldownBars
 // (nghỉ N nến sau MỌI lần thoát) và minHoldBars (tín hiệu thoát mid/rsi chỉ

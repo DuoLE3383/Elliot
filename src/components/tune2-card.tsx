@@ -6,8 +6,8 @@
 //   2) bảng Strategy | Current RR | Quality Floor | Recommendation (A/B/C/D)
 //   3) card Key Insight (RR hợp lý · Quality Floor · Ưu tiên)
 // LOGIC GIỮ NGUYÊN 0.3.0: GET /api/tune2 (db/tune2-proposal.json), POST
-// refresh/apply/dismiss; apply sổ B → cfgPatch lên trang. D đã có current RR/Floor từ /api/tune2 → hiện RR/Floor thật; pill vẫn "Chờ dữ liệu" cho tới khi đủ 5 lệnh đóng.
-// Recommendation: sổ có đề xuất pending → "Nâng nhẹ"; hết/không có → "Giữ".
+// refresh/apply/dismiss; apply book B → cfgPatch lên trang. D đã có current RR/Floor từ /api/tune2 → hiện RR/Floor thật; pill vẫn "Chờ dữ liệu" cho tới khi đủ 5 lệnh đóng.
+// Recommendation: book có đề xuất pending → "Nâng nhẹ"; hết/không có → "Giữ".
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, SlidersHorizontal } from "lucide-react";
@@ -29,7 +29,7 @@ interface Tune2Response {
 
 interface Props {
   lang: Lang;
-  /** sổ B áp floor xong → trang cha patch cfg (localStorage + sync) khớp engine */
+  /** book B áp floor xong → trang cha patch cfg (localStorage + sync) khớp engine */
   onBcfgApplied?: (patch: Record<string, number>) => void;
   pushToast: (toast: { kind: "entry" | "flip" | "error" | "warn" | "wy" | "xgb"; text: string }) => void;
 }
@@ -103,11 +103,11 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
   const itemsOf = (book: BookId): Tune2Item[] => data?.items.filter((i) => i.book === book) ?? [];
   const pendingOf = (book: BookId): number => itemsOf(book).filter((i) => i.status === "pending").length;
 
-  // tổng trades đã đóng của các sổ có dữ liệu tune2 (a/b/c)
+  // tổng trades đã đóng của các book có dữ liệu tune2 (a/b/c)
   const totalTrades = data ? (["a", "b", "c", "d"] as BookId[]).reduce((s, b) => s + (data.books[b]?.n ?? 0), 0) : 0;
   const enoughData = totalTrades >= TUNE2_MIN_N;
 
-  // dải RR / floor hiện hành (bỏ sổ chưa có số)
+  // dải RR / floor hiện hành (bỏ book chưa có số)
   // ?. — phòng proposal file cũ chưa có key "d" (stale) → lọc bỏ thay vì crash
   const curVals = data ? (["a", "b", "c", "d"] as BookId[]).map((b) => data.current[b]) : [];
   const rrs = curVals.map((c) => c?.rr).filter((v) => Number.isFinite(v) && v > 0);
@@ -115,7 +115,7 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
   const rrRange = rrs.length ? `${num(Math.min(...rrs))} – ${num(Math.max(...rrs))}` : "—";
   const floorRange = floors.length ? `${num(Math.min(...floors))} – ${num(Math.max(...floors))}` : "—";
 
-  // sổ ưu tiên = sổ có đề xuất pending (engine đang gợi ý chỉnh) — thật, không bịa
+  // book ưu tiên = book có đề xuất pending (engine đang gợi ý chỉnh) — thật, không bịa
   const priorityBooks = data ? (["a", "b", "c", "d"] as BookId[]).filter((b) => pendingOf(b) > 0) : [];
 
   const updatedAt = data

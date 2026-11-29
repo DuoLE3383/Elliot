@@ -328,7 +328,7 @@ export default function Home() {
   }, [symbol, interval, loadData]);
 
   // Nhịp "vá lịch sử" — luồng SSE chỉ vá ĐUÔI dãy nến (nến đang chạy + nến mới);
-  // mỗi LIVE_REPAIR_MS nạp đè toàn bộ 500 nến để trượt cửa sổ/khớp server, kèm
+  // mỗi LIVE_REPAIR_MS nạp đè toàn bộ 500 nến để trượt cửa book/khớp server, kèm
   // ticker board cho các cặp KHÁC cặp đang mở. Spinner tắt (silent) vì chart
   // đã cập nhật liên tục — chớp spinner mỗi 90s giữa luồng live là nhiễu mắt.
   useEffect(() => {
@@ -1438,7 +1438,7 @@ export default function Home() {
                 </TabsContent>
               </Tabs>
               {/* Auto Trade — tách sang trang riêng /auto (0.2.95): rail hẹp
-                  không đủ cho sổ dry-run A/B; launcher còn hiển thị vị thế
+                  không đủ cho book dry-run A/B; launcher còn hiển thị vị thế
                   đang mở để biết engine còn sống */}
               <Button
                 variant="outline"

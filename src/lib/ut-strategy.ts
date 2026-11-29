@@ -41,8 +41,8 @@ export function latestConfirmedSignal(signals: Signal[], formingIndex: number): 
 /**
  * SMA gate cho MỘT nến đã đóng — mirror gateOkAt của papers.ts:
  *  • smaFilter tắt → mọi lệnh qua.
- *  • SMA chưa đủ dữ liệu (đầu cửa sổ) → KHÔNG chặn (Pine tính SMA trên full
- *    history — null ở đây là artifact của cửa sổ 500 nến, không phải tín hiệu).
+ *  • SMA chưa đủ dữ liệu (đầu cửa book) → KHÔNG chặn (Pine tính SMA trên full
+ *    history — null ở đây là artifact của cửa book 500 nến, không phải tín hiệu).
  *  • LONG cần close > SMA, SHORT cần close < SMA.
  */
 export function utGateOk(side: UtSide, close: number, smaVal: number | null, smaFilter: boolean): boolean {
@@ -64,7 +64,7 @@ export interface UtReadout {
   key: string;
   symbol: string;
   interval: string;
-  /** tín hiệu đã xác nhận mới nhất (bất kể mới/cũ) — null nếu cửa sổ không có */
+  /** tín hiệu đã xác nhận mới nhất (bất kể mới/cũ) — null nếu cửa book không có */
   latest: Signal | null;
   /** thời điểm mở nến đang hình thành — mốc ARM cho combo mới nhìn thấy lần đầu */
   formingTime: number;

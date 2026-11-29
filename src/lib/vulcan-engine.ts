@@ -1,11 +1,11 @@
-// ─── VULCAN ENGINE (0.2.93) — sổ dry-run CHIẾN LƯỢC A, tách biệt hoàn toàn ───
+// ─── VULCAN ENGINE (0.2.93) — book dry-run CHIẾN LƯỢC A, tách biệt hoàn toàn ───
 // Sổ A (DonchianBreakout port — ./vulcan) sống trong bảng VulcanBook RIÊNG,
-// KHÔNG đụng bảng AutoTrade (sổ B — Elliott) và engine.ts. Lý do tách bảng:
+// KHÔNG đụng bảng AutoTrade (book B — Elliott) và engine.ts. Lý do tách bảng:
 // một lỗi logic bên A không bao giờ làm vỡ chuỗi vốn của B, và /arena đọc
-// được cả hai sổ để so head-to-head.
+// được cả hai book để so head-to-head.
 //
-// Luồng vốn sổ A: chuỗi tuyến tính như sổ B (capitalAfter kế thừa) — một vị
-// thế mở TOÀN CỤC tại mỗi thời điểm (đơn giản, rà sổ được bằng audit-book).
+// Luồng vốn book A: chuỗi tuyến tính như book B (capitalAfter kế thừa) — một vị
+// thế mở TOÀN CỤC tại mỗi thời điểm (đơn giản, rà book được bằng audit-book).
 // Vốn xuất phát = vốn ví DryRunState sau lần reset gần nhất (cùng mốc với B
 // để so sánh công bằng), fallback 1000.
 //
@@ -38,10 +38,10 @@ import {
 export function vulcanSymbolsFromUniverse(universe: string[], topN = 5): string[] {
   return universe.slice(0, topN);
 }
-export const VULCAN_STAKE_PCT = 10; // mỗi lệnh dùng 10% equity sổ A
+export const VULCAN_STAKE_PCT = 10; // mỗi lệnh dùng 10% equity book A
 export const VULCAN_LEV = VULCAN_DEFAULTS.leverage; // 5 — đúng chiến lược gốc
 
-/** 0.3.0 — tham số sổ A đọc runtime (tune-2 "nâng cấp cấp 2"): đúng 2 núm RR
+/** 0.3.0 — tham số book A đọc runtime (tune-2 "nâng cấp cấp 2"): đúng 2 núm RR
  *  (atrStopMult — độ rộng stop) + quality floor (volFactor — sàn dòng tiền);
  *  phần còn lại giữ VULCAN_DEFAULTS nguyên vẹn như chiến lược gốc. Override
  *  runtime qua setOverride → hiệu lực NẾN 15m KẾ TIẾP (stop mới áp cho lệnh
@@ -169,7 +169,7 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
   if (lastCandleT.get(symbol) === lastT) return; // nến đã xử lý rồi
   lastCandleT.set(symbol, lastT);
 
-  const openRow = await db.vulcanBook.findFirst({ where: { status: "open" } }); // một vị thế toàn cục sổ A
+  const openRow = await db.vulcanBook.findFirst({ where: { status: "open" } }); // một vị thế toàn cục book A
   const isOpenForSymbol = openRow?.symbol === symbol;
   const now = Date.now();
 
@@ -193,7 +193,7 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
     const raw =
       open.side === "LONG" ? (action.price - open.entry) / open.entry : (open.entry - action.price) / open.entry;
     const movePct = Math.round(raw * 100 * 100) / 100;
-    // L4 fix — clamp -100% thanh lý giống sổ B: movePct đã đánh dấu chiều, gap giá
+    // L4 fix — clamp -100% thanh lý giống book B: movePct đã đánh dấu chiều, gap giá
     // vượt 100/lev là thanh lý, ROI không thể sâu hơn -100%.
     const rawRoe = Math.round((movePct * VULCAN_LEV - feeRoi(VULCAN_LEV)) * 100) / 100;
     const liq = liquidationClampPnl(open.side === "SHORT" ? "SHORT" : "LONG", movePct, VULCAN_LEV);
@@ -208,8 +208,8 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
     if (claim.count === 0) return; // đã đóng ở nhịp khác — không settle lần hai
     const after = await settleToWallet(stakeAmt, roePct).catch((e) => { console.error(`[vulcan] SETTLE FAIL ${symbol} id=${openRow.id}: ${e instanceof Error ? e.message : e}`); return 0; });
     // settle qua staking.ts
-    console.log(`[vulcan] CLOSE ${open.side} ${symbol} @ ${action.price} (${action.exitKind}) move ${movePct}% ROI ${roePct}% vốn S=${stakeAmt} → B=${after}`);
-    // D4 — Telegram CLOSE sổ A (fire-and-forget — lỗi mạng không chặn settlement)
+    console.log(`[vulcan] CLOSE ${open.side} ${symbol} @ ${action.price} (${action.exitKind}) move ${movePct}% ROI ${roePct}% stake S=${stakeAmt} → B=${after}`);
+    // D4 — Telegram CLOSE book A (fire-and-forget — lỗi mạng không chặn settlement)
     void tgSendMessage(
       [
         `CLOSE A - ${open.side} ${symbol}`,
@@ -224,7 +224,7 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
   }
 
   if (action.kind === "open" && !openRow) {
-    // cờ sổ A tắt → chỉ quản lý exit, không mở lệnh mới (toggle chiến lược /auto)
+    // cờ book A tắt → chỉ quản lý exit, không mở lệnh mới (toggle chiến lược /auto)
     if (!bookAOn()) return;
     // SINGLE LEDGER: tru stake THAT truoc create - chainHead cu bo
     // H2 — create fail thì hoàn stake (settleClose với PnL 0)
@@ -278,9 +278,9 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
 
 let started = false;
 
-/** Khởi động nhịp sổ A — gọi MỘT lần lúc boot (engine.ts). VULCAN_A=0 để tắt. */
+/** Khởi động nhịp book A — gọi MỘT lần lúc boot (engine.ts). VULCAN_A=0 để tắt. */
 export function startVulcanEngine(symbols: string[] = []): void {
-  if (!symbols.length) { console.warn('[vulcan] Universe empty — STANDBY, không fallback pair hardcode'); return; }
+  if (!symbols.length) { console.warn('[vulcan] Universe empty — STANDBY, no hardcoded pair fallback'); return; }
   const VULCAN_SYMBOLS = symbols;
   if (started || process.env.VULCAN_A === "0") return;
   started = true;
@@ -308,5 +308,5 @@ export function startVulcanEngine(symbols: string[] = []): void {
     arm();
   }, 40_000);
   boot.unref?.();
-  console.warn(`[vulcan] engine A khởi động — ${symbols.length} symbol (từ Universe rank) 15m, lev ${VULCAN_LEV}, stake ${VULCAN_STAKE_PCT}%, sổ bảng VulcanBook`);
+  console.warn(`[vulcan] engine A starting — ${symbols.length} symbol (from Universe rank) 15m, lev ${VULCAN_LEV}, stake ${VULCAN_STAKE_PCT}%, book VulcanBook`);
 }

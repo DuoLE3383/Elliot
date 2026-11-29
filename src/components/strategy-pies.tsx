@@ -9,7 +9,7 @@ interface Props {
   lang: Lang;
   /** 3 preset đã được server replay trên cùng nến (/api/view) — chỉ render */
   pies: PieStat[];
-  /** số nến cửa sổ (server gửi kèm) */
+  /** số nến cửa book (server gửi kèm) */
   n: number;
   leverage: number;
 }

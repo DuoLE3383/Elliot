@@ -1,9 +1,9 @@
-// ─── /arena — SO SÁNH BỐN CHIẾN LƯỢC A/B/C/D (0.2.97) + trạng thái sổ LIVE ───
+// ─── /arena — SO SÁNH BỐN CHIẾN LƯỢC A/B/C/D (0.2.97) + trạng thái book LIVE ───
 // Server component đọc thẳng arenaSnapshot() (không cần client JS).
 //   A = Vulcan/Donchian (15m, lev 5) · B = Elliott XGB (đa khung) ·
 //   C = Wyckoff gốc 5 lớp (nến ngày, lev 1, long-only) ·
-//   D = Liquid (Wyckoff phân phối SHORT) · Live = mirror thật
-//   của B khi LIVE bật. Bốn sổ dry-run cùng vốn xuất phát từ ví reset nên so
+//   D = Liquid (Wyckoff distribution SHORT) · Live = mirror thật
+//   của B khi LIVE bật. Bốn book dry-run cùng vốn xuất phát từ ví reset nên so
 //   trực tiếp được; live vốn là balance Binance thật.
 
 import { arenaSnapshot, type ArenaSnapshot } from "@/lib/arena";

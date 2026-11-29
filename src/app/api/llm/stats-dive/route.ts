@@ -69,7 +69,7 @@ export async function POST() {
         detail: r.detail ? r.detail.slice(0, 500) : null,
       },
     })
-    .catch((e: unknown) => console.log("[stats-dive] lưu DiveReport thất bại:", e instanceof Error ? e.message : e));
+    .catch((e: unknown) => console.log("[stats-dive] failed to save DiveReport:", e instanceof Error ? e.message : e));
   return NextResponse.json(r);
 }
 

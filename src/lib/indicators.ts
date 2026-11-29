@@ -201,9 +201,9 @@ export interface DynLevels {
 
 /** Số nến đóng gần nhất cho hệ số "time" (heat). */
 export const DYN_HEAT_WIN = 5;
-/** Cửa sổ volume gần nhất cho hệ số "volume". */
+/** Cửa book volume gần nhất cho hệ số "volume". */
 export const DYN_VOL_WIN = 20;
-/** Baseline volume (nến đóng ngay trước cửa sổ gần nhất). */
+/** Baseline volume (nến đóng ngay trước cửa book gần nhất). */
 export const DYN_VOL_BASE = 100;
 /** Hệ số kẹp heatMul — [0.8, 1.4]. */
 export const DYN_HEAT_CLAMP: readonly [number, number] = [0.8, 1.4];

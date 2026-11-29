@@ -6,7 +6,7 @@
 // TP 3.2% / 1× / gate off) — but over its OWN window: JOURNAL_KLINES = 200 candles
 // (0.2.52, was the shared 500) so the card reflects the recent regime without
 // touching the engine's train/scan window. The browser only renders.
-// 0.2.80: payload cũng trả `papers` — danh sách lệnh giấy đầy đủ của CHÍNH cửa sổ
+// 0.2.80: payload cũng trả `papers` — danh sách lệnh giấy đầy đủ của CHÍNH cửa book
 // 200 nến đó, để /stats render bảng journal tương tác (filter + CSV) cùng một
 // nguồn sự thật với các ô KPI phía trên (KPI và bảng khớp 1:1 theo cấu trúc).
 // "All pairs" = the standard SYMBOLS list (staples). Custom watchlist pairs are
@@ -46,12 +46,12 @@ export interface JournalPayload {
   per: JournalPerPair[] | null;
   /** cặp tính lỗi (nến lỗi/mạng) — bị loại khỏi tổng hợp */
   failed: string[];
-  /** 0.2.80 — danh sách lệnh giấy của cửa sổ (ALL = nối liền mọi cặp, mỗi paper
+  /** 0.2.80 — danh sách lệnh giấy của cửa book (ALL = nối liền mọi cặp, mỗi paper
    *  tự mang symbol) — nguồn cho bảng journal tương tác trên /stats */
   papers: Paper[];
 }
 
-/** Journal MỘT cặp — cùng engine papersFrom với /api/view, nhưng cửa sổ RIÊNG
+/** Journal MỘT cặp — cùng engine papersFrom với /api/view, nhưng cửa book RIÊNG
  *  200 nến (JOURNAL_KLINES, 0.2.52) — khác 500 nến của view.
  *  0.2.80: trả cả papers để /stats render bảng tương tác cùng nguồn với KPI. */
 async function journalOne(

@@ -3,7 +3,7 @@
 // rõ ràng hơn".
 //
 // Bản cũ (0.2.35–0.2.59): MỘT quy tắc Bull<40%/>60% trên nến 1h của phiên →
-// phần lớn thời gian trả NEUTRAL vì mỗi tín hiệu đứng một mình, cửa sổ 1h
+// phần lớn thời gian trả NEUTRAL vì mỗi tín hiệu đứng một mình, cửa book 1h
 // ngắn (~40 ngày) và không có yếu tố ngữ cảnh nào khác.
 //
 // v2 gộp 10 phiếu bầu có trọng số thành MỘT điểm composite −100..+100:
@@ -13,7 +13,7 @@
 //   4. momentum24h  (w=1.0) — % đổi 24h (tính theo THỜI GIAN, đúng mọi TF)
 //   5. weekday      (w=1.5) — tần suất thứ đó đóng tăng (nến ngày ~5,5 năm)
 //   6. calendar     (w=0.5) — đầu/cuối tháng, cuối quý (bucket riêng)
-//   7. whale        (w=1.5) — taker delta 20 nến / tổng volume cửa sổ
+//   7. whale        (w=1.5) — taker delta 20 nến / tổng volume cửa book
 //   8. fearGreed    (w=1.0) — contrarian tại cực trị (mua sợ / bán tham)
 //   9. derivatives  (w=1.0) — funding cao + long chật chội → lean ngược
 //  10. liquidation  (w=SESS_LIQ_WEIGHT, mặc định 2.5 — 0.2.69) — radar
@@ -54,7 +54,7 @@ const row = (r: unknown): Kline => {
 /**
  * Nạp tối đa `days` nến 1d Binance futures bằng cách đi LÙI theo endTime
  * (mỗi chunk ≤1000). Dùng cho thống kê chu kỳ lịch — 2000 ngày ≈ 5,5 năm,
- * vượt xa cửa sổ 1000 ngày (2,7 năm) cũ → ~256 mẫu/thứ thay vì ~142.
+ * vượt xa cửa book 1000 ngày (2,7 năm) cũ → ~256 mẫu/thứ thay vì ~142.
  */
 async function fetchDailyDeep(symbol: string, days: number): Promise<Kline[]> {
   const host = binanceHosts()[0] ?? "https://fapi.binance.com";
@@ -143,7 +143,7 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     factors.push({ key, weight, lean, text });
   };
 
-  // 1 + 2 — phiên tới trên cửa sổ 1h/TF đang xem
+  // 1 + 2 — phiên tới trên cửa book 1h/TF đang xem
   const st = nx ? sessStats.find((s) => s.key === nx.key) : undefined;
   if (st?.bullPct != null) {
     const r = rel(st.candles, 150);
@@ -157,7 +157,7 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     push("drift", 1, null, "no drift stat");
   }
 
-  // 3 — regime: giá vs SMA200 khung đang xem (cửa sổ ≥100 nến mới có ý nghĩa)
+  // 3 — regime: giá vs SMA200 khung đang xem (cửa book ≥100 nến mới có ý nghĩa)
   if (lastClose != null && lastClosed >= 99) {
     const w = Math.min(200, lastClosed);
     let sum = 0;
@@ -214,7 +214,7 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     push("calendar", 0.5, null, "no daily history");
   }
 
-  // 7 — taker delta so với tổng volume cửa sổ
+  // 7 — taker delta so với tổng volume cửa book
   if (whale && whale.n > 0 && lastClosed >= 0) {
     const from = Math.max(0, lastClosed - whale.n + 1);
     let vol = 0;

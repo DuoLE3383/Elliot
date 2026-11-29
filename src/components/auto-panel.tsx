@@ -188,7 +188,7 @@ interface Props {
   onCfgChange: (patch: Partial<AutoConfig>) => void;
   /** 0.2.97 — cờ chiến lược A/C (engine); sync payload cũng kèm books */
   books: { a: boolean; c: boolean };
-  /** 0.2.98 — false = trang chưa hydrate xong cờ sổ từ engine → CHẦN sync mount
+  /** 0.2.98 — false = trang chưa hydrate xong cờ book từ engine → CHẦN sync mount
    *  (đừng đè cờ thật bằng default {a:true,c:true} trước khi đọc được trạng thái). */
   syncReady?: boolean;
   onPickPair: (symbol: string, interval: string) => void;
@@ -476,9 +476,9 @@ const langRef = useRef(lang);
   // server giữ bản persist và dùng cho mọi loop định lịch. Chạy debounce mỗi lần
   // đổi + ngay khi mount (resume sau reboot server). 0.2.98: mount-sync CHẦN đến
   // khi trang hydrate xong cờ books từ engine — tránh đè trạng thái thật.
-  // 0.2.99 — books RA KHỎI deps: booksRef chỉ đọc lúc mount-resume. Bật/tắt sổ
+  // 0.2.99 — books RA KHỎI deps: booksRef chỉ đọc lúc mount-resume. Bật/tắt book
   // A/C đi đường riêng (StrategyCards POST books-only) — toggle card KHÔNG CÒN
-  // re-post cfg.on, hết kéo sổ B theo trạng thái localStorage cũ ("dính cái giữa").
+  // re-post cfg.on, hết kéo book B theo trạng thái localStorage cũ ("dính cái giữa").
   const booksRef = useRef(books);
   useEffect(() => {
     booksRef.current = books;
@@ -604,7 +604,7 @@ const langRef = useRef(lang);
     await closeOpen(open, price, "manual");
   };
 
-  /** LỆNH RESET VỐN (0.2.86) — xoá sạch sổ dry-run + đặt vốn mới (ví DryRunState
+  /** LỆNH RESET VỐN (0.2.86) — xoá sạch book dry-run + đặt vốn mới (ví DryRunState
    *  server nhớ qua restart). Xong → refresh state + toast kèm vốn đã đặt. */
   const doResetCapital = async () => {
     if (resetBusy) return;
@@ -774,7 +774,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
             </div>
             <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-500">{t(lang, "auto2.settingsSub")}</p>
 
-            {/* 0.2.97 — DRY-RUN / LIVE + START/STOP — mọi điều khiển chế độ sổ B
+            {/* 0.2.97 — DRY-RUN / LIVE + START/STOP — mọi điều khiển chế độ book B
             nằm gọn một hàng: mode segmented + nút play/stop + badge LIVE. */}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <div className="flex overflow-hidden rounded-md border border-zinc-800" role="group" aria-label={t(lang, "auto.mode.label")}>
@@ -1125,7 +1125,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
               </div>
             )}
 
-            {/* ─── TAB TRAILING — khoá lời di động + Beta custom ─── */}
+            {/* ─── TAB TRAILING — lock profit di động + Beta custom ─── */}
             {tab === "trail" && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t(lang, "auto.trail")}>

@@ -1,17 +1,17 @@
-// ─── wyckoff-gate — cổng cấu trúc Wyckoff cho lệnh LONG sổ B (0.2.96) ─────────
+// ─── wyckoff-gate — cổng cấu trúc Wyckoff cho lệnh LONG book B (0.2.96) ─────────
 // Port 1-1 từ scripts/verify-wyckoff-crypto.py — phiên bản đã walk-forward
 // kiểm chứng trên ~19 symbol × 2.7 năm nến ngày (07/11/2026):
 //   · baseline chop −0.14%/45.6%   · Gate Spring|SOS + breadth≥50 = +3.87%/58.7%
 //   · SOS khi RISK_ON +7.10%/65.2% vs RISK_OFF −1.77%/28.6% → regime BẮT BUỘC.
 // Chỉ dùng ĐÚNG phần đã verify, không thêm phần chưa test:
 //   · range 90 nến ngày: width 3–60%, drift ≤25%, test ≥1 mặt mỗi biên
-//   · Spring: vol ≥ 1.3×(5 nến), thủng đáy ≤ 99.5%, đóng > 100.5% đáy,
+//   · Spring: vol ≥ 1.3×(5 nến), thủng bottom ≤ 99.5%, đóng > 100.5% đáy,
 //     đóng < mid + 25% width
 //   · SOS: nến ngày đóng ≥ +6% và vol ≥ 3×(20 nến), close ≥ 99% resistance
 //   · breadth: % symbol universe có close ngày ≥ MA20 ≥ WY_BREADTH_MIN
 //   · Upthrust veto: nến thủng đỉnh rồi đóng lại dưới đỉnh → chặn LONG (L5)
 // Sổ B vẫn là engine Elliott/XGBoost — cổng này chỉ chặn lệnh LONG sai cấu
-// trúc (bài toán sổ B 08/11: 13 lệnh/9h, LONG net −2.53% vs SHORT +45.23%).
+// trúc (bài toán book B 08/11: 13 lệnh/9h, LONG net −2.53% vs SHORT +45.23%).
 // Lỗi dữ liệu → FAIL-OPEN (kẹt data không được giết engine), ghi rõ lý do.
 
 import { fetchKlinesDirect } from "./klines-direct";
@@ -43,7 +43,7 @@ export interface WyckoffVerdict {
   breadth: number | null; // % universe trên MA20
   regime: "RISK_ON" | "RISK_OFF" | "unknown";
   upthrust: boolean;
-  suggestedStopPct: number | null; // stop cấu trúc (đáy spring − 0.5×ATR ngày) — thông tin, engine SL tự lo
+  suggestedStopPct: number | null; // stop cấu trúc (bottom spring − 0.5×ATR ngày) — thông tin, engine SL tự lo
   failOpen: boolean;
 }
 
@@ -59,8 +59,8 @@ export function quantile(sorted: number[], q: number): number {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
 
-/** Pivot Wyckoff: tâm i là swing low/high khi value[i] == min/max của cửa sổ
- *  ±w (không strict — đáy phẳng vẫn tính, đúng swing_values trong verify). */
+/** Pivot Wyckoff: tâm i là swing low/high khi value[i] == min/max của cửa book
+ *  ±w (không strict — bottom phẳng vẫn tính, đúng swing_values trong verify). */
 export function swingValues(vals: number[], kind: "low" | "high", window: number): number[] {
   const w = Math.max(Math.floor(window), 1);
   const out: number[] = [];
@@ -80,7 +80,7 @@ export function swingValues(vals: number[], kind: "low" | "high", window: number
   return out;
 }
 
-/** vol cuối / mean vol cửa sổ trước đó (bỏ nến cuối — last_ref_volume_ratio). */
+/** vol cuối / mean vol cửa book trước đó (bỏ nến cuối — last_ref_volume_ratio). */
 export function lastRefVolRatio(vol: number[], window: number): number | null {
   if (vol.length < window + 1) return null;
   const ref = vol.slice(-(window + 1), -1).filter(Number.isFinite);
@@ -267,20 +267,20 @@ export function wyTfScale(interval: string) {
   return WY_TF_SCALE[interval] ?? WY_TF_SCALE["1d"];
 }
 
-/** Cổng LONG sổ B. Data lỗi → fail-open (ok=true, failOpen=true, lý do ghi rõ). */
+/** Cổng LONG book B. Data lỗi → fail-open (ok=true, failOpen=true, lý do ghi rõ). */
 export async function wyckoffLongGate(symbol: string, universe: string[], interval = "1d"): Promise<WyckoffVerdict> {
   const sym = symbol.toUpperCase();
   const base: Omit<WyckoffVerdict, "ok" | "reason" | "trigger" | "range" | "breadth" | "regime" | "upthrust" | "suggestedStopPct" | "failOpen"> = { side: "LONG", symbol: sym };
   if (!pval("WYCKOFF_GATE", WYCKOFF_GATE)) {
     // H6 fix — failOpen:true: gate OFF là một trạng thái "không có tín hiệu C",
-    // KHÔNG phải "sổ C có tích luỹ". Trước đây failOpen:false khiến nhánh
+    // KHÔNG phải "book C có tích luỹ". Trước đây failOpen:false khiến nhánh
     // INVERSE gate cho SHORT (engine: if (wy.ok && !failOpen) BLOCK) hiểu
-    // gate-off thành tín hiệu phân phối → tắt gate vô tình chặn toàn bộ SHORT.
+    // gate-off thành tín hiệu distribution → tắt gate vô tình chặn toàn bộ SHORT.
     return { ...base, ok: true, reason: "gate off (WYCKOFF_GATE=0)", trigger: "none", range: null, breadth: null, regime: "unknown", upthrust: false, suggestedStopPct: null, failOpen: true };
   }
   try {
     const now = Date.now();
-    // FIX v0.3.42: Multi-TF 1h/4h/1d như sổ D — NHƯNG scale ngưỡng theo TF.
+    // FIX v0.3.42: Multi-TF 1h/4h/1d như book D — NHƯNG scale ngưỡng theo TF.
     // V0.3.41 ép về 1d là rollback, v0.3.42 khôi phục multi-TF + scale đúng.
     // Ngưỡng ngày (width 4%, SOS +6%, drift 18%) không xài được cho 1h/4h.
     const tfMs: Record<string, number> = { "1m": 60_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000, "1h": 3_600_000, "4h": 14_400_000, "1d": DAY_MS };
@@ -325,7 +325,7 @@ export async function wyckoffLongGate(symbol: string, universe: string[], interv
       return { ...base, ok: false, reason: `Valid range, but no Spring/SOS trigger appeared in the last five ${interval} candles.`, trigger, range: tr, breadth, regime, upthrust, suggestedStopPct, failOpen: false };
     }
     if (regime === "RISK_OFF") {
-      // v0.3.44: MỞ Spring ở RISK_OFF — Spring là bắt đáy mean-reversion, khác SOS breakout.
+      // v0.3.44: MỞ Spring ở RISK_OFF — Spring là bắt bottom mean-reversion, khác SOS breakout.
       // SOS ở RISK_OFF đã verify thua (-1.77%/28.6%) nên vẫn chặn. Spring cho qua, stake 1/2.
       // Breadth 0% hiện tại (BTC 60329 < MA20 70172) vẫn cho Spring qua — đây là ý user: mở Spring.
       if (trigger === "spring") {

@@ -15,16 +15,16 @@
 //                     (LPS + Compression gốc để OFF → giữ nguyên OFF, đúng
 //                     config production; verify crypto cũng kết luận bỏ LPS)
 //   L5 thoát        — stop cấu trúc gốc: đáy吸筹 60n − 7%; trailing bật khi
-//                     giá ≥ đáy +15% → stop max(đỉnh 60n −10%, MA50 ×0.98);
+//                     giá ≥ bottom +15% → stop max(đỉnh 60n −10%, MA50 ×0.98);
 //                     thoát cần 2 ngày đóng dưới stop, ngày "rửa chuồng"
 //                     (vol < 0.8×ref) không tính; thâm hụt ≥5% dưới stop thoát
-//                     NGAY; Upthrust sau phân phối + Distribution warning đúng
+//                     NGAY; Upthrust sau distribution + Distribution warning đúng
 //                     ngưỡng gốc; THÊM thoát breadth RISK_OFF (thích nghi
 //                     crypto — verify: SOS RISK_OFF −1.77%/28.6%)
 //
 // Long-only (gốc là cổ phiếu spot: tích luỹ → markup), lev 1 (WYC_LEV), stake
-// 10% vốn chuỗi sổ C. Nhịp 20 phút trên nến NGÀY ĐÃ ĐÓNG. pm2 restart an toàn
-// — toàn bộ state vị thế nằm trong dòng WyckoffBook (như sổ A).
+// 10% vốn chuỗi book C. Nhịp 20 phút trên nến NGÀY ĐÃ ĐÓNG. pm2 restart an toàn
+// — toàn bộ state vị thế nằm trong dòng WyckoffBook (như book A).
 
 import { db } from "./db";
 import { tgSendMessage } from "./telegram-store";
@@ -173,7 +173,7 @@ export function detectSpring(d: Kline[]): WyTrigger | null {
   if (prevVol > 0 && last.v / prevVol < pval("WYC_SPRING_EXPAND", WYC_SPRING_EXPAND)) return null;
 
   const recovery = ((last.c - support) / support) * 100;
-  return { kind: "spring", score: recovery, note: `Spring: thủng đáy ${support.toPrecision(6)} rồi đóng +${recovery.toFixed(2)}% · vol ${volAvg > 0 ? (last.v / volAvg).toFixed(2) : "—"}×` };
+  return { kind: "spring", score: recovery, note: `Spring: thủng bottom ${support.toPrecision(6)} rồi đóng +${recovery.toFixed(2)}% · vol ${volAvg > 0 ? (last.v / volAvg).toFixed(2) : "—"}×` };
 }
 
 /** _sos_volume_ratio port — vol cuối ≥ ×20n ref VÀ ≥ quantile 0.95 của ref. */
@@ -218,7 +218,7 @@ export function detectSos(d: Kline[]): WyTrigger | null {
 }
 
 /** _detect_evr port — "nỗ lực không thành quả": 1 nến vol ≥ 1.8× (trong cửa
- *  sổ 20 trừ 2 nến cuối) nhưng biên độ ±2% — nằm gần đáy (close ≥ close 3n
+ *  book 20 trừ 2 nến cuối) nhưng biên độ ±2% — nằm gần bottom (close ≥ close 3n
  *  trước × 0.98). Candidate idx −2 (confirm 1 ngày). */
 export function detectEvr(d: Kline[]): WyTrigger | null {
   if (d.length < 20 + 2 + 1) return null;
@@ -246,7 +246,7 @@ export function detectEvr(d: Kline[]): WyTrigger | null {
 }
 
 /** _detect_trend_pullback port — MA20 đang dốc lên (10 ngày), pullback 5–20%
- *  trong cửa sổ 10 ngày, ngày cuối đóng HƠN hôm trước (đang ổn định), segment
+ *  trong cửa book 10 ngày, ngày cuối đóng HƠN hôm trước (đang ổn định), segment
  *  xuống có vol ≤ 0.6× segment lên. Score = 1 − vol_ratio. */
 export function detectTrendPullback(d: Kline[]): WyTrigger | null {
   const look = pval("WYC_TP_LOOKBACK", WYC_TP_LOOKBACK);
@@ -298,8 +298,8 @@ export interface WyExitState {
   trailArmed: boolean;
 }
 
-/** _compute_stop_loss port — stage Accum: đáy吸筹 −7%; đã bật trailing
- *  (giá ≥ đáy +15%): max(đỉnh 60n ×0.90, MA50 ×0.98). */
+/** _compute_stop_loss port — stage Accum: đáy吸筹 −7%; enabled trailing
+ *  (giá ≥ bottom +15%): max(đỉnh 60n ×0.90, MA50 ×0.98). */
 export function wyckoffStopPrice(d: Kline[], st: WyExitState): { stop: number; kind: "accum" | "trailing"; reason: string } {
   const closes = d.map((k) => k.c);
   const lastClose = closes[closes.length - 1];
@@ -314,7 +314,7 @@ export function wyckoffStopPrice(d: Kline[], st: WyExitState): { stop: number; k
   }
   const trailing = recentHigh * (1 - pval("WYC_TRAIL_DD", WYC_TRAIL_DD) / 100);
   const stop = ma50 != null ? Math.max(trailing, ma50 * 0.98) : trailing;
-  return { stop, kind: "trailing", reason: "lời ≥ +15% đáy → trailing max(đỉnh−10%, MA50×0.98)" };
+  return { stop, kind: "trailing", reason: "lời ≥ +15% bottom → trailing max(đỉnh−10%, MA50×0.98)" };
 }
 
 /** _stop_loss_exit_signal port — 2 ngày đóng dưới stop mới thoát; ngày
@@ -381,7 +381,7 @@ export function detectUpthrust(d: Kline[]): { reason: string } | null {
     return null;
   }
   return {
-    reason: `Upthrust sau phân phối: thủng ${breakoutPct.toFixed(2)}% rồi đóng −${closeBackPct.toFixed(2)}% dưới resistance · râu ${Math.round(shadowRatio * 100)}% · vol ${volRatio.toFixed(2)}× · bias200 ${bias200.toFixed(2)}%`,
+    reason: `Upthrust sau distribution: thủng ${breakoutPct.toFixed(2)}% rồi đóng −${closeBackPct.toFixed(2)}% dưới resistance · râu ${Math.round(shadowRatio * 100)}% · vol ${volRatio.toFixed(2)}× · bias200 ${bias200.toFixed(2)}%`,
   };
 }
 
@@ -469,7 +469,7 @@ export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: {
   return { markupOk: true, reason: `markup OK · bias200 ${bias200.toFixed(2)}% · RPS ${rps50.toFixed(2)}/${rps120.toFixed(2)}`, bias200, rps50, rps120 };
 }
 
-// ── sổ C — chuỗi vốn + tick ───────────────────────────────────────────────────
+// ── book C — chuỗi vốn + tick ───────────────────────────────────────────────────
 
 interface DailyCache {
   at: number;
@@ -520,7 +520,7 @@ function logStatus(s: string): void {
   }
 }
 
-/** Trạng thái sổ C cho UI (/auto StrategyCards, qua engineSnapshot). */
+/** Trạng thái book C cho UI (/auto StrategyCards, qua engineSnapshot). */
 export function wyckoffEngineStatus(): { breadth: number | null; status: string; tickAt: number } {
   return { breadth: lastBreadth, status: lastStatus, tickAt: lastTickAt };
 }
@@ -580,7 +580,7 @@ async function wyckoffTick(): Promise<void> {
         const price = d[d.length - 1].c;
         const raw = (price - openRow.entryPrice) / openRow.entryPrice;
         const movePct = Math.round(raw * 100 * 100) / 100;
-        // L4 fix — clamp -100% thanh lý (đồng bộ helper chung với sổ A/B/D)
+        // L4 fix — clamp -100% thanh lý (đồng bộ helper chung với book A/B/D)
         const rawPnl = Math.round((movePct * WYC_LEV - feeRoi(WYC_LEV)) * 100) / 100;
         const liq = liquidationClampPnl("LONG", movePct, WYC_LEV);
         const pnlPct = liq !== null ? liq : Math.max(-100, rawPnl);
@@ -593,8 +593,8 @@ async function wyckoffTick(): Promise<void> {
         if (claim.count === 0) return; // đã đóng ở nhịp khác — không settle lần hai
         const after = await settleToWallet(stakeAmtC, pnlPct).catch((e) => { console.error(`[wyckoff-C] SETTLE FAIL ${openRow.symbol} id=${openRow.id}: ${e instanceof Error ? e.message : e}`); return 0; });
         // settle qua staking.ts
-        console.log(`[wyckoff-C] CLOSE LONG ${openRow.symbol} @ ${price} (${exitKind}) move ${movePct}% ROI ${pnlPct}% vốn S=${stakeAmtC} → B=${after} — ${exitReason}`);
-        // D4 — Telegram CLOSE sổ C (fire-and-forget, cùng style OPEN C)
+        console.log(`[wyckoff-C] CLOSE LONG ${openRow.symbol} @ ${price} (${exitKind}) move ${movePct}% ROI ${pnlPct}% stake S=${stakeAmtC} → B=${after} — ${exitReason}`);
+        // D4 — Telegram CLOSE book C (fire-and-forget, cùng style OPEN C)
         void tgSendMessage(
           [
             `CLOSE C - LONG ${openRow.symbol}`,
@@ -612,14 +612,14 @@ async function wyckoffTick(): Promise<void> {
     }
   }
 
-  // ── L1→L4 phễu entry (chỉ khi C bật, breadth RISK_ON và chưa có vị thế) ─────
+  // ── L1→L4 funnel entry (chỉ khi C bật, breadth RISK_ON và chưa có vị thế) ─────
   if (!pval("WYC_C_ON", WYC_C_ON) || !bookCOn()) {
-    logStatus("sổ C đang TẮT — chỉ quản lý exit (đặt lại bằng toggle chiến lược /auto)");
+    logStatus("book C đang TẮT — chỉ quản lý exit (đặt lại bằng toggle chiến lược /auto)");
     return;
   }
   if (openRow) return;
   if (!riskOn) {
-    logStatus(`RISK_OFF (breadth ${breadthVal ?? "?"}%) — phễu C dừng, không vào lệnh mới`);
+    logStatus(`RISK_OFF (breadth ${breadthVal ?? "?"}%) — funnel C dừng, không vào lệnh mới`);
     return;
   }
 
@@ -661,7 +661,7 @@ async function wyckoffTick(): Promise<void> {
   }
 
   if (candidates.length === 0) {
-    logStatus(`phễu C: 0/${syms.length} symbol qua L1→L4${breadthVal !== null ? ` · breadth ${breadthVal}%` : ""}`);
+    logStatus(`funnel C: 0/${syms.length} symbol qua L1→L4${breadthVal !== null ? ` · breadth ${breadthVal}%` : ""}`);
     return;
   }
   // chọn score cao nhất — SOS vol ratio thường 3+, Spring recovery nhỏ →
@@ -704,7 +704,7 @@ async function wyckoffTick(): Promise<void> {
       throw e;
     });
   const created = await createdP;
-  console.log(`[wyckoff-C] OPEN LONG ${pick.sym} @ ${entry} trigger ${pick.trig.kind} score ${pick.trig.score.toFixed(2)} stop ${stop.toPrecision(6)} (đáy ${accumLow.toPrecision(6)}) vốn ${head} · ${pick.note}${candidates.length > 1 ? ` · ${candidates.length} ứng viên, chọn score cao nhất` : ""}`);
+  console.log(`[wyckoff-C] OPEN LONG ${pick.sym} @ ${entry} trigger ${pick.trig.kind} score ${pick.trig.score.toFixed(2)} stop ${stop.toPrecision(6)} (bottom ${accumLow.toPrecision(6)}) vốn ${head} · ${pick.note}${candidates.length > 1 ? ` · ${candidates.length} candidates, pick highest score` : ""}`);
     const unifiedBalC = await readUnifiedSettled().then((u) => u.balance).catch(() => undefined);
     void tgSendMessage(
       [
@@ -723,7 +723,7 @@ async function wyckoffTick(): Promise<void> {
 
 let cStarted = false;
 
-/** Tick sổ C có báo trạng thái: mọi lỗi đều THẤY trên card C (/auto) — hết kẹt
+/** Tick book C có báo trạng thái: mọi lỗi đều THẤY trên card C (/auto) — hết kẹt
  *  "booting first tick" vĩnh viễn khi dữ liệu/DB trục trặc (0.2.99). */
 async function wyckoffTickStatus(): Promise<void> {
   try {
@@ -735,7 +735,7 @@ async function wyckoffTickStatus(): Promise<void> {
   }
 }
 
-/** Khởi động nhịp sổ C — gọi MỘT lần lúc boot (engine.ts). */
+/** Khởi động nhịp book C — gọi MỘT lần lúc boot (engine.ts). */
 export function startWyckoffEngine(): void {
   if (cStarted) return;
   cStarted = true;
@@ -751,5 +751,5 @@ export function startWyckoffEngine(): void {
     arm();
   }, 50_000);
   boot.unref?.();
-  console.warn(`[wyckoff-C] engine sổ C khởi động — phễu Wyckoff gốc 5 lớp trên nến ngày, ${UNIVERSE.length} symbol, lev ${WYC_LEV}, stake ${pval("WYC_STAKE_PCT", WYC_STAKE_PCT)}%, bảng WyckoffBook`);
+  console.warn(`[wyckoff-C] engine book C starting — 5-layer Wyckoff funnel on daily candles, ${UNIVERSE.length} symbol, lev ${WYC_LEV}, stake ${pval("WYC_STAKE_PCT", WYC_STAKE_PCT)}%, book WyckoffBook`);
 }

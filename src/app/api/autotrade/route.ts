@@ -10,14 +10,14 @@
 // PATCH { action: "close", id, exitPrice, exitKind } → settles ROI + capital
 // PATCH { action: "reset" }                          → wipe the whole book
 // PATCH { action: "reset_capital", capital?, note? }  → LỆNH CAPITAL RESET (0.2.86):
-//         xoá sạch sổ lệnh + ghi vốn mới vào ví DryRunState (một dòng id
+//         xoá sạch book lệnh + ghi vốn mới vào ví DryRunState (một dòng id
 //         "wallet"). capital thiếu → giữ vốn ví hiện có (lần reset trước) hoặc
-//         1000. readAutoState rơi về ví khi sổ trống → UI thấy tiền NGAY, và
+//         1000. readAutoState rơi về ví khi book trống → UI thấy tiền NGAY, và
 //         capitalBefore của lệnh kế tiếp bắt đầu đúng từ con số đó.
 // PATCH { action: "audit", repair?: bool }           → RÀ SỔ DRY-RUN (0.2.87):
 //         tính lại ROI mọi lệnh closed theo công thức hiện hành (phí round-trip
 //         + thanh lý −100), thống kê LONG/SHORT tách biệt trước/sau chuẩn hoá.
-//         repair=true → ghi ROI đúng + CHẠY LẠI CHUỖI VỐN toàn sổ.
+//         repair=true → ghi ROI đúng + CHẠY LẠI CHUỖI VỐN toàn book.
 // DELETE ?id                                    → remove one row (housekeeping)
 
 import { NextRequest, NextResponse } from "next/server";
@@ -152,7 +152,7 @@ export async function PATCH(req: NextRequest) {
 
   if (body.action === "reset") {
     try {
-      // 0.2.93 → H5 fix — wipe/factory xoá ĐỦ 4 sổ (B AutoTrade, A VulcanBook,
+      // 0.2.93 → H5 fix — wipe/factory xoá ĐỦ 4 book (B AutoTrade, A VulcanBook,
       // C WyckoffBook, D LiquidBook): trước đây chỉ xoá A+B, lệnh C/D đang mở
       // giữ nguyên stakeAmt → Locked lệch, ví phóng to ảo sau reset.
       await db.$transaction([db.autoTrade.deleteMany({}), db.vulcanBook.deleteMany({}), db.wyckoffBook.deleteMany({}), db.liquidBook.deleteMany({})]);
@@ -164,7 +164,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   // ─── CAPITAL RESET DRY-RUN (0.2.86) — lệnh người dùng yêu cầu riêng ───
-  // Xoá sạch sổ + đặt lại vốn về con số mong muốn (mặc định giữ vốn ví/lần
+  // Xoá sạch book + đặt lại vốn về con số mong muốn (mặc định giữ vốn ví/lần
   // trước hoặc 1000). Vốn sống trong bảng DryRunState nên sau reset UI hiện
   // ngay, pm2 restart không mất, và lệnh kế mở với capitalBefore đúng.
   if (body.action === "reset_capital") {
@@ -176,7 +176,7 @@ export async function PATCH(req: NextRequest) {
     const resetAt = new Date();
     const note = typeof body.note === "string" && body.note.trim() ? body.note.trim().slice(0, 60) : "api";
     try {
-      // 0.2.93 — wipe/factory xoá CẢ hai sổ (B: AutoTrade, A: VulcanBook) —
+      // 0.2.93 — wipe/factory xoá CẢ hai book (B: AutoTrade, A: VulcanBook) —
       // nút "Wipe & reset" nghĩa là về lại trắng từ đầu cho toàn bộ arena
       await db.$transaction([
         db.autoTrade.deleteMany(),
@@ -200,7 +200,7 @@ export async function PATCH(req: NextRequest) {
 
   // ─── RÀ SỔ DRY-RUN (0.2.87) — tính lại ROI mọi lệnh đã đóng theo công thức
   // hiện hành + thống kê LONG/SHORT tách biệt. repair=false (mặc định): chỉ
-  // BÁO (dry audit). repair=true: ghi ROI đúng + CHẠY LẠI CHUỖI VỐN toàn sổ —
+  // BÁO (dry audit). repair=true: ghi ROI đúng + CHẠY LẠI CHUỖI VỐN toàn book —
   // sửa một dòng mà không tái lập chuỗi vốn là equity vẫn sai.
   if (body.action === "audit") {
     const rows = await db.autoTrade.findMany({ orderBy: { createdAt: "asc" } });

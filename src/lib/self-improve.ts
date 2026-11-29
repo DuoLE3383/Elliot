@@ -29,7 +29,7 @@ const MIN_N_MEASURE = 10;
 const MIN_N_PROMOTE = 20;
 const MIN_N_TIGHTEN = 15;
 const MIN_N_FLIP = 8; // need ≥8 closed flips before judging flip-expectancy
-/** Cửa sổ fallback — N lệnh đóng GẦN NHẤT (mọi methodId, theo exitTime).
+/** Cửa book fallback — N lệnh đóng GẦN NHẤT (mọi methodId, theo exitTime).
  *  30 ≈ đúng bán kính regime: đủ dài để không phản ứng sớm, đủ ngắn để số
  *  mùa cũ không nói thay mùa hiện tại. Ngưỡng bật nằm ở AGENT_FALLBACK_N
  *  (params.ts §4d, chỉnh runtime /ai). */
@@ -302,6 +302,11 @@ export function decidePatch(
     // mild restore only from 10 → 25, never jump to 50/100 automatically
     if (cfg.riskPct === 10) {
       patch.riskPct = 25;
+      const loosenScore = Math.max(30, Math.round(cfg.minScore - 2));
+      const loosenAcc = Math.max(45, Math.round(cfg.minAcc - 1));
+      patch.minScore = loosenScore;
+      patch.minAcc = loosenAcc;
+      notes.push(`loosen entry: exp ${stats.expectancy}% WR ${stats.winRate.toFixed(2)}% n=${stats.n} -> minScore ${loosenScore} minAcc ${loosenAcc}`);
       notes.push(`restore risk 10→25 · exp ${stats.expectancy}% WR ${stats.winRate.toFixed(2)}% n=${stats.n}`);
       kind = "promote";
     }

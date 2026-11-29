@@ -1,8 +1,8 @@
-// ─── ARENA (0.2.94 → 0.2.97 ba chiều + live) — sổ A (Vulcan/Donchian) vs sổ B
-// (Elliott) vs sổ C (Wyckoff gốc) + trạng thái sổ LIVE (mirror thật của B).
+// ─── ARENA (0.2.94 → 0.2.97 ba chiều + live) — book A (Vulcan/Donchian) vs book B
+// (Elliott) vs book C (Wyckoff gốc) + trạng thái book LIVE (mirror thật của B).
 // Một nguồn số liệu cho GET /api/arena và trang /arena. Sổ A = bảng
-// VulcanBook, sổ B = bảng AutoTrade, sổ C = bảng WyckoffBook (0.2.97). ROI
-// cả ba sổ cùng công thức (move×lev − feeRoi) nên so sánh trực tiếp được.
+// VulcanBook, book B = bảng AutoTrade, book C = book WyckoffBook (0.2.97). ROI
+// cả ba book cùng công thức (move×lev − feeRoi) nên so sánh trực tiếp được.
 
 import { existsSync, readFileSync } from "fs";
 import { db } from "./db";
@@ -53,11 +53,11 @@ export interface LiveStats {
 export interface ArenaSnapshot {
   a: BookStats;
   b: BookStats;
-  /** 0.2.97 — sổ C Wyckoff gốc (long-only nến ngày) */
+  /** 0.2.97 — book C Wyckoff gốc (long-only nến ngày) */
   c: BookStats;
-  /** D — sổ Liquid (Wyckoff Distribution SHORT) */
+  /** D — book Liquid (Wyckoff Distribution SHORT) */
   d: BookStats;
-  /** 0.2.97 — sổ LIVE mirror sổ B (bảng LiveBook, vốn = balance thật) */
+  /** 0.2.97 — book LIVE mirror book B (bảng LiveBook, vốn = balance thật) */
   live: LiveStats;
   aEquity: EquityPoint[];
   bEquity: EquityPoint[];
@@ -68,7 +68,7 @@ export interface ArenaSnapshot {
 }
 
 /** Thống kê thuần từ danh sách (side, roi, stakeAmt) của lệnh ĐÃ ĐÓNG — test được độc lập.
- *  H8 — startCapital/finalCapital theo single ledger: mọi sổ dùng chung MỘT ví,
+ *  H8 — startCapital/finalCapital theo single ledger: mọi book dùng chung MỘT ví,
  *  delta USDT mỗi lệnh = stakeAmt × roi/100; chuỗi capitalAfter đã chết. */
 export function statsFromRois(
   rows: Array<{ side: string; roi: number | null; stakeAmt?: number | null; capitalBefore?: number | null; capitalAfter?: number | null }>,
@@ -100,7 +100,7 @@ export function statsFromRois(
     avgWin,
     avgLoss,
     payoff: avgLoss !== 0 ? Math.round(Math.abs(avgWin / avgLoss) * 100) / 100 : 0,
-    // H8 — single ledger: start = ví gốc chung (nếu có), final = start + Σ delta USDT sổ này
+    // H8 — single ledger: start = ví gốc chung (nếu có), final = start + Σ delta USDT book này
     startCapital: baseCapital ?? null,
     finalCapital: baseCapital != null ? Math.round((baseCapital + netUsd) * 100) / 100 : null,
     bySide,
@@ -120,7 +120,7 @@ function liveOnFlag(): boolean {
   }
 }
 
-/** Snapshot đầy đủ — đọc cả ba sổ dry-run + sổ live, ghép theo symbol. */
+/** Snapshot đầy đủ — đọc cả ba book dry-run + book live, ghép theo symbol. */
 export async function arenaSnapshot(): Promise<ArenaSnapshot> {
   const [aRows, aOpen, bRows, bOpen, cRows, cOpen, dRows, dOpen, lRows, lOpen] = await Promise.all([
     db.vulcanBook.findMany({ where: { status: "closed" }, orderBy: { exitTime: "asc" } }),
@@ -164,7 +164,7 @@ export async function arenaSnapshot(): Promise<ArenaSnapshot> {
   const dEquity = equityFromRows(dRows);
   const cEquity = equityFromRows(cRows);
 
-  // sổ live — vốn là balance thật trước/sau, ROI như các sổ giấy
+  // book live — vốn là balance thật trước/sau, ROI như các book giấy
   const lRois = lRows.map((r) => r.roePct ?? 0);
   const live: LiveStats = {
     on: liveOnFlag(),

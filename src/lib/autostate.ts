@@ -9,7 +9,7 @@ import { comboStats, type AutoAnalytics, type AutoState, type BookKey, type Book
 
 // ─── Analytics chi tiết (0.2.97) — hàm thuần, test được độc lập ──────────────
 // Input: MỌI lệnh đóng xếp CŨ → MỚI (đúng chiều thời gian thoát) + vốn gốc ví
-// (sau reset gần nhất) để đường vốn có điểm xuất phát khi sổ còn trống.
+// (sau reset gần nhất) để đường vốn có điểm xuất phát khi book còn trống.
 
 export function analyticsFromClosed(
   closedAsc: Array<{ symbol: string; interval: string; side: string; pnlPct: number | null; exitKind: string | null; entryTime: Date; exitTime: Date | null; stakeAmt: number | null; capitalAfter?: number | null; capitalBefore?: number | null }>,
@@ -214,9 +214,9 @@ export const serialize = (r: {
   createdAt: r.createdAt.toISOString(),
 });
 
-// ─── Wallet — vốn gốc của sổ dry-run (0.2.86) ────────────────────────────
+// ─── Wallet — vốn gốc của book dry-run (0.2.86) ────────────────────────────
 // Một dòng id "wallet" trong bảng DryRunState: vốn sau lần reset gần nhất.
-// Trước đây vốn chỉ sống trong chuỗi capitalAfter của các lệnh — xoá sổ là
+// Trước đây vốn chỉ sống trong chuỗi capitalAfter của các lệnh — xoá book là
 // vốn thành null (UI hiện "?") và lệnh kế phải đoán lại từ cfg của panel.
 
 export interface WalletState {
@@ -320,7 +320,7 @@ export async function readAutoState(): Promise<AutoState> {
   // đã đóng trong lịch sử (không trần 200). Base hardcode 1000 đã bị BỎ: nó
   // made reset_capital cosmetic - Telegram reported "capital reset to X" but engine opened
   // lệnh kế với capitalBefore=1000. Σ delta phải lấy từ closedAsc (TOÀN BỘ
-  // lịch sử) chứ không phải `closed` (take 200) — sổ >200 lệnh thì thiếu.
+  // lịch sử) chứ không phải `closed` (take 200) — book >200 lệnh thì thiếu.
   // Single wallet: settled is the only capital. Old code used Book B chain only
   // (1000 + sum B = 1601.74), ignoring Vulcan loss, so UI showed 1601.74
   // while Telegram showed settled 1590.20.
@@ -346,7 +346,7 @@ export async function readAutoState(): Promise<AutoState> {
     stats: {
       // TOÀN BỘ lịch sử đóng (closedAsc) — trước đây `closed` cắt ở take 200
       // khiến "Track record" trên Telegram trần 200 lệnh trong khi website đếm
-      // take 2000 (lệch dần khi sổ dài). closedAsc đầy đủ + có capital cb/ca.
+      // take 2000 (lệch dần khi book dài). closedAsc đầy đủ + có capital cb/ca.
       closed: closedAsc.length,
       wins,
       winRate: closedAsc.length ? (wins / closedAsc.length) * 100 : 0,

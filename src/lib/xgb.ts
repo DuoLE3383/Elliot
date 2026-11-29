@@ -880,7 +880,7 @@ export function fitPlatt(pRaw: number[], y: number[]): { a: number; b: number } 
     a = na;
     b = nb;
     cur = lNew;
-    if (gain < 1e-10) break; // đã tới đáy — thêm vòng chỉ phí thời gian
+    if (gain < 1e-10) break; // đã tới bottom — thêm vòng chỉ phí thời gian
   }
   if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0) { if (process.env.DEBUG_PLATT) console.error("[platt] null: final", a, b); return null; }
   return { a, b };
@@ -1097,7 +1097,7 @@ export async function runXgb(
   // ── champion–challenger finetune (XGB_GRID, params.ts §6b) ─────────────────
   // Mọi ứng viên đấu trên CÙNG split train/val, CÙNG seed (row/col mask giữ
   // hằng — khác nhau chỉ hyper) và CÙNG bins → khác biệt thuần là hyper.
-  // Winner = AUC val cao nhất, hoà → logloss thấp hơn; base luôn có mặt làm
+  // Winner = highest EV on val, tie -> higher AUC, then lower logloss. EV uses TP:SL 2:1.
   // mốc nên grid không bao giờ thua "làm như cũ".
   // base = XGB_BASE + override runtime (panel /ai — xgbBase() đọc pval tại
   // chỗ gọi nên lần train kế tiếp dùng ngay giá trị mới, không cần restart).
@@ -1107,8 +1107,8 @@ export async function runXgb(
     : [{ name: "base", p: { ...baseEff } }];
   const bins = makeBins(trainRows, baseEff.bins); // quantise 1 lần, dùng chung
   const seed = 20260101 + lv * 7919; // per-level seed → each difficulty trains a fresh ensemble
-  const grid: { name: string; auc: number; logloss: number }[] = [];
-  let best: { name: string; model: TrainedModel; imp: number[]; valP: number[]; auc: number; ll: number } | null = null;
+  const grid: { name: string; auc: number; logloss: number; ev: number; acc: number }[] = [];
+  let best: { name: string; model: TrainedModel; imp: number[]; valP: number[]; auc: number; ll: number; ev: number; acc: number } | null = null;
   for (let ci = 0; ci < cands.length; ci++) {
     const c = cands[ci];
     const { model, imp } = await trainTrees(
@@ -1126,9 +1126,12 @@ export async function runXgb(
         const q = Math.min(1 - 1e-9, Math.max(1e-9, valY[i] === 1 ? p : 1 - p));
         return s - Math.log(q);
       }, 0) / (candP.length || 1);
-    grid.push({ name: c.name, auc, logloss: ll });
-    if (!best || auc > best.auc || (auc === best.auc && ll < best.ll)) {
-      best = { name: c.name, model, imp, valP: candP, auc, ll };
+    const correctCand = candP.reduce((n, pp, i) => n + ((pp >= 0.5 ? 1 : 0) === valY[i] ? 1 : 0), 0);
+    const accCand = (correctCand / (candP.length || 1)) * 100;
+    const evCand = (correctCand * 2 - (candP.length - correctCand)) / (candP.length || 1);
+    grid.push({ name: c.name, auc, logloss: ll, ev: evCand, acc: accCand });
+    if (!best || evCand > best.ev || (evCand === best.ev && auc > best.auc) || (evCand === best.ev && auc === best.auc && ll < best.ll)) {
+      best = { name: c.name, model, imp, valP: candP, auc, ll, ev: evCand, acc: accCand };
     }
   }
   const winner = best!; // cands luôn ≥ 1 ứng viên

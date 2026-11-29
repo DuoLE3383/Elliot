@@ -41,7 +41,7 @@ export interface LabConfig {
 }
 
 export interface LabMetrics {
-  /** số lệnh giấy đã đóng trong cửa sổ backtest */
+  /** số lệnh giấy đã đóng trong cửa book backtest */
   trades: number;
   wins: number;
   /** %, kpiFrom — win = ROI > 0 (khớp định nghĩa mọi nơi) */

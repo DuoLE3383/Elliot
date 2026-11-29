@@ -29,7 +29,7 @@ export function AutoHistory(props: any) {
           )}
         </div>
       </CardHeader>
-      {/* L6 — đếm MỌI sổ (ALL), không chỉ sổ B */}
+      {/* L6 — đếm MỌI book (ALL), không chỉ book B */}
       <CycleStatus trades={auto?.recentByBook?.ALL ?? auto?.trades ?? []} />
       <GateTicker />
       <CardContent className="space-y-3 px-3 pt-0">
@@ -297,9 +297,9 @@ export function AutoHistory(props: any) {
 
         {/* RÀ SỔ + WIN RATE THEO PHÍA (0.2.87) — lịch sử dry-run trộn nhiều phiên
             bản công thức (trước 0.2.77 gross ROI, DCA ghi entry trung bình cộng
-            sai) → WR phía SHORT/LONG có thể sai. Nút "Rà sổ" tính lại ROI mọi
+            sai) → WR phía SHORT/LONG có thể sai. Nút "Rà book" tính lại ROI mọi
             lệnh closed theo công thức hiện hành, thống kê LONG/SHORT tách biệt
-            trước/sau; "Sửa sổ" ghi số đúng + chạy lại chuỗi vốn. */}
+            trước/sau; "Sửa book" ghi số đúng + chạy lại chuỗi vốn. */}
         <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <p className="text-[10px] uppercase tracking-wide text-zinc-500">{t(lang, "auto.sides.title")}</p>
@@ -370,7 +370,7 @@ export function AutoHistory(props: any) {
                   })}
                 </p>
               )}
-              {/* LONG/SHORT theo sổ ĐẦY ĐỦ (server rà cả lịch sử, không chỉ 200 lệnh) */}
+              {/* LONG/SHORT theo book ĐẦY ĐỦ (server rà cả lịch sử, không chỉ 200 lệnh) */}
               <div className="grid grid-cols-2 gap-1.5 font-mono">
                 {auditRes.report.sides.after.map((s) => {
                   const b = auditRes.report!.sides.before.find((x) => x.side === s.side);
@@ -428,7 +428,7 @@ export function AutoHistory(props: any) {
         </div>
 
         {/* RESET VỐN DRY-RUN — HIDDEN theo yêu cầu: ẩn nút Reset capital + dialog
-            Wipe & reset để không bấm nhầm mất sổ. API reset_capital vẫn giữ
+            Wipe & reset để không bấm nhầm mất book. API reset_capital vẫn giữ
             nguyên, rollback chỉ cần bỏ "hidden" ở div dưới. */}
         <div className="hidden flex flex-wrap items-center gap-2">
           {!resetOpen ? (

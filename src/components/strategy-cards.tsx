@@ -5,7 +5,7 @@
 // A/B/C/D — badge chữ cái, tên + mô tả, pill trạng thái (● ON / ⏸ STANDBY),
 // 3 hàng số (Net ROI · WR Closed · Closed/Open), sparkline đường vốn thật,
 // nút STOP/START viền màu. LOGIC GIỮ NGUYÊN 0.2.98: cờ A/C hydrate từ engine,
-// sổ B theo cfg.on, toggleBook POST sync riêng, LIVE mirror không đụng tới.
+// book B theo cfg.on, toggleBook POST sync riêng, LIVE mirror không đụng tới.
 // START ALL / STOP ALL đã dời lên Topbar (trang sở hữu setAll).
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -37,7 +37,7 @@ interface Props {
   cfgOn: boolean;
   /** patch cfg bất kỳ (autoFlip...) — cùng nguồn patchCfg của trang */
   onCfgPatch: (patch: Record<string, unknown>) => void;
-  /** bật/tắt sổ B (cfg.on) — dùng cho nút START/STOP card B */
+  /** bật/tắt book B (cfg.on) — dùng cho nút START/STOP card B */
   onCfgToggle: (on: boolean) => void;
   books: { a: boolean; c: boolean };
   onToggleBooks: (patch: { a?: boolean; c?: boolean }) => void;
@@ -73,7 +73,7 @@ export function strategyAdvice(
   return out;
 }
 
-/** sparkline vùng theo màu accent — từ đường vốn sổ (thật) hoặc phẳng. */
+/** sparkline vùng theo màu accent — từ đường vốn book (thật) hoặc phẳng. */
 function CardSpark({ equity, color }: { equity: EquityPoint[] | undefined; color: string }) {
   const pts = (equity ?? []).map((p) => p.capital).slice(-40);
   if (pts.length < 2) {
@@ -156,7 +156,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
 
   const liveOn = eng?.live?.on === true;
 
-  /** Bật/tắt sổ — POST sync {books}; toast kết quả. (giữ nguyên 0.2.98) */
+  /** Bật/tắt book — POST sync {books}; toast kết quả. (giữ nguyên 0.2.98) */
   const toggleBook = useCallback(
     async (patch: { a?: boolean; c?: boolean }) => {
       onToggleBooks(patch);
@@ -181,7 +181,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
   };
   const advice = arena ? strategyAdvice([{ id: "a", s: arena.a }, { id: "b", s: arena.b }, { id: "c", s: arena.c }]) : [];
 
-  // ── mô tả 4 sổ — text theo ngôn ngữ, giữ key i18n cũ
+  // ── mô tả 4 book — text theo ngôn ngữ, giữ key i18n cũ
   const SPECS: CardSpec[] = [
     {
       id: "a",
@@ -258,7 +258,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
   const equityOf = (id: "a" | "b" | "c"): EquityPoint[] | undefined =>
     id === "a" ? arena?.aEquity : id === "b" ? arena?.bEquity : arena?.cEquity;
 
-  /** trạng thái mỗi sổ: on → "● ON"; off → "⏸ STANDBY" (theo mockup) */
+  /** trạng thái mỗi book: on → "● ON"; off → "⏸ STANDBY" (theo mockup) */
   const isOn = (id: "a" | "b" | "c" | "d"): boolean => {
     if (id === "b") return cfgOn || liveOn;
     if (id === "d") return ((books as Record<string, boolean | undefined>).d ?? true) === true;

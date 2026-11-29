@@ -68,11 +68,11 @@ export interface DdCross {
 }
 
 /**
- * Drawdown crossing — đỉnh vốn trong cửa sổ `windowMs` (quãng đường vốn đi
- * qua capitalBefore/capitalAfter của MỌI lệnh đóng trong cửa sổ), mức báo động
+ * Drawdown crossing — đỉnh vốn trong cửa book `windowMs` (quãng đường vốn đi
+ * qua capitalBefore/capitalAfter của MỌI lệnh đóng trong cửa book), mức báo động
  * = peak × (1 − ddPct%). Bắn ĐÚNG LẦN đường vốn đi XUỐNG qua mức đó
  * (trước đó ≥ level, bây giờ < level) — hồi phục rồi phá tiếp mới bắn lại.
- * Không đủ dữ liệu cửa sổ (cold start) → null, không đoán.
+ * Không đủ dữ liệu cửa book (cold start) → null, không đoán.
  */
 export function ddCrossOf(
   trades: ClosedLike[],

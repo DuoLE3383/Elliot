@@ -405,7 +405,7 @@ export async function buildTopCoinsMessage(
         buyPressure: c.buyPressure,
       });
       if (contra) {
-        console.info(`[bcast] ${cand.symbol} ${cand.interval} loại: ${contra}`);
+        console.info(`[bcast] ${cand.symbol} ${cand.interval} type: ${contra}`);
         // cập nhật phán quyết — coherence là một phần của CÙNG thuật toán
         const vd = verdicts.find((x) => x.symbol === cand.symbol && x.interval === cand.interval);
         if (vd) {

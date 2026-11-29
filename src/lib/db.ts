@@ -52,15 +52,15 @@ const SCHEMA_SQL: string[] = [
   `CREATE TABLE IF NOT EXISTS "EvolveLog" ("id" TEXT NOT NULL PRIMARY KEY, "combo" TEXT NOT NULL, "decision" TEXT NOT NULL, "name" TEXT NOT NULL DEFAULT '', "detail" TEXT NOT NULL DEFAULT '', "cfgBefore" TEXT NOT NULL DEFAULT '', "cfgAfter" TEXT NOT NULL DEFAULT '', "metrics" TEXT, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE INDEX IF NOT EXISTS "EvolveLog_createdAt_idx" ON "EvolveLog"("createdAt")`,
   // 0.2.86 — ví vốn dry-run (một dòng id "wallet"): vốn sau lần reset gần nhất,
-  // sống qua pm2 restart; readAutoState dùng làm fallback khi sổ lệnh trống
+  // sống qua pm2 restart; readAutoState dùng làm fallback khi book lệnh trống
   `CREATE TABLE IF NOT EXISTS "DryRunState" ("id" TEXT NOT NULL PRIMARY KEY, "capital" REAL NOT NULL, "resetAt" DATETIME NOT NULL, "note" TEXT NOT NULL DEFAULT '')`,
-  // 0.2.93 — sổ dry-run CHIẾN LƯỢC A (Vulcan/DonchianBreakout port) — tách bảng
-  // khỏi AutoTrade (sổ B) để hai engine không đụng chuỗi vốn của nhau
+  // 0.2.93 — book dry-run CHIẾN LƯỢC A (Vulcan/DonchianBreakout port) — tách bảng
+  // khỏi AutoTrade (book B) để hai engine không đụng chuỗi vốn của nhau
   `CREATE TABLE IF NOT EXISTS "VulcanBook" ("id" TEXT NOT NULL PRIMARY KEY, "symbol" TEXT NOT NULL, "side" TEXT NOT NULL, "entryPrice" REAL NOT NULL, "entryTime" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "status" TEXT NOT NULL DEFAULT 'open', "stopPrice" REAL NOT NULL, "peak" REAL NOT NULL DEFAULT 0, "trailArmed" BOOLEAN NOT NULL DEFAULT false, "exitPrice" REAL, "exitTime" DATETIME, "exitKind" TEXT, "movePct" REAL, "roePct" REAL, "capitalBefore" REAL, "capitalAfter" REAL, "stakeAmt" REAL, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE INDEX IF NOT EXISTS "VulcanBook_symbol_status_idx" ON "VulcanBook"("symbol", "status")`,
   `CREATE INDEX IF NOT EXISTS "VulcanBook_status_entryTime_idx" ON "VulcanBook"("status", "entryTime")`,
   // 0.3.0 — soi gương schema.prisma cho HAI model 0.2.97 còn thiếu (DB mới
-  // bootstrapped lúc trước không có bảng này → quét sổ C / sổ LIVE gãy
+  // bootstrapped lúc trước không có bảng này → quét book C / book LIVE gãy
   // "table does not exist" cho tới khi ai đó chạy prisma db push):
   `CREATE TABLE IF NOT EXISTS "WyckoffBook" ("id" TEXT NOT NULL PRIMARY KEY, "symbol" TEXT NOT NULL, "side" TEXT NOT NULL, "trigger" TEXT NOT NULL, "score" REAL NOT NULL DEFAULT 0, "breadth" REAL, "entryPrice" REAL NOT NULL, "entryTime" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "status" TEXT NOT NULL DEFAULT 'open', "stopPrice" REAL NOT NULL, "stopKind" TEXT NOT NULL DEFAULT 'accum', "accumLow" REAL NOT NULL DEFAULT 0, "peak" REAL NOT NULL DEFAULT 0, "trailArmed" BOOLEAN NOT NULL DEFAULT false, "exitPrice" REAL, "exitTime" DATETIME, "exitKind" TEXT, "exitReason" TEXT, "movePct" REAL, "pnlPct" REAL, "capitalBefore" REAL, "capitalAfter" REAL, "stakeAmt" REAL, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE INDEX IF NOT EXISTS "WyckoffBook_symbol_status_idx" ON "WyckoffBook"("symbol", "status")`,
@@ -104,11 +104,11 @@ const SCHEMA_COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: "AutoTrade", column: "exitBasis", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitBasis" TEXT` },
   { table: "AutoTrade", column: "exitTriggerPrice", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitTriggerPrice" REAL` },
   { table: "AutoTrade", column: "exitFillPrice", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitFillPrice" REAL` },
-  // C2 fix (tiếp) — AutoTrade (sổ B) trên DB legacy cũng thiếu stakeAmt: SCHEMA_SQL
-  // không ALTER được, DB cũ thiếu cột là stake/settle/findMany gãy P2022 ngay query
-  // đầu tiên (test-db-migrate bắt đúng kịch bản này).
+  // C2 fix (cont) — AutoTrade (book B) on legacy DB also missing stakeAmt: SCHEMA_SQL
+  // cannot ALTER, old DB missing column breaks stake/settle/findMany with P2022 on first query
+  // (test-db-migrate catches this).
   { table: "AutoTrade", column: "stakeAmt", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "stakeAmt" REAL` },
-  // C2 fix — stakeAmt cho 3 sổ A/C/D trên DB ĐÃ TỒN TẠI tạo trước migration
+  // C2 fix — stakeAmt for 3 books A/C/D on DBs ALREADY EXISTING created before migration
   // (DB mới đã có sẵn trong CREATE TABLE; DB cũ thiếu cột là settle/locked gãy).
   { table: "VulcanBook", column: "stakeAmt", ddl: `ALTER TABLE "VulcanBook" ADD COLUMN "stakeAmt" REAL` },
   { table: "WyckoffBook", column: "stakeAmt", ddl: `ALTER TABLE "WyckoffBook" ADD COLUMN "stakeAmt" REAL` },
@@ -175,23 +175,23 @@ async function hardenSqlite(base: PrismaClient): Promise<void> {
       // 0.2.100 — SỬA BÁO HỎNG ẢO: Prisma trả đúng tên cột SQLite là
       // "integrity_check" (chứng thực bằng client thật), KHÔNG phải "integrity"
       // như code cũ đọc → mọi row đều thành "lỗi" với chi tiết trống — DB khỏe
-      // cũng bị gào DATABASE HỎNG sau mỗi lượt build/restart.
+      // cũng bị gào DATABASE CORRUPT sau mỗi lượt build/restart.
       const valOf = (r: Record<string, unknown>): unknown => r.integrity_check ?? r.integrity ?? Object.values(r)[0];
       const bad = rows.filter((r) => String(valOf(r) ?? "") !== "ok");
       if (bad.length > 0) {
         const sample = bad.slice(0, 2).map((r) => String(valOf(r))).join(" | ");
         console.error(
-          `[db] integrity_check — DATABASE HỎNG (${bad.length} lỗi: ${sample}) — backup sẽ thất bại tới khi sửa: ${corruptDbHint(sqliteDbPath() ?? undefined)}`,
+          `[db] integrity_check — DATABASE CORRUPT (${bad.length} lỗi: ${sample}) — backup sẽ thất bại tới khi sửa: ${corruptDbHint(sqliteDbPath() ?? undefined)}`,
         );
       } else {
-        console.warn("[db] integrity_check — ok (WAL + busy_timeout đã bật)");
+        console.warn("[db] integrity_check — ok (WAL + busy_timeout enabled)");
       }
     }
   } catch (e) {
     if (isCorruptDbError(e)) {
-      console.error(`[db] integrity_check — DATABASE HỎNG: ${e instanceof Error ? e.message : String(e)} — ${corruptDbHint(sqliteDbPath() ?? undefined)}`);
+      console.error(`[db] integrity_check — DATABASE CORRUPT: ${e instanceof Error ? e.message : String(e)} — ${corruptDbHint(sqliteDbPath() ?? undefined)}`);
     } else {
-      console.warn(`[db] harden — chưa áp dụng được pragma: ${e instanceof Error ? e.message : String(e)}`);
+      console.warn(`[db] harden — pragma not applied: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 }
@@ -221,8 +221,8 @@ async function backupDatabase(base: PrismaClient): Promise<void> {
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    if (isCorruptDbError(e)) console.error(`[db] backup THẤT BẠI — DB hỏng cần .recover: ${corruptDbHint(sqliteDbPath() ?? undefined)}`);
-    else console.warn(`[db] backup thất bại (không chặn query): ${msg}`);
+    if (isCorruptDbError(e)) console.error(`[db] backup FAILED — DB corrupt, needs .recover: ${corruptDbHint(sqliteDbPath() ?? undefined)}`);
+    else console.warn(`[db] backup failed (non-blocking): ${msg}`);
   }
 }
 

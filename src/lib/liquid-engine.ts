@@ -86,7 +86,7 @@ export function gateLiquidForLong(d: any[], breadth: number | null, interval = "
 
 export function liquidEngineStatus() { return { ..._liquidStatus }; }
 export async function startLiquidEngine(symbols: string[]) {
-  console.log(`[liquid] engine D starting — ${symbols.length} symbol (từ Universe rank) 1d, lev 3, stake 10%, SHORT phân phối`);
+  console.log(`[liquid] engine D starting — ${symbols.length} symbol (from Universe rank) 1d, lev 3, stake 10%, SHORT distribution`);
   if (_liquidTimer) return;
   const scanOnce = async () => {
     const list = liquidSymbolsFromUniverse(symbols);
@@ -128,7 +128,7 @@ export async function startLiquidEngine(symbols: string[]) {
           if (claim.count === 0) continue; // đã đóng ở nhịp khác — không settle lần hai
           const capAfterD = await settleToWallet(marginD, pnlPct).catch((e) => { console.error(`[liquid] SETTLE FAIL ${o.symbol} id=${o.id}: ${e instanceof Error ? e.message : e}`); return 0; });
           console.log(`[liquid] CLOSE ${exitKind.toUpperCase()} ${o.symbol} @ ${mark} · pnl ${pnlPct.toFixed(2)}%`);
-          // D4 — Telegram CLOSE sổ D (fire-and-forget) — sổ D đã có chuỗi vốn +
+          // D4 — Telegram CLOSE book D (fire-and-forget) — book D đã có chuỗi vốn +
           // phí round-trip, nên message đủ 4 dòng như A/C
           void tgSendMessage(
             [

@@ -93,7 +93,7 @@ async function liveStats(): Promise<Body> {
     roiPct: denom > 0 ? (pnl / denom) * 100 : null,
     winRate: wr,
     closed: inc.fills,
-    // Live hiện chỉ mirror sổ B: toàn bộ PnL sàn gán cho B; A/C/D để trống
+    // Live hiện chỉ mirror book B: toàn bộ PnL sàn gán cho B; A/C/D để trống
     books: { A: EMPTY, B: { pnlUsd: pnl, closed: inc.fills, wr }, C: EMPTY, D: EMPTY },
     note: meta.src === "start" ? "PnL since START (exchange)" : "PnL since the automatic baseline (exchange)",
   };

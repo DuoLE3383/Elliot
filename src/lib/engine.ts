@@ -66,6 +66,7 @@ import {
   type ChampRun,
   type ScanRow,
 } from "./autotrade";
+import { sessionOf, sessionOverlap, sessionStats } from "./market";
 import { readAutoState, serialize } from "./autostate";
 import { autopsyBackfill, autopsyClosedTrade, autopsyGate, computeRegime, recentAutopsyLessons, recentFlipLessons } from "./autopsy";
 import { aliasFuturesSymbol, type EngineSettings, type Ticker } from "./types";
@@ -177,7 +178,7 @@ interface EnginePersisted {
    *  notional-weighted average entry; survives restarts via engine.json */
   dca: { id: string; count: number; stake0: number; prices: number[] };
   /** TRAILING STOP — đỉnh/gáy giá tốt nhất seen since entry của vị thế đang mở
-   *  (LONG = đỉnh cao nhất, SHORT = đáy thấp nhất; khởi tạo = entryPrice).
+   *  (LONG = đỉnh cao nhất, SHORT = bottom thấp nhất; khởi tạo = entryPrice).
    *  Sống qua restart nhờ engine.json; đổi lệnh thì reset (xem updateTrail).
    *  0.2.63: kèm bộ thông số trailing ĐÃ KHOÁ cho lệnh đó — act/dist (đề xuất
    *  tự động từ ATR(cặp×khung)×đòn bẩy khi trailAuto, hoặc số thủ công khi
@@ -192,10 +193,10 @@ interface EnginePersisted {
   slPending: SlPending | null;
   /** per-trade SL-confirm - moi lenh cho confirm rieng */
   slPendingById: Record<string, SlPending>;
-  /** 0.2.97 — cờ bật/tắt từng sổ chiến lược (sổ B đi theo cfg.on như cũ).
+  /** 0.2.97 — cờ bật/tắt từng book chiến lược (book B đi theo cfg.on như cũ).
    *  Tắt = không mở lệnh MỚI; vị thế đang mở vẫn được exit bình thường. */
   books: { a: boolean; c: boolean };
-  /** 0.2.97 — LIVE mirror: true = mọi lệnh giấy mở/đóng của sổ B được gửi
+  /** 0.2.97 — LIVE mirror: true = mọi lệnh giấy mở/đóng của book B được gửi
    *  MARKET order thật qua Binance (bảng LiveBook). Chỉ bật bằng liveStart
    *  (yêu cầu key hợp lệ + test OK + xác nhận từ UI); restart giữ nguyên. */
   live: { on: boolean; confirmedAt: number | null };
@@ -597,7 +598,7 @@ async function persistTrainResult(
  *  trailing/BE-stop đưa về (0.2.61 trailing · 0.3.3 runner-trail sau TP1).
  *  0.3.3 — COMBINE CLOSE: lệnh đã qua TP1 partial (p1Pct != null) thì ROI tổng
  *  = p1Share × p1Pct (phần banked tại TP1, SAU PHÍ riêng) + (1−p1Share) × phần
- *  còn lại (SAU PHÍ round-trip riêng) — một lệnh vẫn một dòng sổ, chuỗi vốn
+ *  còn lại (SAU PHÍ round-trip riêng) — một lệnh vẫn một dòng book, chuỗi vốn
  *  capitalBefore/After không phá vỡ. */
 export async function closeTradeDirect(
   id: string,
@@ -621,7 +622,7 @@ export async function closeTradeDirect(
   // ROI SAU PHÍ (0.2.77) — phí mỗi bên tính trên notional nên mức ăn vào ROI
   // = FEE_PCT × lev mỗi bên; lệnh chốt trừ đúng round-trip 2 bên (entry đã
   // trả lúc mở + exit trả ngay lúc này). Thanh lý vẫn −100 (margin đã sạch —
-  // phí chẳng còn gì để trừ); phí cũng không kéo ROI xuống dưới đáy −100.
+  // phí chẳng còn gì để trừ); phí cũng không kéo ROI xuống dưới bottom −100.
   let remPnl = Math.round((movePct * row.leverage - feeRoi(row.leverage)) * 100) / 100;
   // C1 fix — liquidation clamp qua helper chung: movePct đã đánh dấu chiều theo
   // vị thế (dương = lãi) nên thanh lý là movePct <= -100/lev cho CẢ HAI phía.
@@ -644,12 +645,12 @@ export async function closeTradeDirect(
   });
   if (claim.count === 0) return null; // đã đóng ở path khác — KHÔNG settle lần nữa
   // SINGLE LEDGER: close lay S tu row.stakeAmt. Settle sau claim: nếu settle
-  // fail thì lệnh đã closed mà ví thiếu credit → log đỏ + Telegram (thấy ngay,
+  // fail thì lệnh đã closed mà wallet short credit → log đỏ + Telegram (thấy ngay,
   // sửa tay được) thay vì nuốt lỗ im lặng (H4).
   try {
     await settleToWallet(stakeAmt, pnlPct); // settleClose -> B
   } catch (se) {
-    console.error(`[engine] SETTLE FAIL after close ${row.symbol} ${row.side} id=${id} S=${stakeAmt} pnl=${pnlPct}% — ví thiếu ${stakeAmt + (stakeAmt * pnlPct) / 100} USDT: ${se instanceof Error ? se.message : se}`);
+    console.error(`[engine] SETTLE FAIL after close ${row.symbol} ${row.side} id=${id} S=${stakeAmt} pnl=${pnlPct}% — wallet short ${stakeAmt + (stakeAmt * pnlPct) / 100} USDT: ${se instanceof Error ? se.message : se}`);
     if (tgReady()) void tgSendMessage(`⚠️ <b>SETTLE FAIL</b> ${row.symbol} ${row.side} (${exitKind}) — trade closed nhưng ví chưa cộng ${stakeAmt + (stakeAmt * pnlPct) / 100} USDT. Cần repair thủ công.`, "HTML").catch(() => {});
   }
   const updated = await db.autoTrade.findUnique({ where: { id } });
@@ -674,7 +675,7 @@ export async function closeTradeDirect(
   }
 }
 
-// ─── LIVE MIRROR (0.2.97) — sổ giấy quyết định, sàn thật khớp theo ───────────
+// ─── LIVE MIRROR (0.2.97) — book giấy quyết định, sàn thật khớp theo ───────────
 // Hai điểm gọi duy nhất: liveOpen (mỗi db.autoTrade.create: cycleTick +
 // tryFlip) và liveClose (closeTradeDirect — mọi đường đóng đều qua đây: tp/sl/
 // manual/flip/trail). Dry-run luôn chạy; live chỉ là lớp mirror ghi bảng
@@ -808,7 +809,7 @@ async function scanCore(
   const combos = pairs.length * intervals.length;
   const collected: ScanRow[] = [];
   let done = 0;
-  // 0.2.86 — model quét học từ sổ dry-run (best-effort: DB chớp → train thuần kline)
+  // 0.2.86 — model quét học từ book dry-run (best-effort: DB chớp → train thuần kline)
   const tradeMap = await loadTradeLessons();
   report({ progress: { done: 0, total: combos, current: "" }, extra: { workers: pool.parallelism } });
   try {
@@ -842,7 +843,7 @@ async function scanCore(
   // khung giờ đồng thuận → prob/score đội lên, lệch nhau → xả về 0.5 → NEUTRAL
   const blended = confluenceBlend(collected);
   const nBlend = blended.filter((r, i) => r.prob !== collected[i].prob).length;
-  if (nBlend > 0) console.log(`[engine] confluence — ${nBlend}/${blended.length} row ghép phiếu đa khung cùng symbol`);
+  if (nBlend > 0) console.log(`[engine] confluence — ${nBlend}/${blended.length} row merged multi-timeframe votes for same symbol`);
   const ranked = rankRows(blended);
   // champion map — 0.2.86 ROLLING champion: đỉnh AUC trong N run GẦN NHẤT mỗi
   // combo và CHỈ run difficulty 0 đủ tư cách (quét so quét — cùng thang đo;
@@ -1484,6 +1485,24 @@ async function llmGate(
     const timeoutMs = Math.max(15_000, Math.min(180_000, (c.llmTimeoutSec || 90) * 1000));
     // SAME URL resolution as /ai ping — env wins so "Connected" matches review
     const ep = resolveLlmEndpoint({ url: c.llmUrl, model: c.llmModel });
+    const openSessions = sessionOf(Date.now());
+    const overlap = sessionOverlap(Date.now());
+    let pairBull: number | undefined;
+    let pairDrift: number | undefined;
+    let uniScore: number | undefined;
+    let vol7d: number | undefined;
+    let volScore: number | undefined;
+    try {
+      const kl = await fetchKlinesDirect(row.symbol, "1h", 240);
+      const st = sessionStats(kl);
+      const cur = st.find((x) => openSessions.includes(x.key)) ?? st[0];
+      pairBull = cur?.bullPct ?? undefined;
+      pairDrift = cur?.driftPct ?? undefined;
+      const uni = scorePair(row.symbol, kl);
+      uniScore = uni.score;
+      vol7d = uni.quoteVolume7d;
+      volScore = uni.volScore;
+    } catch {}
     const verdict = await llmReview(
       ep.url,
       ep.model,
@@ -1510,6 +1529,13 @@ async function llmGate(
         gatePassed: true, // caller already passed gate + noise band
         track,
         ...(row.champAuc ? { champAuc: row.champAuc, champAcc: row.champAcc } : {}),
+        sessionOpen: openSessions.join("+"),
+        sessionOverlap: overlap,
+        sessionBullPct: pairBull,
+        sessionDriftPct: pairDrift,
+        universeScore: uniScore,
+        quoteVolume7d: vol7d,
+        volScore: volScore,
         lessons: lessons.length > 0 ? lessons : undefined,
         flipLessons: flipLessons.length > 0 ? flipLessons : undefined,
       },
@@ -1569,7 +1595,7 @@ function applyAgentPreset(cfg: any): any {
   const id = (cfg?.agent || "HERCULES") as AgentId;
   if (id === "OLYMPUS") return cfg; // OLYMPUS locked — chưa map, giữ cfg hiện tại
   const pr = AGENT_PRESETS[id] || AGENT_PRESETS.HERCULES;
-  // Giữ runTf user đã bật/tắt — preset Agent không được ghi đè TF
+  // Giữ runTf user enabled/tắt — preset Agent không được ghi đè TF
   return { ...cfg, ...pr, runTf: cfg?.runTf?.length ? cfg.runTf : [...pr.runTf] };
 }
 
@@ -1745,8 +1771,8 @@ async function cycleTick(): Promise<void> {
     // then the chase guard rejects same-side re-entries until price has reversed
     // back through the level that stopped us ("SL xong vào lại giá cao hơn" → hết)
     const tickers = await getTickers().catch(() => ({}) as Record<string, Ticker>);
-    // COMBO MEMORY (0.2.86) — combo đang thua streak dài / net ROI cửa sổ gần
-    // nhất quá âm bị tạm loại: AUC/ACC không đo được hiệu quả live, sổ dry-run
+    // COMBO MEMORY (0.2.86) — combo đang thua streak dài / net ROI cửa book gần
+    // nhất quá âm bị tạm type: AUC/ACC không đo được hiệu quả live, book dry-run
     // mới là sự thật. Knob MEM_* chỉnh runtime trên /ai (0 = tắt tầng đó).
     const memCfg = {
       loseStreak: pval("MEM_LOSE_STREAK", MEM_LOSE_STREAK),
@@ -1762,7 +1788,7 @@ async function cycleTick(): Promise<void> {
     // ── WYCKOFF PRE-FILTER — quét trước, không chặn sau ──
     // C Wyckoff là cổng vào: LONG nào không có Spring/SOS ở nến ngày thì loại
     // ngay khỏi cands, khỏi tốn công tính SL/TP dyn + noise + LLM.
-    // SHORT không đụng (sổ B SHORT đang net +45%). A Vulcan chỉ fallback khi
+    // SHORT không đụng (book B SHORT đang net +45%). A Vulcan chỉ fallback khi
     // cands rỗng sau pre-filter — không chạy song song với B.
     // TP/SL/Trail/Flip/UT là Execution chung — A/B/C đều dùng chung.
     {
@@ -1837,7 +1863,7 @@ async function cycleTick(): Promise<void> {
         ? ` · floor score≥${fl.minScore} AUC≥${fl.minAuc.toFixed(2)} ACC≥${fl.minAcc}%`
         : "";
       if (cands.length === 0 && rows.length > 0) {
-        console.log(`[engine] 0 combo tradeable — ${rows.length} dòng scan${whyTag}`);
+        console.log(`[engine] 0 combo tradeable — ${rows.length} scan rows${whyTag}`);
       }
       v.lastCycleStatus =
         waitingForScanPrice
@@ -1951,11 +1977,11 @@ async function cycleTick(): Promise<void> {
         }
       } catch (e) { console.log(`[engine] BTC trend filter error ${best.symbol} - fail-open`, e); }
     }
-    // 2.4b) WYCKOFF GATE (0.2.96) — cổng cấu trúc cho lệnh LONG sổ B. Port ĐÚNG
+    // 2.4b) WYCKOFF GATE (0.2.96) — cổng cấu trúc cho lệnh LONG book B. Port ĐÚNG
     // ngưỡng đã walk-forward verify trên nến ngày crypto (07/11): LONG chỉ vào
     // khi có range tích luỹ hợp lệ + Spring/SOS ở nến ngày đã đóng + breadth
     // ≥ ngưỡng; Upthrust (thủng đỉnh rồi đóng lại dưới đỉnh) bị veto. SHORT
-    // không đụng — sổ B SHORT đang net +45% ROI, không phá cái đang chạy tốt.
+    // không đụng — book B SHORT đang net +45% ROI, không phá cái đang chạy tốt.
     // Data lỗi → fail-open (gate không được giết engine), lý do ghi rõ log.
     if (best.bias === "LONG") {
       const wyUniverse = [...new Set([...p.pairs, ...(v.scan?.rows ?? []).map((r) => r.symbol)])];
@@ -2077,7 +2103,7 @@ async function cycleTick(): Promise<void> {
     }
     if (stakeUsed < c.riskPct) {
       console.log(
-        `[engine] stake ${c.riskPct}% → ${stakeUsed}% (${strong ? `trần RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}%` : `score ${best.score} < ngưỡng mạnh ${c.minScore + tierExtra} — tier nền ${tierMin}%`})`,
+        `[engine] stake ${c.riskPct}% → ${stakeUsed}% (${strong ? `cap RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}%` : `score ${best.score} < ngưỡng mạnh ${c.minScore + tierExtra} — tier nền ${tierMin}%`})`,
       );
     }
     // SINGLE LEDGER: tru stake THAT truoc khi create - neu khong tru thi dong cong lai stake ma
@@ -2254,7 +2280,7 @@ async function tryFlip(open: AutoTradeRow, row: ScanRow, price: number): Promise
   // RISK ENVELOPE — flip cam stake ĐÃ KẸP trần như lệnh thường (một nguồn)
   const stakeUsed = clampStake(c.riskPct);
   if (stakeUsed < c.riskPct) {
-    console.log(`[engine] stake (flip) ${c.riskPct}% → ${stakeUsed}% (trần RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}%)`);
+    console.log(`[engine] stake (flip) ${c.riskPct}% → ${stakeUsed}% (cap RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}%)`);
   }
   // SINGLE LEDGER (flip): lenh cu da settle o buoc truoc, gio tru stake lenh moi THAT
   // H2 — flip cũng hoàn stake nếu create fail (cùng cơ chế với luồng mở thường)
@@ -2346,7 +2372,7 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
   const stake0Env = dcaSt.stake0 || open.stakePct || c.riskPct;
   if (!allowDcaAdd(open.stakePct ?? c.riskPct, stake0Env)) {
     console.info(
-      `[engine] DCA ${open.symbol} ${open.interval} bỏ: tổng stake ${((open.stakePct ?? c.riskPct) + stake0Env).toFixed(2)}% vượt trần RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}% — để SL làm việc`,
+      `[engine] DCA ${open.symbol} ${open.interval} bỏ: tổng stake ${((open.stakePct ?? c.riskPct) + stake0Env).toFixed(2)}% vượt cap RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}% — để SL làm việc`,
     );
     return false;
   }
@@ -2388,7 +2414,7 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
     SDca = await stakeFromWallet(stake0);
     if (!(SDca > 0)) {
       dcaSt.count = count; // không đủ Free để bù — hoàn tác đếm, lần sau thử lại
-      console.info(`[engine] DCA ${open.symbol} ${open.interval} bỏ: Free không đủ stake bù ${stake0}%`);
+      console.info(`[engine] DCA ${open.symbol} ${open.interval} skip: Free insufficient for DCA stake ${stake0}%`);
       return false;
     }
     const updated = await db.autoTrade.update({
@@ -2411,7 +2437,7 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
     return true;
   } catch (e) {
     dcaSt.count = count; // DB lỗi → hoàn tác, để lần sau thử lại đúng số
-    if (SDca > 0) await settleToWallet(SDca, 0).catch((re) => console.error(`[engine] DCA REFUND FAIL ${open.symbol} S=${SDca}: ${re instanceof Error ? re.message : re}`)); // H2 — hoàn stake bù khi update fail
+    if (SDca > 0) await settleToWallet(SDca, 0).catch((re) => console.error(`[engine] DCA REFUND FAIL ${open.symbol} S=${SDca}: ${re instanceof Error ? re.message : re}`)); // H2 — refund DCA stake on update fail
     console.error(`[engine] DCA failed: ${e instanceof Error ? e.message : e}`);
     return false;
   } finally {
@@ -2533,12 +2559,12 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
       // Trail trigger = mark cham stop, fill = last (khong fill bang stop ly thuyet)
       return { closed: await closeTradeDirect(open.id, mark, TRAIL_KIND, last), kind: TRAIL_KIND };
     }
-    // ratchet khoá lời — CHỈ TĂNG, state nằm trên ROW (restart an toàn)
+    // ratchet lock profit — CHỈ TĂNG, state nằm trên ROW (restart an toàn)
     const lock = trailRatchet(trail, Math.max(0, move1x), c.runnerTrailLock);
     if (lock > trail) {
       try {
         await db.autoTrade.update({ where: { id: open.id }, data: { trailPct: lock } });
-        console.log(`[engine] RUNNER trail ${open.symbol} ${open.interval} — khoá lời ${lock.toFixed(2)}% (từ ${trail.toFixed(2)}%)`);
+        console.log(`[engine] RUNNER trail ${open.symbol} ${open.interval} — lock profit ${lock.toFixed(2)}% (từ ${trail.toFixed(2)}%)`);
       } catch {
         // ghi hụt — nhịp kế tiếp ratchet lại từ mức cũ
       }
@@ -2725,7 +2751,7 @@ export function syncEngine(input: {
   settings?: Partial<EngineSettings>;
   pairs?: string[];
   leverage?: number;
-  /** 0.2.97 — bật/tắt sổ A / sổ C (sổ B theo cfg.on) */
+  /** 0.2.97 — bật/tắt book A / book C (book B theo cfg.on) */
   books?: { a?: boolean; c?: boolean };
 }): void {
   const { p } = eng();
@@ -2797,7 +2823,7 @@ export function engineSnapshot(): {
   /** 0.2.97 — cờ chiến lược A/C + trạng thái LIVE mirror */
   books: { a: boolean; c: boolean };
   live: { on: boolean; confirmedAt: number | null; keys: boolean };
-  /** 0.2.97 — trạng thái sổ C Wyckoff (breadth %, dòng trạng thái tick cuối) */
+  /** 0.2.97 — trạng thái book C Wyckoff (breadth %, dòng trạng thái tick cuối) */
   wyckoff: { breadth: number | null; status: string; tickAt: number };
   /** tổng tín hiệu tích luỹ per combo `SYM|TF` (bảng SignalTotal — 0.2.32) */
   signalTotals: Record<string, number>;
@@ -2940,10 +2966,10 @@ export async function startEngineScheduler(): Promise<void> {
   }
   loadEngine();
 
-  // Sổ C — phễu Wyckoff gốc (0.2.97): tick riêng 20 phút trên nến ngày, độc
-  // lập cycle sổ B. Sổ A (Vulcan) đã tự start ở instrumentation lúc boot.
+  // Sổ C — funnel Wyckoff gốc (0.2.97): tick riêng 20 phút trên nến ngày, độc
+  // lập cycle book B. Sổ A (Vulcan) đã tự start ở instrumentation lúc boot.
   startWyckoffEngine();
-  startLiquidEngine([...UNIVERSE]); // D Liquid — SHORT phân phối, cùng Universe với C
+  startLiquidEngine([...UNIVERSE]); // D Liquid — SHORT distribution, cùng Universe với C
 
   // train/broadcast-verdict snapshots for GET /api/engine — warm now, refresh every minute
   void trainSnapshot();
@@ -3072,8 +3098,8 @@ export async function startEngineScheduler(): Promise<void> {
   const evWatchIv = setInterval(() => void runEvolveWatchNow(), 30 * 60_000);
   evWatchIv.unref?.();
 
-  // 0.2.93 — sổ A (Vulcan/DonchianBreakout port): engine riêng bảng VulcanBook,
-  // bám nến 15m, KHÔNG đụng chuỗi vốn sổ B. VULCAN_A=0 để tắt.
+  // 0.2.93 — book A (Vulcan/DonchianBreakout port): engine riêng bảng VulcanBook,
+  // bám nến 15m, KHÔNG đụng chuỗi vốn book B. VULCAN_A=0 để tắt.
   try {
     startVulcanEngine([...UNIVERSE]);
   } catch (e) {

@@ -153,7 +153,7 @@ export const EDITABLE: ParamMeta[] = [
   { key: "SIBLING_DISCOUNT", group: "Champion–challenger", type: "number", def: SIBLING_DISCOUNT, min: 0, max: 1, step: 0.05, note: "Vote weight of other timeframes. Higher = stronger consensus boost, more double-counting risk." },
   { key: "CONF_W", group: "Champion–challenger", type: "number", def: CONF_W, min: 0, max: 30, step: 1, int: true, note: "Weight of the confidence term in scoreOf. Lower it if Prob looks inflated." },
   { key: "REGRESS_EPS", group: "Champion–challenger", type: "number", def: REGRESS_EPS, min: 0, max: 0.1, step: 0.01, note: "AUC drop vs the combo champion that marks a retrain as a regression." },
-  // 0.2.86 — champion ROLLING theo cửa sổ + memory cổ combo đang chảy máu +
+  // 0.2.86 — champion ROLLING theo cửa book + memory cổ combo đang chảy máu +
   // stake theo tin cậy: ba vòng phản hồi làm train/xgb TÁC DỤNG vào lệnh kế.
   { key: "CHAMP_WINDOW", group: "Champion–challenger", type: "number", def: CHAMP_WINDOW, min: 0, max: 100, step: 1, int: true, unit: "runs", note: "Rolling champion: the gate compares a fresh scan against the best difficulty-0 run of the LAST N runs of that combo (scan-vs-scan, same measuring scale). A lucky old train can no longer lock a combo forever. 0 = legacy all-time champion." },
   { key: "MEM_LOSE_STREAK", group: "Champion–challenger", type: "number", def: MEM_LOSE_STREAK, min: 0, max: 15, step: 1, int: true, unit: "losses", note: "Combo memory: skip combos whose newest consecutive dry-run losses ≥ this — a combo losing 4 in a row is out of regime, do not feed it another trade. 0 = off." },
@@ -216,7 +216,7 @@ export const EDITABLE: ParamMeta[] = [
   { key: "RISK_MAX_LEV", group: "Flip / SL-TP", type: "number", def: RISK_MAX_LEV, min: 0, max: 125, step: 1, int: true, unit: "×", note: "Leverage ceiling: the engine clamps its effective leverage to this at load and on every browser sync (audit 04/11 recommended ×3-5 — at ×10 a 4% adverse move is −40% ROI and round-trip taker fees eat ~1% per trade). Open positions keep the leverage they were opened with. 0 = off." },
   { key: "RR_TP_RATIO", group: "Flip / SL-TP", type: "number", def: RR_TP_RATIO, min: 1, max: 2.5, step: 0.1, unit: ":1", note: "Book-B dyn TP = SL × this (was hardcoded 1.4 before 0.3.0). Raise = winners sized bigger vs risk (needs WR to hold); lower = take profits sooner. Tune-2 level-2 proposals write this same key." },
   { key: "RISK_MAX_STAKE", group: "Flip / SL-TP", type: "number", def: RISK_MAX_STAKE, min: 10, max: 50, step: 0.5, unit: "%", note: "Total-stake ceiling for the single open position: entries are clamped to this share of equity, and DCA adds that would push the committed stake past the roof are rejected (averaging down at full size is martingale). Audit 04/11: stake 10% × lev 10 × dcaMax 2 ≈ 300% notional — now stake ≤ 3% by default means liquidation costs at most 3% of equity. 0 = off." },
-  // Wyckoff gate (0.2.96) — cổng cấu trúc LONG sổ B, port ĐÚNG ngưỡng đã
+  // Wyckoff gate (0.2.96) — cổng cấu trúc LONG book B, port ĐÚNG ngưỡng đã
   // walk-forward verify trên nến ngày crypto (scripts/verify-wyckoff-crypto.py):
   // gate Spring|SOS + breadth≥50 = +3.87%/58.7% vs baseline −0.14%/45.6%.
   { key: "WYCKOFF_GATE", group: "Wyckoff gate", type: "bool", def: WYCKOFF_GATE, note: "Structural Wyckoff gate for BOOK-B LONG entries: a LONG only opens inside a valid 90-day trading range with a Spring/SOS trigger on the last closed daily candle and market breadth ≥ WY_BREADTH_MIN. Shorts are untouched. Fail-open on data errors. Off = 0.2.95 behavior." },
@@ -230,10 +230,10 @@ export const EDITABLE: ParamMeta[] = [
   { key: "WY_BREADTH_MIN", group: "Wyckoff gate", type: "number", def: WY_BREADTH_MIN, min: 0, max: 100, step: 5, int: true, unit: "%", note: "Regime gate: % of universe symbols with daily close ≥ MA20 must be ≥ this for LONG (verified 50 — below it SOS made −1.77% vs +7.10% above)." },
   { key: "WY_UPTHRUST_VETO", group: "Wyckoff gate", type: "bool", def: WY_UPTHRUST_VETO, note: "L5 veto: the last daily pierced above range resistance and closed back under it (failed breakout) — block LONGs that would chase it." },
   { key: "WY_BREADTH_TTL_MS", group: "Wyckoff gate", type: "number", def: WY_BREADTH_TTL_MS, min: 5, max: 240, step: 5, int: true, scale: 60_000, unit: "min", note: "Breadth cache TTL — each refresh fetches 1d×25 candles per universe symbol (≤40 symbols)." },
-  // Tune-2 "nâng cấp cấp 2" (0.3.0) — đúng 2 nhóm núm RR + quality floor của sổ
-  // A (Vulcan) và sổ C (Wyckoff gốc); sổ B dùng RR_TP_RATIO (nhóm Flip / SL-TP)
+  // Tune-2 "nâng cấp cấp 2" (0.3.0) — đúng 2 nhóm núm RR + quality floor của book
+  // A (Vulcan) và book C (Wyckoff gốc); book B dùng RR_TP_RATIO (nhóm Flip / SL-TP)
   // và bộ ba minScore/minAuc/minAcc của Auto panel. Đề xuất tự động sinh từ số
-  // thật của từng sổ (GET /api/tune2) — áp một núm ở đây cũng chính là áp đề xuất.
+  // thật của từng book (GET /api/tune2) — áp một núm ở đây cũng chính là áp đề xuất.
   { key: "VUL_ATR_STOP_MULT", group: "Books A/C · RR & floor", type: "number", def: VUL_ATR_STOP_MULT, min: 1.2, max: 3, step: 0.1, unit: "×ATR", note: "Book A (Vulcan) stop distance: stop = entry ∓ mult × ATR. Smaller = tighter stop = higher effective R:R but more stop-outs. Applies to NEW trades only — an open position keeps the stop it was opened with." },
   { key: "VUL_VOL_FACTOR", group: "Books A/C · RR & floor", type: "number", def: VUL_VOL_FACTOR, min: 1, max: 3, step: 0.1, unit: "×volMA20", note: "Book A quality floor: breakout volume must be ≥ volMA20 × this. Higher = fewer but stronger breakouts (filters no-liquidity pushes)." },
   { key: "WYC_EXIT_SL_PCT", group: "Books A/C · RR & floor", type: "number", def: WYC_EXIT_SL_PCT, min: 3, max: 12, step: 0.5, unit: "%", note: "Book C (Wyckoff) structural stop: accumulation-low − this %. Smaller = tighter structural stop = higher R:R but earlier stop-outs. Applies to newly armed stops." },

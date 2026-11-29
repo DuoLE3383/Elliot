@@ -1,14 +1,14 @@
-// ─── /api/tune2 — "NÂNG CẤP CẤP 2": đề xuất RR + Quality floor cho 3 sổ ──────
+// ─── /api/tune2 — "NÂNG CẤP CẤP 2": đề xuất RR + Quality floor cho 3 book ──────
 // GET              → đề xuất ĐÃ LƯU (db/tune2-proposal.json; lần đầu tự tính từ
-//                    số thật của cả ba sổ) + giá trị đang hiệu lực của các núm.
+//                    số thật của cả ba book) + giá trị đang hiệu lực của các núm.
 //                    File có sẵn thì KHÔNG đụng DB — GET luôn nhẹ, không đốt DB
 //                    (bài học vụ integrity_check: poll không được quét DB).
 // POST refresh     → đo lại từ DB + sinh lại đề xuất (giữ trạng thái applied/
 //                    dismissed của cùng param), lưu file.
-// POST apply {book}→ ÁP các đề xuất pending của MỘT sổ: setOverride cho núm
+// POST apply {book}→ ÁP các đề xuất pending của MỘT book: setOverride cho núm
 //                    runtime (RR_TP_RATIO, VUL_*, WYC_*), syncEngine cho floor
-//                    sổ B (minScore/minAuc/minAcc); đánh dấu applied trong file.
-// POST dismiss {book} → bỏ qua các đề xuất pending của sổ đó (giữ file để xem lại).
+//                    book B (minScore/minAuc/minAcc); đánh dấu applied trong file.
+// POST dismiss {book} → bỏ qua các đề xuất pending của book đó (giữ file để xem lại).
 
 import { NextResponse } from "next/server";
 import {
@@ -27,9 +27,9 @@ export const dynamic = "force-dynamic";
 
 const asBook = (v: unknown): BookId | null => (v === "a" || v === "b" || v === "c" ? v : null);
 
-/** Áp MỘT item. Trả về cfg patch sổ B (nếu có) để client đồng bộ localStorage. */
+/** Áp MỘT item. Trả về cfg patch book B (nếu có) để client đồng bộ localStorage. */
 function applyItem(item: Tune2Item): Record<string, number> {
-  // floor sổ B — sống trong cfg engine, KHÔNG phải param override
+  // floor book B — sống trong cfg engine, KHÔNG phải param override
   if (item.book === "b" && item.kind === "floor") {
     const cfg: Record<string, number> = {};
     if (item.param === "minScore" && item.to !== item.from) cfg.minScore = item.to;
