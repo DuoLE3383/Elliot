@@ -1303,7 +1303,7 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
   const opened = st.trades.filter((x) => new Date(x.entryTime).getTime() >= sinceMs);
   const wins = recent.filter((x) => (x.pnlPct ?? 0) > 0).length;
   const net = recent.reduce((a, x) => a + (x.pnlPct ?? 0), 0); // tong ROI-margin, KHONG phai Equity ROI
-  const pnlParts = recent.map((x) => { const b = Number((x as any).capitalBefore); const e = Number((x as any).capitalAfter); return Number.isFinite(b) && Number.isFinite(e) ? e - b : null; });
+  const pnlParts = recent.map((x) => { const b = Number((x as any).capitalBefore); const e = Number((x as any).capitalAfter); if (Number.isFinite(b) && Number.isFinite(e)) return e - b; const stake = Number((x as any).stakeAmt); const pct = Number((x as any).pnlPct); if (Number.isFinite(stake) && Number.isFinite(pct)) return stake * pct / 100; return null; }); // TG only: capital None -> fallback stakeAmt x pnlPct, UI khong doi
   const pnlUsd: number = pnlParts.reduce((a: number, v) => a + (v ?? 0), 0);
   const pnlTxt = pnlParts.some((v) => v != null) ? `PnL <b>${pnlUsd >= 0 ? "+" : ""}${pnlUsd.toFixed(2)} USDT</b>` : "PnL —";
   const wr = recent.length ? `${Math.round((wins / recent.length) * 100)}%` : "—";
@@ -1328,7 +1328,7 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
     `${agentIcon} Agent: <b>${agentId}</b> · Risk ${ag[0]}% · ${floor ? `Gate ${floor.src}: Score ${floor.minScore} / AUC ${floor.minAuc.toFixed(2)} / ACC ${floor.minAcc}%` : "Gate: see /ai"} · Runner ${runnerTxt}`,
     DIGEST_HR,
     `📊 <b>${capLabel}</b>: ${opened.length} opened · ${recent.length} closed · WR <b>${wr}</b>${eqTxt2} · ${roi} · ${pnlTxt}`,
-    `💰 Book B balance <b>${eq}</b> USDT · ${st.stats.closed} closed all-time${st.open ? " · 1 open" : ""} · WR ${st.stats.closed ? `${st.stats.winRate.toFixed(2)}%` : "—"}`,
+    `💰 BALANCE <b>${eq}</b> USDT · ${st.stats.closed} closed all-time${st.open ? " · 1 open" : ""} · WR ${st.stats.closed ? `${st.stats.winRate.toFixed(2)}%` : "—"}`,
   ];
   const best = (st.byCombo ?? []).filter((c) => c.closed >= 3).sort((a, b) => b.winRate - a.winRate)[0];
   if (best && recent.length > 0) lines.push(`🏆 Best: <b>#${baseSym(best.symbol)}</b> ${best.interval} · WR ${best.winRate.toFixed(2)}% (${best.closed} trades)`);
