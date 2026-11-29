@@ -712,7 +712,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
   // ─── 7. Auto history ──────────────────────────────────────────────────────
   const hist = await safe("hist", async () => {
     const rows = await db.autoTrade.findMany({
-      select: { status: true, exitKind: true, pnlPct: true, exitTime: true, symbol: true, interval: true, side: true, capitalBefore: true, stakePct: true, capitalAfter: true, entryTime: true, leverage: true, entryPrice: true, exitPrice: true },
+      select: { status: true, exitKind: true, pnlPct: true, exitTime: true, symbol: true, interval: true, side: true, capitalBefore: true, stakePct: true, capitalAfter: true, entryTime: true, leverage: true, entryPrice: true, exitPrice: true, stakeAmt: true },
       orderBy: { createdAt: "desc" },
       take: 2000,
     });
@@ -730,8 +730,8 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     const last7d = closed.filter((r) => r.exitTime && now - new Date(r.exitTime).getTime() < 7 * 86_400_000).length;
     // Hourly and daily breakdown: PNL USD from margin times ROI, PNL pct from totals
     const pnlUsdOf = (r: typeof closed[number]) => {
-      if (r.capitalBefore != null && r.stakePct != null && r.pnlPct != null) return ((r.capitalBefore * r.stakePct) / 100) * (r.pnlPct / 100);
-      if (r.capitalAfter != null && r.capitalBefore != null) return r.capitalAfter - r.capitalBefore;
+      const s = Number((r as any).stakeAmt ?? 0);
+      if (s > 0 && r.pnlPct != null) return s * (r.pnlPct / 100);
       return 0;
     };
     const hourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", hour12: false });
@@ -753,7 +753,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
         if ((r.pnlPct ?? 0) > 0) g.wins += 1;
         g.sumPnlPct += r.pnlPct ?? 0;
         g.sumUsd += pnlUsdOf(r);
-        if (r.capitalBefore != null && r.stakePct != null) g.margin += (r.capitalBefore * r.stakePct) / 100;
+        if (Number((r as any).stakeAmt ?? 0) > 0) g.margin += Number((r as any).stakeAmt);
         m.set(k, g);
       }
       return m;
@@ -773,7 +773,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
       if ((r.pnlPct ?? 0) > 0) g.wins += 1;
       g.sumPnlPct += r.pnlPct ?? 0;
       g.sumUsd += pnlUsdOf(r);
-      if (r.capitalBefore != null && r.stakePct != null) g.margin += (r.capitalBefore * r.stakePct) / 100;
+      if (Number((r as any).stakeAmt ?? 0) > 0) g.margin += Number((r as any).stakeAmt);
       inner.set(h, g);
     }
     const toBarItems = (m: Map<string, HistGroup>) => [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([label, g]) => {
@@ -785,7 +785,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     const hourItems = toBarItems(byHourMap);
     const dayItems = toBarItems(byDayMap);
     const totalUsd = closed.reduce((a, r) => a + pnlUsdOf(r), 0);
-    const totalMargin = closed.reduce((a, r) => a + (r.capitalBefore != null && r.stakePct != null ? (r.capitalBefore * r.stakePct) / 100 : 0), 0);
+    const totalMargin = closed.reduce((a, r) => a + (Number((r as any).stakeAmt ?? 0) > 0 ? Number((r as any).stakeAmt) : 0), 0);
     const totalPnlPct = totalMargin > 0 ? (totalUsd / totalMargin) * 100 : null;
     // PnL 20 lệnh đóng gần nhất (cũ → mới) — client vẽ cột xanh/đỏ
     // (0.2.91) mỗi cột kèm chi tiết hover: phía · kiểu đóng + thời điểm
@@ -884,10 +884,10 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     // thêm cột Volume vào cuối row; khóa là phần tử đầu của row
     const withVol = (rows: any[][], m: Map<string, number>) =>
       rows.map((row) => [...row, Math.round(m.get(String(row[0])) ?? 0).toLocaleString("en-US")]);
-    if (byHourMap.size > 0) charts.push({ kind: "table", columns: ["Hour", "Trades", "Win rate", "Avg PNL %", "Total PNL %", "PNL $", "Volume"], rows: withVol(toTableRows(byHourMap), volMap(hourKey)), hint: "Trade history by closing hour (Asia/Ho_Chi_Minh). PNL USD equals capitalBefore times stakePct times pnlPct." });
+    if (byHourMap.size > 0) charts.push({ kind: "table", columns: ["Hour", "Trades", "Win rate", "Avg PNL %", "Total PNL %", "PNL $", "Volume"], rows: withVol(toTableRows(byHourMap), volMap(hourKey)), hint: "Trade history by closing hour (Asia/Ho_Chi_Minh). PNL USD equals stakeAmt times pnlPct." });
     const byDayDetails: Record<string, Array<Array<string>>> = {};
     for (const entry of byDayHourMap.entries()) { const day = entry.at(0) as string; const inner = entry.at(1) as Map<string, HistGroup>; byDayDetails[day] = withVol(toTableRows(inner), volByDayHour.get(day) ?? new Map()); }
-    if (byDayMap.size > 0) charts.push({ kind: "table", columns: ["Day", "Trades", "Win rate", "Avg PNL %", "Total PNL %", "PNL $", "Volume"], rows: withVol(toTableRows(byDayMap), volMap(dayKey)), details: byDayDetails, hint: "Trade history by closing day (Asia/Ho_Chi_Minh). PNL USD equals capitalBefore times stakePct times pnlPct." });
+    if (byDayMap.size > 0) charts.push({ kind: "table", columns: ["Day", "Trades", "Win rate", "Avg PNL %", "Total PNL %", "PNL $", "Volume"], rows: withVol(toTableRows(byDayMap), volMap(dayKey)), details: byDayDetails, hint: "Trade history by closing day (Asia/Ho_Chi_Minh). PNL USD equals stakeAmt times pnlPct." });
     return {
       state: (unlabeled > 0 ? "warn" : "ok") as StatState,
       note:
@@ -903,7 +903,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
         // TP nhiều hơn SL xanh, ngược lại đỏ — bằng nhau thì teal
         { k: "TP / SL", v: `${kinds.tp} / ${kinds.sl}`, sub: `flip ${kinds.flip} · tay ${kinds.manual}`, tone: kinds.tp > kinds.sl ? "ok" : kinds.tp < kinds.sl ? "bad" : "info" },
         { k: "Trail", v: String(kinds.trail), sub: "Price returned to the trailing stop; separate from the original stop loss.", tone: "info", hint: "Trailing-stop closes. Separate from SL.",},
-        { k: "Total PNL USD", v: `${totalUsd >= 0 ? "+" : ""}$${totalUsd.toFixed(2)}`, sub: totalPnlPct != null ? `total ${totalPnlPct >= 0 ? "+" : ""}${totalPnlPct.toFixed(2)}% on margin` : undefined, tone: (totalUsd > 0 ? "ok" : totalUsd < 0 ? "bad" : "dim") as StatTone, hint: "Sum of PNL USD across closed trades. PNL USD equals capitalBefore times stakePct times pnlPct." },
+        { k: "Total PNL USD", v: `${totalUsd >= 0 ? "+" : ""}$${totalUsd.toFixed(2)}`, sub: totalPnlPct != null ? `total ${totalPnlPct >= 0 ? "+" : ""}${totalPnlPct.toFixed(2)}% on margin` : undefined, tone: (totalUsd > 0 ? "ok" : totalUsd < 0 ? "bad" : "dim") as StatTone, hint: "Sum of PNL USD across closed trades. PNL USD equals stakeAmt times pnlPct." },
         ...(avg != null ? [{ k: "Avg ROI", v: `${avg >= 0 ? "+" : ""}${avg.toFixed(2)}%`, tone: (avg > 0 ? "ok" : avg < 0 ? "bad" : "dim") as StatTone, hint: "Mean ROI across all closed trades — the expectancy per trade before compounding.",}] : []),
         ...(best != null ? [{ k: "Best / worst", v: `+${best.toFixed(2)}% / ${worst ?? 0}%`, tone: "info" as StatTone, hint: "Best and worst single-trade ROIs ever recorded — the tail risk you survived.",}] : []),
         { k: "Last 7 days", v: `${last7d} closed trades`, tone: "info", hint: "Trades closed in the past 7 days — recent activity level of the engine.",},
