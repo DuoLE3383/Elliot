@@ -140,7 +140,7 @@ export const msgClose = (r: AutoTradeRow, closed: number, winRate: number, netPn
     `💰 ${balanceLine(balBefore, balAfter)}`,
     "",
     ...(slip > 0 ? [`⚠ Slippage +${slip.toFixed(2)}% price — exit ${fmtPrice(exP)} went past SL ${fmtPrice(slP)}`, ""] : []),
-    `📈 Track record (all books): ${closed} trades · Win rate ${winRate.toFixed(2)}% · Net ROI ${netPnlPct >= 0 ? "+" : ""}${netPnlPct.toFixed(2)}%`,
+    `📈 Track record (Book B only — khong gop Vulcan/Wyckoff/Liquid): ${closed} trades · Win rate ${winRate.toFixed(2)}% · Net ROI ${netPnlPct >= 0 ? "+" : ""}${netPnlPct.toFixed(2)}%`,
   ].join("\n");
 }
 

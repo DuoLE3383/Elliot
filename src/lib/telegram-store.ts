@@ -251,7 +251,7 @@ function withHashtags(text: string): string {
 export async function tgSendMessage(
   text: string,
   parseMode?: "HTML",
-  opts?: { dedupeKey?: string; dedupe?: boolean },
+  opts?: { dedupeKey?: string; dedupe?: boolean; replyMarkup?: any },
 ): Promise<{ ok: boolean; deduped?: boolean; detail?: string }> {
   text = withHashtags(text);
   const chat = effectiveChatId();
@@ -266,6 +266,7 @@ export async function tgSendMessage(
       text,
       parse_mode: parseMode,
       disable_web_page_preview: true,
+      ...(opts?.replyMarkup ? { reply_markup: opts.replyMarkup } : {}),
     });
     return r.detail ? { ok: false, detail: r.detail } : { ok: true };
   });
@@ -400,4 +401,12 @@ export function popConnectLink(secret: string): { token: string; bot: string | n
   delete s.connect;
   writeTgStore(s);
   return { token: c.token, bot: c.bot, verified: c.verified };
+}
+
+/** Inline keyboard chuan cho Elliott: Train / Balance / ROI / Audit — callback_query xu ly o /api/telegram/webhook */
+export function tgMainKeyboard() {
+  return { inline_keyboard: [
+    [{ text: '🧠 Train', callback_data: 'tg_train' }, { text: '💰 Balance', callback_data: 'tg_balance' }],
+    [{ text: '📈 ROI', callback_data: 'tg_roi' }, { text: '🔍 Audit', callback_data: 'tg_audit' }],
+  ]};
 }
