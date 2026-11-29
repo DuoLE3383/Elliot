@@ -127,16 +127,17 @@ export async function measureTune2Books(): Promise<{ books: Record<BookId, Tune2
     }
   };
   out.a = await one(async () => {
-    const rows = await db.vulcanBook.findMany({ where: { status: "closed" }, select: { side: true, roePct: true, capitalBefore: true, capitalAfter: true } });
-    return toTune2Stats(statsFromRois(rows.map((r) => ({ side: r.side, roi: r.roePct, capitalBefore: r.capitalBefore, capitalAfter: r.capitalAfter }))));
+    // L-N4: capitalBefore/After đã chết (không còn ghi) — statsFromRois bỏ qua; bỏ khỏi select.
+    const rows = await db.vulcanBook.findMany({ where: { status: "closed" }, select: { side: true, roePct: true } });
+    return toTune2Stats(statsFromRois(rows.map((r) => ({ side: r.side, roi: r.roePct }))));
   });
   out.b = await one(async () => {
-    const rows = await db.autoTrade.findMany({ where: { status: "closed" }, select: { side: true, pnlPct: true, capitalBefore: true, capitalAfter: true } });
-    return toTune2Stats(statsFromRois(rows.map((r) => ({ side: r.side, roi: r.pnlPct, capitalBefore: r.capitalBefore, capitalAfter: r.capitalAfter }))));
+    const rows = await db.autoTrade.findMany({ where: { status: "closed" }, select: { side: true, pnlPct: true } });
+    return toTune2Stats(statsFromRois(rows.map((r) => ({ side: r.side, roi: r.pnlPct }))));
   });
   out.c = await one(async () => {
-    const rows = await db.wyckoffBook.findMany({ where: { status: "closed" }, select: { side: true, pnlPct: true, capitalBefore: true, capitalAfter: true } });
-    return toTune2Stats(statsFromRois(rows.map((r) => ({ side: r.side, roi: r.pnlPct, capitalBefore: r.capitalBefore, capitalAfter: r.capitalAfter }))));
+    const rows = await db.wyckoffBook.findMany({ where: { status: "closed" }, select: { side: true, pnlPct: true } });
+    return toTune2Stats(statsFromRois(rows.map((r) => ({ side: r.side, roi: r.pnlPct }))));
   });
   return { books: out, bLev };
 }
