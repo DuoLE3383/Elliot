@@ -2368,6 +2368,8 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
   // và bộ đếm được tăng TRƯỚC await để không ai đọc giá trị cũ.
   if ((dcaSt as any).busy) return false;
   if (dcaSt.count >= c.dcaMax) return false;
+  // DCA BAD TICK — giá DCA lệch >30% so với entry là tick lỗi (XMR 116 vs 506), không bù
+  if (open.entryPrice > 0 && Math.abs(price - open.entryPrice) / open.entryPrice > 0.30) { console.log(`[engine] DCA BAD TICK SKIP ${open.symbol} ${open.interval} price ${price} vs entry ${open.entryPrice}`); return false; }
   // RISK ENVELOPE (0.2.79) — tổng stake (đã cam + bù) không vượt trần: bù
   // averaging-down khi stake đã đầy là martingale, SL phải được làm việc.
   // Đặt TRƯỚC mọi check scan/model — phép toán rẻ nhất và là hard cap.
@@ -2415,7 +2417,7 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
     // settle stake gốc → lệnh DCA thắng được cộng thừa tiền, thua không ai chịu lỗ.
     SDca = await stakeFromWallet(stake0);
     if (!(SDca > 0)) {
-      dcaSt.count = count; // không đủ Free để bù — hoàn tác đếm, lần sau thử lại
+      dcaSt.count = count; dcaSt.prices = tranchePrices; // không đủ Free — hoàn tác cả đếm + prices, không để giá lỗi dính avg
       console.info(`[engine] DCA ${open.symbol} ${open.interval} skip: Free insufficient for DCA stake ${stake0}%`);
       return false;
     }
@@ -2438,7 +2440,7 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
     );
     return true;
   } catch (e) {
-    dcaSt.count = count; // DB lỗi → hoàn tác, để lần sau thử lại đúng số
+    dcaSt.count = count; dcaSt.prices = tranchePrices; // DB lỗi → hoàn tác cả đếm + prices
     if (SDca > 0) await settleToWallet(SDca, 0).catch((re) => console.error(`[engine] DCA REFUND FAIL ${open.symbol} S=${SDca}: ${re instanceof Error ? re.message : re}`)); // H2 — refund DCA stake on update fail
     console.error(`[engine] DCA failed: ${e instanceof Error ? e.message : e}`);
     return false;
@@ -2543,6 +2545,9 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
   // price = mark (trigger). last = lastPrice chup ngay tai tick trigger (1 lan, khong fetch lai trong close).
   const mark = price;
   const last = lastPrice && lastPrice > 0 ? lastPrice : (await lastPriceOf(open.symbol).catch(() => 0)) || mark;
+  // BAD TICK SKIP — XMR 25/11: mark 116.1 vs entry 506.91 (-77%) là tick lỗi, không SL/TP/DCA/liq
+  // last = lastPrice chụp tại tick trigger, tin cậy hơn mark đơn lẻ. Lệch >20% trong 1 tick = tick lỗi.
+  if (last > 0 && Math.abs(mark - last) / last > 0.20) { console.log(`[engine] BAD TICK SKIP ${open.symbol} ${open.interval} mark ${mark} vs last ${last} (entry ${open.entryPrice}) — bỏ nhịp này`); return null; }
   const { p } = eng();
   const c = p.cfg;
   const liq = liquidationHit(open.side, price, open.entryPrice, open.leverage);
