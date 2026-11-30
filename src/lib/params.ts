@@ -71,8 +71,8 @@ export const UNIVERSE_SCAN_MS = 8 * 3_600_000;
 /** Độ dài cửa book chấm điểm — 240 nến 1h = 10 ngày giá đóng. */
 export const UNIVERSE_LOOKBACK_CANDLES = 10 * 24;
 /** Top N "trending pairs" công bố (UI card + Telegram + fallback watchlist). */
-export const UNIVERSE_TOP = 30;
-export const UNIVERSE_MIN_QUOTE_VOL_7D = 100_000_000;
+export const UNIVERSE_TOP = 60;
+export const UNIVERSE_MIN_QUOTE_VOL_7D = 30_000_000;
 /** Số dòng hiển thị trong tin universe broadcast. */
 export const UNIVERSE_BCAST_TOP = 5;
 /** Số nến tối thiểu một cặp phải có trong scan mới đủ tư cách chấm rank. */
