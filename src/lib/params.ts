@@ -691,7 +691,7 @@ export function pval<T>(key: string, def: T): T {
 
 /** Sổ B — TP = SL × ratio trong tpMode "dyn"/"auto" (mặc định giữ nguyên 1.4
  *  như bản cứng trước 0.3.0). Chỉnh runtime nhóm Flip / SL-TP trên /ai. */
-export const RR_TP_RATIO = 1.4;
+export const RR_TP_RATIO = 2.5;
 /** Sổ A — stop = entry ∓ mult×ATR (VulcanDefaults.atrStopMult 2.0). */
 export const VUL_ATR_STOP_MULT = 2.0;
 /** Sổ A — volume phải ≥ volMA20 × factor để coi breakout có dòng tiền (1.5). */

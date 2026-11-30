@@ -158,7 +158,7 @@ export function atrLevelsAtEntry(
   const atrPct = (a / close) * 100;
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   const r1 = (v: number) => Math.round(v * 10) / 10;
-  const slPct = r1(clamp(atrPct * coef, 0.3, 20));
+  const slPct = r1(clamp(atrPct * coef * 0.75, 0.3, 20));
   const tpPct = r1(clamp(slPct * tpRatio, 0.8, 28));
   return { slPct, tpPct, atrPct };
 }

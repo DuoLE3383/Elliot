@@ -2514,10 +2514,14 @@ async function updateTrail(
   const tp1Pct = (open as any).p1Pct ?? (open as any).tpPct ?? null;
   const tp1Roi = tp1Pct != null ? Math.abs(tp1Pct) * open.leverage : null;
   const gbEff = tp1Roi != null && peakRoi > tp1Roi ? givebackAfter : giveback;
-  const roiStop = trailRoiStopPrice(open.side, open.entryPrice, peakRoi, open.leverage, tp1Roi, arm, giveback, givebackAfter);
+  const distRoi = dist * open.leverage;
+  const actRoi = act * open.leverage;
+  const effGiveback = Math.max(gbEff, distRoi);
+  const effArm = Math.max(arm, actRoi);
+  const roiStop = trailRoiStopPrice(open.side, open.entryPrice, peakRoi, open.leverage, tp1Roi, effArm, effGiveback, effGiveback);
   const stop = roiStop;
   const curRoi = trailMovePct(open.side, open.entryPrice, price) * open.leverage;
-  const hit = stop != null && curRoi <= peakRoi - gbEff;
+  const hit = stop != null && curRoi <= peakRoi - effGiveback;
   return { stop, hit, act, dist, atrPct: tr.atrPct, lev: tr.lev, src: tr.src };
 }
 
