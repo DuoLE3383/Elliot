@@ -1519,6 +1519,11 @@ export interface AutoConfig {
   runnerTpMult: number;
   /** trail runner khoá mỗi lần quãng đi thuận × hệ số này (0..1), CHỈ TĂNG */
   runnerTrailLock: number;
+  /** 0.3.55 — runner trail đuổi theo ROI: stop = đỉnh ROI − số % ROI này
+   *  (spec user "khi chạm TP1 trail = ROI - 2% (hoặc set ở UI)"). Trước đây
+   *  cứng 2 trong evalExit — giờ chỉnh được trên panel tab RUNNER. 0 = bám
+   *  đỉnh tuyệt đối (nhạy nhiễu — khuyến nghị ≥ 1). */
+  runnerTrailGiveback: number;
   /** 0.3.3 — SL CONFIRM: SL phải được thấy vượt liên tục N nhịp watcher (20s/nhịp)
    *  HOẶC vượt sâu ≥ 15% bề rộng stop mới chốt — wick quét SL một nhịp rồi quay
    *  đầu không còn quét sạch stop ("SL non"). 0 = tắt, hành vi cũ chạm là đóng. */
@@ -1576,6 +1581,7 @@ export const AUTO_DEFAULTS: AutoConfig = {
   runnerSharePct: 50,
   runnerTpMult: 2,
   runnerTrailLock: 0.5,
+  runnerTrailGiveback: 2,
   slConfirmTicks: 2,
 };
 export const COOLDOWN_CHOICES = [0, 15, 30, 60] as const;
@@ -1706,6 +1712,10 @@ export function loadAutoConfig(): AutoConfig {
         typeof p.runnerTrailLock === "number" && p.runnerTrailLock > 0 && p.runnerTrailLock <= 1
           ? p.runnerTrailLock
           : AUTO_DEFAULTS.runnerTrailLock,
+      runnerTrailGiveback:
+        typeof p.runnerTrailGiveback === "number" && p.runnerTrailGiveback >= 0 && p.runnerTrailGiveback <= 10
+          ? p.runnerTrailGiveback
+          : AUTO_DEFAULTS.runnerTrailGiveback,
       slConfirmTicks: SL_CONFIRM_CHOICES.includes(p.slConfirmTicks as (typeof SL_CONFIRM_CHOICES)[number])
         ? (p.slConfirmTicks as number)
         : AUTO_DEFAULTS.slConfirmTicks,

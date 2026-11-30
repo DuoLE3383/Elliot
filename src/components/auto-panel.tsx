@@ -1292,6 +1292,21 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                         title={t(lang, "auto.runner.tip", { sh: cfg.runnerSharePct, t: cfg.runnerTpMult, l: cfg.runnerTrailLock })}
                         className="h-7 w-12 border-teal-900/60 bg-zinc-950/60 px-1.5 font-mono text-xs text-teal-300"
                       />
+                      {/* 0.3.55 — runner trail đuổi theo ROI: stop = đỉnh ROI − giveback
+                          (spec user "khi chạm TP1 trail = ROI - 2% (hoặc set ở UI)") */}
+                      <span className="ml-1 text-[11px] text-zinc-500">Trail = ROI −</span>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={10}
+                        step={0.5}
+                        value={cfg.runnerTrailGiveback ?? 2}
+                        onChange={(e) => updateCfg({ runnerTrailGiveback: Math.min(10, Math.max(0, Number(e.target.value) || 2)) })}
+                        aria-label="Runner trail giveback (% ROI)"
+                        title="Runner trail: stop chases peak ROI minus this % (spec: TP1 -> trail = ROI - 2%). 0 = hug the peak (noisy)."
+                        className="h-7 w-12 border-teal-900/60 bg-zinc-950/60 px-1.5 font-mono text-xs text-teal-300"
+                      />
+                      <span className="text-[11px] text-zinc-600">% ROI</span>
                     </>
                   )}
                 </div>

@@ -2600,9 +2600,11 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
       return { closed: await closeTradeDirect(open.id, mark, TRAIL_KIND, last), kind: TRAIL_KIND };
     }
     // ratchet lock profit — CHỈ TĂNG, state nằm trên ROW (restart an toàn)
-    // Runner trail = ROI runner - 2%, bat ngay khi runner kich hoat. Floor de tong >= 3% net.
+    // Runner trail = ROI runner − runnerTrailGiveback (UI chỉnh được, spec user
+    // "khi chạm TP1 trail = ROI - 2% (hoặc set ở UI)"). Floor để tổng >= 3% net.
+    const gb = Math.max(0, c.runnerTrailGiveback ?? 2);
     const floorTrail = runnerTrailFloor(open.p1Pct ?? 0, open.p1Share ?? 0.7, open.leverage, feeRoi(open.leverage));
-    const lock = Math.max(trail, runnerTrailPct(Math.max(0, move1x), open.leverage, 2), floorTrail);
+    const lock = Math.max(trail, runnerTrailPct(Math.max(0, move1x), open.leverage, gb), floorTrail);
     if (lock > trail) {
       try {
         await db.autoTrade.update({ where: { id: open.id }, data: { trailPct: lock } });
@@ -2636,9 +2638,12 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
         // p1Pct lưu SAU PHÍ round-trip riêng của phần banked (cùng settlement
         // 0.2.77 với closeTradeDirect) — combine lúc đóng ra ROI tổng đúng.
         const p1Net = Math.round((plan.p1Pct - feeRoi(open.leverage)) * 100) / 100;
+        // trail arm ngay tại TP1 = ROI_TP1 − runnerTrailGiveback (ROI scale,
+        // đổi sang % giá bằng /lev) — floor "tổng ≥ 3% net" giữ như cũ
+        const gbArm = Math.max(0, c.runnerTrailGiveback ?? 2);
         await db.autoTrade.update({
           where: { id: open.id },
-          data: { p1Pct: p1Net, p1Share: plan.share, tp2Pct: plan.tp2Pct, trailPct: Math.max(runnerTrailPct(open.tpPct, open.leverage, 2), runnerTrailFloor(p1Net, plan.share, open.leverage, feeRoi(open.leverage))) },
+          data: { p1Pct: p1Net, p1Share: plan.share, tp2Pct: plan.tp2Pct, trailPct: Math.max(runnerTrailPct(open.tpPct, open.leverage, gbArm), runnerTrailFloor(p1Net, plan.share, open.leverage, feeRoi(open.leverage))) },
         });
         console.log(
           `[engine] TP1 partial ${open.symbol} ${open.interval} — bank ${(plan.share * 100).toFixed(2)}% stake (+${p1Net.toFixed(2)}% ROI sau phí) · runner SL khoá tại giá TP1 (${open.tpPct.toFixed(2)}% giá) · để lời chạy theo trail`,
