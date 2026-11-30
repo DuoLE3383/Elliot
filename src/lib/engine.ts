@@ -126,6 +126,7 @@ import {
   SCAN_DIGEST_EVERY_MS,
   SCAN_DIGEST_OFFSET_MS,
   SCAN_FRESH_MS,
+  SCAN_PAIRS_TARGET,
   SCAN_TTL,
   TICKERS_TTL,
   TP_LIQ_SAFE,
@@ -443,7 +444,10 @@ async function getTickers(): Promise<Record<string, Ticker>> {
   if (Date.now() - v.tickersAt > TICKERS_TTL * 2) v.tickers = {}; // xoa cache ket, bat buoc fetch moi hoac fail
   const board = await fetchBoard24h();
   const map: Record<string, Ticker> = {};
-  const want = new Set<string>([...p.pairs, ...(p.cfg.broadcast ? UNIVERSE : [])]);
+  // want bao giờ cũng gồm cả UNIVERSE (trước đây chỉ khi broadcast bật): scan
+  // giờ đệm watchlist lên SCAN_PAIRS_TARGET bằng symbol UNIVERSE — mark price
+  // / volume của pair đệm phải có sẵn để entry/gate không rơi về giá nến cũ.
+  const want = new Set<string>([...p.pairs, ...UNIVERSE]);
   for (const name of want) {
     const perp = aliasFuturesSymbol(name) ?? (/^[A-Z0-9]{5,20}$/.test(name) ? name : null);
     if (!perp) continue;
@@ -799,13 +803,40 @@ async function loadTradeLessons(): Promise<Map<string, TradeLesson[]>> {
   return map;
 }
 
+// ─── scan pairs — đệm watchlist lên SCAN_PAIRS_TARGET theo thứ tự UNIVERSE ───
+// "toi muốn scan 100 pair": watchlist đồng bộ từ trình duyệt chỉ ~57 pair →
+// cơ hội vào lệnh ít, scan cứ loanh quanh con số đó. scanCore MẶC ĐỊNH
+// (opts?.pairs undefined — scan định kỳ 5 phút, digest 8h, cycle vào lệnh)
+// quét union: watchlist ĐỨNG ĐẦU (ưu chọn của người dùng, không cắt bớt),
+// thiếu tới target thì bù theo THỨ TỰ UNIVERSE (staples trước, đúng thứ tự
+// đã xếp trong universe.ts). Quét chủ đích (top-30 universe trong
+// broadcastTick, rescan tay một pair…) KHÔNG bị đệm — caller đã chọn đúng
+// danh sách cần. Target ≤ watchlist hoặc giá lạ → trả nguyên danh sách.
+function scanPairsFor(base: string[]): string[] {
+  const target = pval("SCAN_PAIRS_TARGET", SCAN_PAIRS_TARGET);
+  if (!Number.isFinite(target) || target <= base.length) return base;
+  const out = [...base];
+  const have = new Set(out);
+  for (const sym of UNIVERSE) {
+    if (out.length >= target) break;
+    if (!have.has(sym)) {
+      out.push(sym);
+      have.add(sym);
+    }
+  }
+  return out;
+}
+export { scanPairsFor }; // test + panel debug — logic MỘT chỗ, không bản sao
+
 async function scanCore(
   report: (patch: { progress?: { done: number; total: number; current: string }; extra?: Record<string, unknown> }) => void,
   opts?: { pairs?: string[]; intervals?: string[] },
   triggerCycle = true,
 ): Promise<Record<string, unknown>> {
   const { p, v } = eng();
-  const pairs = opts?.pairs ?? p.pairs;
+  // MẶC ĐỊNH (không truyền pairs) → đệm watchlist lên SCAN_PAIRS_TARGET bằng
+  // UNIVERSE — "toi muốn scan 100 pair"; quét chủ đích giữ nguyên danh sách.
+  const pairs = opts?.pairs ? opts.pairs : scanPairsFor(p.pairs);
   const intervals = opts?.intervals ?? p.cfg.runTf;
   const pool = new XgbPoolNode();
   const combos = pairs.length * intervals.length;
@@ -1194,7 +1225,9 @@ export function submitScan(
   triggerCycle = true,
 ): { promise: Promise<Record<string, unknown>>; coalesced: boolean } {
   const { p } = eng();
-  const label = `scan:${(opts?.pairs ?? p.pairs).length}p${opts?.intervals ? `·${opts.intervals.join("+")}` : ""}`;
+  // label đếm ĐÚNG số pair sẽ quét — mặc định đã đệm lên SCAN_PAIRS_TARGET
+  const nPairs = (opts?.pairs ? opts.pairs : scanPairsFor(p.pairs)).length;
+  const label = `scan:${nPairs}p${opts?.intervals ? `·${opts.intervals.join("+")}` : ""}`;
   const j = enqueueJob("scan", label, (report) => scanCore(report, opts, triggerCycle));
   return { promise: j.promise, coalesced: j.coalesced };
 }

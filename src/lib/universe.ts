@@ -32,8 +32,9 @@ import {
 } from "./params";
 
 /** majors + high-ATR alts — Binance USDT-M Futures symbols, every entry
- * verified live on the perp board (TONUSDT delisted → removed). The 11 staple
- * pairs (BTC ETH BNB XRP SOL TRX ZEC DOGE XMR ADA BCH) always lead the list
+ * verified live on the perp board (TONUSDT delisted → removed; verified again
+ * 12/2026 against daily-kline data — 107/107 live, see scripts/check_binance_live.py).
+ * The 11 staple pairs (BTC ETH BNB XRP SOL TRX ZEC DOGE XMR ADA BCH) always lead the list
  * so they can never be ranked out of the scan. */
 export const UNIVERSE: readonly string[] = [
   // staples — theo yêu cầu, luôn có mặt
@@ -53,6 +54,18 @@ export const UNIVERSE: readonly string[] = [
   "MANAUSDT", "AXSUSDT", "CHZUSDT", "EGLDUSDT", "SNXUSDT", "COMPUSDT",
   "MKRUSDT", "ZILUSDT", "GALAUSDT", "APEUSDT", "DYDXUSDT", "BLURUSDT",
   "STRKUSDT", "ZKUSDT", "MOVEUSDT", "MEUSDT", "KAITOUSDT", "EIGENUSDT",
+  // widened 12/2026 — "toi muốn scan 100 pair": +29 pair verified live
+  // (kline daily mới nhất trên data.binance.vision ≥ 2026-11-20 mỗi symbol)
+  // memes / high-ATR — nguồn cơ hội sóng mạnh cho trail ROI
+  "1000SHIBUSDT", "TRUMPUSDT", "FARTCOINUSDT", "PUMPUSDT", "PENGUUSDT",
+  "SPXUSDT", "PNUTUSDT", "MOODENGUSDT", "GOATUSDT", "ACTUSDT",
+  "NEIROUSDT", "AIXBTUSDT",
+  // majors còn thiếu — DeFi / oracle / L1-L2 / bridge
+  "CAKEUSDT", "PYTHUSDT", "JTOUSDT", "ETHFIUSDT", "WUSDT", "ZROUSDT",
+  "ENSUSDT", "DASHUSDT", "1000LUNCUSDT",
+  // new-gen 2025-26 — L1/L2/DeFi mới, volume tốt
+  "BERAUSDT", "IPUSDT", "TAIKOUSDT", "XPLUSDT", "USUALUSDT", "SYRUPUSDT",
+  "SPKUSDT", "AVNTUSDT",
 ];
 
 /** ATR% at which the volatility term of the score saturates */

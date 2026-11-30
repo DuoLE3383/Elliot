@@ -77,6 +77,11 @@ export const UNIVERSE_MIN_QUOTE_VOL_7D = 100_000_000;
 export const UNIVERSE_BCAST_TOP = 5;
 /** Số nến tối thiểu một cặp phải có trong scan mới đủ tư cách chấm rank. */
 export const UNIVERSE_MIN_CANDLES = 55;
+/** "toi muốn scan 100 pair" — target số pair mỗi lượt quét engine (scanCore
+ *  mặc định): watchlist đồng bộ từ trình duyệt đứng ĐẦU, thiếu tới target thì
+ *  bù theo THỨ TỰ UNIVERSE (staples trước). 0 / giá lạ = tắt đệm — quét đúng
+ *  watchlist như cũ. Chỉnh runtime qua /api/params, hiệu lực lượt scan kế. */
+export const SCAN_PAIRS_TARGET = 100;
 
 // ── 4 · TRADING SESSIONS — tin "SẮP MỞ PHIÊN" 4 phiên toàn cầu ───────────────
 // (giờ mở phiên — SESSIONS — là DATA lịch sử thị trường, nằm trong market.ts)
