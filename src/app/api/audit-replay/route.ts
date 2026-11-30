@@ -13,10 +13,13 @@ async function fetchRange(symbol: string, interval: string, startMs: number, end
   while (start < endMs) {
     let got: ReplayKline[] = [];
     let lastErr = "";
-    for (const host of binanceHosts()) {
+    const hosts = [...binanceHosts(), "https://api.binance.com", "https://data-api.binance.vision"\]\;
+    for (const host of hosts) {
       try {
-        const url = `${host}/fapi/v1/klines?symbol=${symbol}&interval=${interval}&startTime=${start}&endTime=${endMs}&limit=1000`;
-        const res = await fetch(url, { signal: AbortSignal.timeout(9000) });
+        const isSpot = host.includes("api.binance.com") || host.includes("binance.vision");
+        const path = isSpot ? "/api/v3/klines" : "/fapi/v1/klines";
+        const url = `${host}${path}?symbol=${symbol}&interval=${interval}&startTime=${start}&endTime=${endMs}&limit=1000`;
+        const res = await fetch(url, { signal: AbortSignal.timeout(9000), headers: { "User-Agent": "curl/8.0", Accept: "application/json" } });
         if (!res.ok) { lastErr = `HTTP ${res.status}`; continue; }
         const raw = (await res.json()) as unknown[][];
         got = raw.map((r) => ({ t: Number(r[0]), o: Number(r[1]), h: Number(r[2]), l: Number(r[3]), c: Number(r[4]) }));
