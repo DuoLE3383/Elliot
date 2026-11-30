@@ -13,7 +13,7 @@ async function fetchRange(symbol: string, interval: string, startMs: number, end
   while (start < endMs) {
     let got: ReplayKline[] = [];
     let lastErr = "";
-    const hosts = [...binanceHosts(), "https://api.binance.com", "https://data-api.binance.vision"\]\;
+    const hosts = [...binanceHosts(), "https://api.binance.com", "https://data-api.binance.vision"];
     for (const host of hosts) {
       try {
         const isSpot = host.includes("api.binance.com") || host.includes("binance.vision");
