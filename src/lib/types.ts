@@ -89,11 +89,15 @@ export interface EngineSettings {
 
 // Gate defaults OFF — entries were getting stuck "bị chặn" for whole sessions.
 // Users who want the trend filter re-enable it (dock switch or settings).
+// 0.3.55 — A/B 3 cửa sổ thời gian (T0/T-60d/T-120d, 12 pair 1h, nến thật):
+// trail 2·10 flip-churn 66% exit → WR 37%, âm trong chop. 3·14 giảm flip −63%,
+// WR 51% (T0) / 46–51% (các cửa sổ) — điểm cân bằng duy nhất dương ở 2/3 cửa
+// sổ. 4·14 bỏ vì overfit: nhất T0 (+35%) nhưng −42%…−50% ở T-60d/T-120d.
 export const DEFAULT_SETTINGS: EngineSettings = {
   slPct: 6,
   tpPct: 3.2,
-  atrKey: 2,
-  atrPeriod: 10,
+  atrKey: 3,
+  atrPeriod: 14,
   smaPeriod: 200,
   leverage: 1,
   smaFilter: false,
@@ -103,8 +107,8 @@ export const DEFAULT_SETTINGS: EngineSettings = {
 export const PRESET_WIDE: EngineSettings = {
   slPct: 6,
   tpPct: 3.2,
-  atrKey: 2,
-  atrPeriod: 10,
+  atrKey: 3,
+  atrPeriod: 14,
   smaPeriod: 200,
   leverage: 1,
   smaFilter: false,
@@ -139,8 +143,8 @@ export const PRESET_SAFE: Omit<EngineSettings, "leverage"> = {
 export const PRESET_BALANCED: Omit<EngineSettings, "leverage"> = {
   slPct: 6,
   tpPct: 3.2,
-  atrKey: 2,
-  atrPeriod: 10,
+  atrKey: 3,
+  atrPeriod: 14,
   smaPeriod: 200,
   smaFilter: false,
   utOn: true,
