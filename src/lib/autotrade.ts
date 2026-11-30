@@ -1502,6 +1502,8 @@ export interface AutoConfig {
   trailRoiArm: number;
   /** Trail ROI giveback - stop follows peak minus this, % ROI */
   trailRoiGiveback: number;
+  /** trail net sau khi đã bank TP1, % ROI net */
+  trailRoiGivebackAfterTp1: number;
   /** Extra SL distance on DCA and TP1, % price */
   dcaTp1SlExtra: number;
   /** 0.3.3 — TP1 PARTIAL → RUNNER: chạm TP lần đầu chỉ chốt runnerSharePct% stake
@@ -1565,6 +1567,7 @@ export const AUTO_DEFAULTS: AutoConfig = {
   trailDistPct: 0.8,
   trailRoiArm: 4,
   trailRoiGiveback: 1,
+  trailRoiGivebackAfterTp1: 2,
   dcaTp1SlExtra: 1,
   // 0.3.3 — TP1→runner + SL confirm: bật sẵn vì sửa đúng hai pain user báo:
   // "các lệnh bị chốt sớm và SL non… tăng RR thì ko bắt lệnh dc nữa" — TP1 bank
@@ -1686,6 +1689,9 @@ export function loadAutoConfig(): AutoConfig {
         typeof p.trailActPct === "number" && p.trailActPct > 0 ? Math.min(10, Math.max(0.2, p.trailActPct)) : AUTO_DEFAULTS.trailActPct,
       trailDistPct:
         typeof p.trailDistPct === "number" && p.trailDistPct > 0 ? Math.min(10, Math.max(0.1, p.trailDistPct)) : AUTO_DEFAULTS.trailDistPct,
+      trailRoiGivebackAfterTp1:
+        typeof p.trailRoiGivebackAfterTp1 === "number" && p.trailRoiGivebackAfterTp1 >= 0
+          ? Math.min(10, Math.max(0, p.trailRoiGivebackAfterTp1)) : AUTO_DEFAULTS.trailRoiGivebackAfterTp1,
       trailRoiArm:
         typeof p.trailRoiArm === "number" && p.trailRoiArm > 0 ? Math.min(20, Math.max(0.5, p.trailRoiArm)) : AUTO_DEFAULTS.trailRoiArm,
       trailRoiGiveback:

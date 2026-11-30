@@ -1,3 +1,4 @@
+import { trailRoiDecide } from "./trail-roi";
 // ─── engine — the backend auto engine (scan · train · universe · broadcast ·
 // cycle · digests · resolve) ──────────────────────────────────────────────────
 // Everything heavy that used to live in the BROWSER (auto-panel metronomes,
@@ -2468,61 +2469,25 @@ async function updateTrail(
   price: number,
   c: AutoConfig,
 ): Promise<{ stop: number | null; hit: boolean; act: number; dist: number; atrPct: number; lev: number; src: "atr" | "cfg" }> {
-  const { p } = eng();
   if (!c.trailOn) return { stop: null, hit: false, act: 0, dist: 0, atrPct: 0, lev: 0, src: "cfg" };
   const tr = trailOf(open.id, open.entryPrice);
-  // khoá đề xuất riêng cho lệnh — chỉ chạy 1 lần kể cả user bật trailAuto giữa chừng
-  if (c.trailAuto && !tr.auto) {
-    tr.auto = true; // đặt TRƯỚC await — tick song song không đo lại
-    tr.lev = open.leverage;
-    try {
-      const kl = await fetchKlinesDirect(open.symbol, open.interval, 100);
-      const live = atrLevelsAtEntry(kl); // chỉ lấy atrPct — sl/tp của lệnh không đụng vào
-      if (live) {
-        const lv = trailAutoLevels(live.atrPct, open.leverage);
-        tr.act = lv.actPct;
-        tr.dist = lv.distPct;
-        tr.atrPct = Math.round(live.atrPct * 100) / 100;
-        tr.src = "atr";
-        console.log(
-          `[engine] suggested trail ${open.symbol} ${open.interval}: ATR ${live.atrPct.toFixed(2)}% × leverage ${open.leverage} (scale ${lv.levScale}) → activation ${lv.actPct}% · distance ${lv.distPct}%`,
-        );
-      }
-    } catch {
-      // klines lỗi — dùng số thủ công, không retry trong lệnh này
-    }
-    if (tr.src !== "atr") {
-      tr.act = c.trailActPct;
-      tr.dist = c.trailDistPct;
-      tr.src = "cfg";
-    }
-    persistEngine();
-  }
-  const useAuto = c.trailAuto && tr.src === "atr";
-  const act = useAuto ? tr.act : c.trailActPct;
-  const dist = useAuto ? tr.dist : c.trailDistPct;
   const peak = trailNextPeak(open.side, tr.peak, price);
   if (peak !== tr.peak) {
     tr.peak = peak;
     persistEngine();
   }
-  // Trail ROI: peakROI >= arm => stopROI = peakROI - giveback (đuổi theo, nhường 2% ROI)
-  const peakRoi = trailMovePct(open.side, open.entryPrice, peak) * open.leverage;
   const arm = c.trailRoiArm ?? TRAIL_ROI_ARM;
   const giveback = c.trailRoiGiveback ?? TRAIL_ROI_GIVEBACK;
-  const givebackAfter = (c as any).trailRoiGivebackAfterTp1 ?? TRAIL_ROI_GIVEBACK_AFTER_TP1;
-  const tp1Pct = (open as any).p1Pct ?? (open as any).tpPct ?? null;
-  const tp1Roi = tp1Pct != null ? Math.abs(tp1Pct) * open.leverage : null;
-  const gbEff = tp1Roi != null && peakRoi > tp1Roi ? givebackAfter : giveback;
-  const distRoi = dist * open.leverage;
-  const actRoi = act * open.leverage;
-  const effGiveback = Math.max(gbEff, distRoi);
-  const effArm = Math.max(arm, actRoi);
-  const roiStop = trailRoiStopPrice(open.side, open.entryPrice, peakRoi, open.leverage, tp1Roi, effArm, effGiveback, effGiveback);
-  const stop = roiStop;
-  const curRoi = trailMovePct(open.side, open.entryPrice, price) * open.leverage;
-  const hit = stop != null && curRoi <= peakRoi - effGiveback;
-  return { stop, hit, act, dist, atrPct: tr.atrPct, lev: tr.lev, src: tr.src };
+  const givebackAfter = c.trailRoiGivebackAfterTp1 ?? 2;
+  const tp1Done = (open.p1Pct ?? null) != null && (open.tp2Pct ?? null) != null;
+  const d = trailRoiDecide({
+    side: open.side, entry: open.entryPrice, lev: open.leverage, price, peakPrice: peak,
+    arm, giveback, givebackAfter, tp1Done,
+  });
+  if (d.hit) {
+    console.log(`[trail] ${open.symbol} ${open.interval} ${open.side} peakNet ${d.peakNet.toFixed(2)}% stopNet ${(d.stopNet ?? 0).toFixed(2)}% curNet ${d.curNet.toFixed(2)}% tp1 ${tp1Done}`);
+  }
+  return { stop: d.stopPrice, hit: d.hit, act: arm, dist: d.stopNet ?? 0, atrPct: 0, lev: open.leverage, src: "cfg" };
 }
 
 // ─── evalExit — MỘT nơi chấm thoát lệnh, dùng chung watcher + cycle (0.3.3) ──
@@ -2567,22 +2532,10 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
     // 0.3.40 — BỎ chốt cứng TP2: runner để lời chạy, trail đuổi theo tới khi hết
     // position (spec user: "TP mở rộng thì trail lại đuổi theo tiếp cho đến khi
     // hết position"). tp2Pct chỉ còn là số tham chiếu hiển thị.
-    const trail = Math.max(0, open.trailPct ?? 0);
-    if (trailHit(open.side, price, open.entryPrice, trail)) {
-      // Trail trigger = mark cham stop, fill = last (khong fill bang stop ly thuyet)
+    // 1 logic trail duy nhất (trail-roi): sau TP1 vẫn qua updateTrail, tp1Done tự nhận.
+    const trailD = await updateTrail(open, price, c);
+    if (trailD.hit) {
       return { closed: await closeTradeDirect(open.id, mark, TRAIL_KIND, last), kind: TRAIL_KIND };
-    }
-    // ratchet lock profit — CHỈ TĂNG, state nằm trên ROW (restart an toàn)
-    // Runner trail = ROI runner - 2%, bat ngay khi runner kich hoat. Floor de tong >= 3% net.
-    const floorTrail = runnerTrailFloor(open.p1Pct ?? 0, open.p1Share ?? 0.7, open.leverage, feeRoi(open.leverage));
-    const lock = Math.max(trail, runnerTrailPct(Math.max(0, move1x), open.leverage, 2), floorTrail);
-    if (lock > trail) {
-      try {
-        await db.autoTrade.update({ where: { id: open.id }, data: { trailPct: lock } });
-        console.log(`[engine] RUNNER trail ${open.symbol} ${open.interval} — lock profit ${lock.toFixed(2)}% (từ ${trail.toFixed(2)}%)`);
-      } catch {
-        // ghi hụt — nhịp kế tiếp ratchet lại từ mức cũ
-      }
     }
     return null;
   }
@@ -2611,13 +2564,12 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
         const p1Net = Math.round((plan.p1Pct - feeRoi(open.leverage)) * 100) / 100;
         await db.autoTrade.update({
           where: { id: open.id },
-          data: { p1Pct: p1Net, p1Share: plan.share, tp2Pct: plan.tp2Pct, trailPct: Math.max(runnerTrailPct(open.tpPct, open.leverage, 2), runnerTrailFloor(p1Net, plan.share, open.leverage, feeRoi(open.leverage))) },
+          data: { p1Pct: p1Net, p1Share: plan.share, tp2Pct: plan.tp2Pct,  },
         });
         console.log(
           `[engine] TP1 partial ${open.symbol} ${open.interval} — bank ${(plan.share * 100).toFixed(2)}% stake (+${p1Net.toFixed(2)}% ROI sau phí) · runner SL khoá tại giá TP1 (${open.tpPct.toFixed(2)}% giá) · để lời chạy theo trail`,
         );
         Object.assign(warnedOf(open.id), { tp: false, sl: false });
-        if ((p as any).trailById) delete (p as any).trailById[open.id];
         slPendingSet(open.id, null);
         persistEngine();
         if (tgReady()) void tgSendMessage(msgTp1(open, price, plan.share, plan.tp2Pct, p1Net, "tp"), "HTML");

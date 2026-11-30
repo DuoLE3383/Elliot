@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
     }
     const c = engineSnapshot().cfg;
     const cfg = {
-      trailOn: c.trailOn, trailAuto: c.trailAuto, trailActPct: c.trailActPct, trailDistPct: c.trailDistPct,
+      trailOn: c.trailOn, trailRoiArm: c.trailRoiArm, trailRoiGiveback: c.trailRoiGiveback, trailRoiGivebackAfterTp1: c.trailRoiGivebackAfterTp1, trailAuto: c.trailAuto, trailActPct: c.trailActPct, trailDistPct: c.trailDistPct,
       runnerOn: c.runnerOn, runnerSharePct: c.runnerSharePct, runnerTpMult: c.runnerTpMult, runnerTrailLock: c.runnerTrailLock,
     };
     const entryMs = new Date(row.entryTime).getTime();
