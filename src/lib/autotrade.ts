@@ -1368,8 +1368,8 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
     return `${DIGEST_KIND[x.exitKind ?? ""] ?? "✋"} ${cell}  ${baseSym(x.symbol).padEnd(9)} ${x.interval.padStart(3)} ${side} ${code}  ${fmtT.format(at)}`;
   };
   const byPnlDesc = [...recent].sort((a, b) => (b.pnlPct ?? 0) - (a.pnlPct ?? 0));
-  const winners = byPnlDesc.slice(0, 5);
-  const losers = [...recent].sort((a, b) => (a.pnlPct ?? 0) - (b.pnlPct ?? 0)).slice(0, 5).filter((x) => !winners.includes(x));
+  const winners = byPnlDesc.slice(0, 10);
+  const losers = [...recent].sort((a, b) => (a.pnlPct ?? 0) - (b.pnlPct ?? 0)).slice(0, 10).filter((x) => !winners.includes(x));
   lines.push(`📋 Trades closed ${periodLabel} — Top 5 winners / Bottom 5 losers (${recent.length} total):`);
   const winRows = winners.map(rowOf);
   const loseRows = losers.map(rowOf);
@@ -1381,7 +1381,7 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
   // JSON hỏng / rỗng → bỏ im lặng; không có lệnh nào → không in gì thêm.
   if ((st.stats?.closed ?? 0) < 10) {
     lines.push("", `💡 Lesson: Not enough samples (n=${st.stats?.closed ?? 0}/10); at least 10 closed trades are required.`);
-  } else if (recent.slice(0, 3).every((x) => (x.pnlPct ?? 0) <= 0)) for (const x of recent) {
+  } else if (recent.slice(0, 10).every((x) => (x.pnlPct ?? 0) <= 0)) for (const x of recent) {
     if (!x.autopsy) continue;
     try {
       const a = JSON.parse(x.autopsy) as { lesson?: string };

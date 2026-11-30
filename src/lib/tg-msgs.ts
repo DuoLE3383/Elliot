@@ -194,7 +194,7 @@ export const msgLlmVeto = (r: ScanRow, v: LlmVerdict): string =>
   [
     ...buildTradeHeader("🛑", "LLM VETO — setup blocked before entry", { symbol: r.symbol, interval: r.interval, side: r.bias, book: (r as any).book ?? "B" }),
     `🧠 Model: ${probTxt(r.bias, r.prob)} · AUC ${r.auc.toFixed(2)} · ACC ${r.acc.toFixed(2)}% · Score ${r.score.toFixed(2)}`,
-    `💬 Reason: ${escHtml(v.reasons.slice(0, 3).join(" · ")) || "—"}`,
+    `💬 Reason: ${escHtml(v.reasons.slice(0, 10).join(" · ")) || "—"}`,
   ].join("\n");
 
 /** 0.3.3 — TP1 PARTIAL → RUNNER: first TP touch, bank part of the stake (AFTER FEES —

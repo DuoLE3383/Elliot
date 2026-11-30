@@ -271,7 +271,7 @@ export function sanitizeAutopsy(raw: unknown, model: string, ms: number, input: 
   const why = Array.isArray(o.why)
     ? o.why
         .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
-        .slice(0, 3)
+        .slice(0, 10)
         .map((x) => x.trim().slice(0, 160))
     : [];
   let lesson = typeof o.lesson === "string" ? o.lesson.trim().slice(0, 240) : "";

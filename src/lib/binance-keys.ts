@@ -89,7 +89,7 @@ export function binanceStatus(): BinanceStatus {
 
 export function maskKey(key: string): string {
   if (key.length <= 8) return "****";
-  return `${key.slice(0, 4)}…${key.slice(-4)}`;
+  return `${key.slice(0, 10)}…${key.slice(-4)}`;
 }
 
 /** Lưu key mới (validate format — thiếu/sai định dạng thì từ chối). */

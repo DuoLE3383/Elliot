@@ -334,7 +334,7 @@ export function topFactorLine(v: SessionVerdict): string {
   const arr = v.factors.filter((f) => f.lean != null && Math.abs(f.lean) >= 0.1);
   arr.sort((a, b) => Math.abs(b.lean! * b.weight) - Math.abs(a.lean! * a.weight));
   return arr
-    .slice(0, 4)
+    .slice(0, 10)
     .map((f) => `${f.key} ${f.lean! > 0 ? "▲" : "▼"}${Math.abs(f.lean!).toFixed(2)}`)
     .join(" · ");
 }

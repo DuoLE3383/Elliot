@@ -242,7 +242,7 @@ export async function llmReviewViaApi(
     return {
       verdict: j.verdict,
       confidence: typeof j.confidence === "number" ? j.confidence : 0.5,
-      reasons: Array.isArray(j.reasons) ? j.reasons.slice(0, 3) : [],
+      reasons: Array.isArray(j.reasons) ? j.reasons.slice(0, 10) : [],
       ms: typeof j.ms === "number" ? j.ms : 0,
     };
   } catch {
@@ -510,7 +510,7 @@ export function parseVerdictText(
   const rawReasons = Array.isArray(parsed.reasons)
     ? parsed.reasons
         .filter((x): x is string => typeof x === "string")
-        .slice(0, 3)
+        .slice(0, 10)
         .map((x) => x.slice(0, 120))
     : [];
   const confidence = typeof parsed.confidence === "number" ? Math.min(1, Math.max(0, parsed.confidence)) : 0.5;

@@ -418,7 +418,7 @@ export async function runAgentTick(
     decision.note = `promote cooldown · ${decision.note}`;
     await logEvent("skip", mid, { active, recent }, decision.note);
   } else {
-    await logEvent(decision.kind, mid, { active, methods: methods.slice(0, 5), recent }, decision.note);
+    await logEvent(decision.kind, mid, { active, methods: methods.slice(0, 10), recent }, decision.note);
   }
 
   state.lastTickAt = now;
