@@ -152,8 +152,15 @@ export async function notifyClosed(closed: AutoTradeRow): Promise<void> {
     const deltaUsdt = Number.isFinite(dSelf) ? dSelf : 0;
     const balBefore = balAfter - deltaUsdt;
     if (!tgMuted("close")) {
+      // Track record = Book B THẬT (đúng label "Book B only"): st.stats tính từ
+      // closedAsc (full history autoTrade, không trộn 4 book, không cap) và
+      // netPnlPct = Σ(stakeAmt × pnlPct/100) / start — ROI vốn thật của book.
+      // Trước đây dùng unified.netPnlPct = (free-cash − start)/start: free đã bị
+      // trừ margin locked (staking.lockStake bump −S) → khi có lệnh mở, dòng
+      // "Net ROI" nhảy âm giả (6 lệnh force ×10% → hiện -38.91% trong khi equity
+      // thật +0.18%). unified vẫn dùng cho balAfter (số cash chuẩn).
       await tgSendMessage(
-        msgClose(closed, unified?.closed ?? st.stats.closed, unified?.winRate ?? st.stats.winRate, unified?.netPnlPct ?? st.stats.netPnlPct, balAfter),
+        msgClose(closed, st.stats.closed, st.stats.winRate, st.stats.netPnlPct, balAfter),
         "HTML",
       );
     }
