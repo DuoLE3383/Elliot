@@ -1892,7 +1892,8 @@ async function cycleTick(): Promise<void> {
         ? ` · floor score≥${fl.minScore} AUC≥${fl.minAuc.toFixed(2)} ACC≥${fl.minAcc}%`
         : "";
       if (cands.length === 0 && rows.length > 0) {
-        console.log(`[engine] 0 combo tradeable — ${rows.length} scan rows${whyTag}`);
+        const mx = rows.reduce((a: any, r: any) => ({ s: Math.max(a.s, r.score ?? 0), a: Math.max(a.a, r.auc ?? 0), c: Math.max(a.c, r.acc ?? 0) }), { s: 0, a: 0, c: 0 });
+        console.log(`[engine] 0 combo tradeable — ${rows.length} scan rows${whyTag} · max scan Score ${mx.s.toFixed(1)} AUC ${mx.a.toFixed(2)} ACC ${mx.c.toFixed(1)} vs floor ${fl.minScore}/${fl.minAuc.toFixed(2)}/${fl.minAcc}`);
       }
       v.lastCycleStatus =
         waitingForScanPrice
