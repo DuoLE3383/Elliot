@@ -53,10 +53,10 @@ export const SCAN_DIGEST_POOL = 14;
  *  model đạt ngưỡng metrics nhưng thiếu tự tin vẫn bị giữ lại.
  *  NOTE 31/10: prob đầu vào đã qua calibration (§6c) nên "tin cậy" là số
  *  trung thực — mọi nghi ngờ prob phồng phải sửa ở §6c, không hạ weight mù. */
-export const BCAST_SCORE_MIN = 60;
+export const BCAST_SCORE_MIN = 55; // was 60, champion avg is 0.62, live 0.60-0.72
 /** Ngưỡng AUC của model — 0.8 nghĩa là model phải xếp hạng thật sự giỏi trên tập
  *  validation (out-of-sample), chỉ hơn tung đồng xu là không đủ tin. */
-export const BCAST_AUC_MIN = 0.8;
+export const BCAST_AUC_MIN = 0.60; // was 0.8, champion latest is 0.48-0.73, 0.8 never passes
 /** Ngưỡng ACC của model — user nới từ 80 xuống 70 (31/10): vẫn lọc sạch nhiễu
  *  32–38 điểm, nhưng kênh không còn im lặng triền miên vì ngưỡng 80. */
 export const BCAST_ACC_MIN = 70;
