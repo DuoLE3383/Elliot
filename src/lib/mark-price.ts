@@ -1,3 +1,4 @@
+import { fetchBinance } from "@/lib/bfetch";
 // ─── mark-price — lấy giá Mark Price thời gian thực từ Binance Futures ─────────
 // Dùng REST poll (fapi/v1/premiumIndex) để đảm bảo ổn định trên mọi VPS.
 // Cache TTL 3s để tránh rate limit khi watcher chạy liên tục.
@@ -21,7 +22,7 @@ async function fetchAll() {
   if (cache.fetching) return;
   cache.fetching = true;
   try {
-    const res = await fetch(API_URL, { cache: "no-store" });
+    const res = await fetchBinance(API_URL, { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as Array<{ symbol: string; markPrice: string }>;
     const now = Date.now();
@@ -44,7 +45,7 @@ export async function getMarkPrice(symbol: string): Promise<number> {
   const entry = cache.prices.get(symbol);
   if (entry && now - entry.ts < TTL) return entry.price;
   try {
-    const res = await fetch(`${API_URL}?symbol=${symbol}`, { cache: "no-store" });
+    const res = await fetchBinance(`${API_URL}?symbol=${symbol}`, { cache: "no-store" });
     if (res.ok) {
       const data = (await res.json()) as { markPrice: string };
       const price = Number(data.markPrice);

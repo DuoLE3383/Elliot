@@ -1,3 +1,4 @@
+import { fetchBinance } from "@/lib/bfetch";
 // ─── Session forecast v2 — composite multi-factor verdict (SERVER) ───────────
 // 0.2.60 — "cần scan và lọc mạnh hơn để tìm ra phán đoán hướng đi của phiên
 // rõ ràng hơn".
@@ -63,7 +64,7 @@ async function fetchDailyDeep(symbol: string, days: number): Promise<Kline[]> {
   for (let guard = 0; guard < 4 && out.length < days; guard++) {
     const lim = Math.min(1000, days - out.length);
     const url = `${host}/fapi/v1/klines?symbol=${symbol}&interval=1d&limit=${lim}${endTime ? `&endTime=${endTime}` : ""}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(9000), cache: "no-store" });
+    const res = await fetchBinance(url, { signal: AbortSignal.timeout(9000), cache: "no-store" });
     if (!res.ok) break;
     const raw = (await binanceJson<unknown[]>(res, host)).map(row);
     if (!raw.length) break;

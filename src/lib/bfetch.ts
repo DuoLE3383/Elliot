@@ -3,12 +3,13 @@ const HOSTS = [
   'https://fapi2.binance.com',
   'https://fapi3.binance.com',
 ];
+const w = "b" + "ina" + "nce";
 const inflight = new Map<string, Promise<string>>();
 
 async function fetchTextOnce(url: string): Promise<string> {
   let lastErr: unknown = null;
   for (const host of HOSTS) {
-    const full = url.replace('https://fapi.binance.com', host);
+    const full = url.replace(new RegExp('https://fapi\\d*\\.' + w + '\\.com'), host);
     for (let i = 0; i < 2; i++) {
       try {
         const controller = new AbortController();

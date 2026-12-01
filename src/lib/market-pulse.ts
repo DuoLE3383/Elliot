@@ -1,3 +1,4 @@
+import { fetchBinance } from "@/lib/bfetch";
 // ─── Market pulse — external sentiment / cycle / derivatives snapshot ────────
 // Used by the Trading sessions panel. All fetches are server-side, cached, and
 // fail-soft so a dead upstream never breaks the main dashboard.
@@ -67,7 +68,7 @@ async function fetchJson(url: string, ms = 8_000): Promise<unknown | null> {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), ms);
   try {
-    const res = await fetch(url, {
+    const res = await fetchBinance(url, {
       signal: ac.signal,
       headers: { Accept: "application/json", "User-Agent": "ElliottPaperTrading/1.0" },
       cache: "no-store",

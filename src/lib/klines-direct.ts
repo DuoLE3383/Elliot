@@ -1,3 +1,4 @@
+import { fetchBinance } from "@/lib/bfetch";
 // ─── klines-direct — Binance USDT-M Futures klines, server-side ──────────────
 // Single source of truth for DIRECT Binance kline fetching on the Node server:
 // host failover, legacy spot-name aliasing (PEPEUSDT → 1000PEPEUSDT), and the
@@ -132,7 +133,7 @@ export async function fetchKlinesDirect(
     for (const h of hostList) {
       try {
         const url = `${h.label}${h.url || "/fapi/v1/klines"}?symbol=${cand}&interval=${interval}&limit=${lim}${opts?.endTime ? `&endTime=${opts.endTime}` : ""}`;
-        const res = await fetch(url, {
+        const res = await fetchBinance(url, {
           ...(opts?.revalidate != null ? { next: { revalidate: opts.revalidate } } : {}),
           signal: AbortSignal.timeout(9000),
         });
@@ -221,7 +222,7 @@ export async function fetchBoard24h(): Promise<Map<string, TickerRow>> {
   let lastErr: string | null = null;
   for (const host of binanceHosts()) {
     try {
-      const res = await fetch(`${host}/fapi/v1/ticker/24hr`, { signal: AbortSignal.timeout(9000) });
+      const res = await fetchBinance(`${host}/fapi/v1/ticker/24hr`, { signal: AbortSignal.timeout(9000) });
       if (!res.ok) {
         try { const j: any = await res.clone().json(); if (String(j?.msg || '').includes('banned') || j?.code === -1003) boardBanUntil = Date.now() + 60000; } catch {}
         lastErr = `HTTP ${res.status}`;
@@ -264,7 +265,7 @@ export async function fetchTicker24Direct(symbol: string): Promise<TickerRow | n
   if (!/^[A-Z0-9]{5,20}$/.test(sym)) return null;
   for (const host of binanceHosts()) {
     try {
-      const res = await fetch(`${host}/fapi/v1/ticker/24hr?symbol=${sym}`, {
+      const res = await fetchBinance(`${host}/fapi/v1/ticker/24hr?symbol=${sym}`, {
         signal: AbortSignal.timeout(9000),
       });
       if (!res.ok) continue;
