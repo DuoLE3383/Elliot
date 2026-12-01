@@ -190,14 +190,16 @@ export function dqfTargetOne(
       return { kind: "to", to: f, why: `group ≥ ${fmtNum(f, candidates)} break-even (exp ${fmt2(exp)}%, n=${n})` };
     }
   }
-  // no threshold positive but some have enough samples → cap (keep only strongest zone)
-  const anyN = candidates.some((f) => cumExp(rows, pick, f).n >= DQF_MIN_BAND_N);
-  if (anyN) {
-    const top = candidates[candidates.length - 1];
-    const { n, exp } = cumExp(rows, pick, top);
-    return { kind: "cap", to: top, why: `still negative at highest threshold (group ≥ ${fmtNum(top, candidates)}: exp ${fmt2(exp)}%, n=${n})` };
+  // no threshold positive → cap ONLY if cap group itself has enough samples.
+  // Old code checked any candidate n>=10, so it capped to Score 85 with n=0
+  // and ACC 85 with n=2 — zero-evidence death spiral. If cap n<10, return null
+  // so target falls back to cfg and DQF steps back down, not up to cap.
+  const top = candidates[candidates.length - 1];
+  const { n: topN, exp: topExp } = cumExp(rows, pick, top);
+  if (topN >= DQF_MIN_BAND_N) {
+    return { kind: "cap", to: top, why: `still negative at highest threshold (group ≥ ${fmtNum(top, candidates)}: exp ${fmt2(topExp)}%, n=${topN})` };
   }
-  return null; // not enough samples per group — keep as is
+  return null; // cap group too thin (n=${topN}) — not enough evidence to cap
 }
 
 const fmt2 = (v: number): string => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
