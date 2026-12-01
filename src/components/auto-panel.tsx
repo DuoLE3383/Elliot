@@ -952,7 +952,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                     <div className="mt-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-zinc-300">Total Open Positions ({(opens ?? []).length})</span>
-                        <span className={`font-mono text-xs font-bold ${up ? "text-emerald-400" : "text-rose-400"}`}>{up ? "+" : ""}${tot.pnl.toFixed(2)}{(tot as any).stale > 0 ? ` · MARK STALE ${(tot as any).stale} lenh` : ""}</span>
+                        <span className={`font-mono text-xs font-bold ${up ? "text-emerald-400" : "text-rose-400"}`}>{up ? "+" : ""}${tot.pnl.toFixed(2)}{(tot as any).stale > 0 ? ` · MARK STALE ${(tot as any).stale} orders` : ""}</span>
                       </div>
                       {(() => {
                           const by: Record<string, number> = { A: 0, B: 0, C: 0, D: 0 };
@@ -969,7 +969,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                           // HIEN THI ONLY: FREE = wallet-settled (da tru Locked), LOCKED = tot.margin da tinh san, khong doi cong thuc stake/settle
                           const FREE = Number((capitalNow ?? START_CAP) as any);
                           const LOCKED = Number((tot as any).margin ?? 0);
-                          const B = FREE + LOCKED; // von da chot, chua tinh unrealized
+                          const B = FREE + LOCKED; // von Realized, chua tinh unrealized
                           const REALIZED = B - START_CAP;
                           const UNREALIZED = (tot as any).pnl ?? 0;
                           const EQUITY = B + UNREALIZED;
@@ -982,15 +982,15 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                                 <span className="font-mono font-bold text-white">${EQUITY.toFixed(2)} <span className="text-zinc-500">· start ${START_CAP.toFixed(2)}</span></span>
                               </div>
                               <div className="flex items-center justify-between rounded-lg bg-zinc-900 px-2 py-1.5 text-xs">
-                                <span className="text-zinc-500">Da chot</span>
-                                <span className="font-mono text-white">${B.toFixed(2)} <span className="text-zinc-500">· realized {REALIZED >= 0 ? "+" : ""}${REALIZED.toFixed(2)}</span></span>
+                                <span className="text-zinc-500">Settled</span>
+                                <span className="font-mono text-white">${B.toFixed(2)} <span className="text-zinc-500">· Realized PnL {REALIZED >= 0 ? "+" : ""}${REALIZED.toFixed(2)}</span></span>
                               </div>
                               <div className="flex items-center justify-between rounded-lg bg-zinc-900 px-2 py-1.5 text-xs">
-                                <span className="text-zinc-500">Dang khoa / Tien ranh</span>
+                                <span className="text-zinc-500">Locked / Free</span>
                                 <span className="font-mono text-white">${LOCKED.toFixed(2)} / ${FREE.toFixed(2)}</span>
                               </div>
                               <div className="flex items-center justify-between rounded-lg bg-zinc-900 px-2 py-1.5 text-xs">
-                                <span className="text-zinc-500">Lai chua chot</span>
+                                <span className="text-zinc-500">Unrealized PNL</span>
                                 <span className="font-mono text-white">{UNREALIZED >= 0 ? "+" : ""}${UNREALIZED.toFixed(2)}</span>
                               </div>
                               <div className="rounded-lg bg-zinc-900 px-2 py-1.5 text-center text-xs font-mono text-zinc-300">
