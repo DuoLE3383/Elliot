@@ -1,3 +1,4 @@
+import { fetchBinance } from "@/lib/bfetch";
 // ─── Thống kê toàn app — /api/stats + LLM phân tích nguyên nhân gốc ──────────────
 // Một nguồn duy nhất tổng hợp số liệu THẬT từ DB + engine cho:
 //   • trang /stats  — mỗi section kèm 3 dòng kiểm toán:
@@ -237,7 +238,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     const syms = Array.from(new Set(allOpens.map((x: any) => x.symbol).filter(Boolean)));
     const results = await Promise.all(syms.map(async (sym) => {
       try {
-        const r = await fetch(`https://fapi.binance.com/fapi/v1/ticker/price?symbol=${sym}`, { signal: AbortSignal.timeout(2500), cache: "no-store" });
+        const r = await fetchBinance(`https://fapi.binance.com/fapi/v1/ticker/price?symbol=${sym}`);
         if (r.ok) return [sym, Number((await r.json()).price) || null];
       } catch {}
       return [sym, null];

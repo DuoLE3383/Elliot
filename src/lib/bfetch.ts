@@ -1,0 +1,50 @@
+const HOSTS = [
+  'https://fapi.binance.com',
+  'https://fapi2.binance.com',
+  'https://fapi3.binance.com',
+];
+const inflight = new Map<string, Promise<string>>();
+
+async function fetchTextOnce(url: string): Promise<string> {
+  let lastErr: unknown = null;
+  for (const host of HOSTS) {
+    const full = url.replace('https://fapi.binance.com', host);
+    for (let i = 0; i < 2; i++) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 20000);
+        try {
+          const res = await fetch(full, { signal: controller.signal, cache: 'no-store' });
+          if (!res.ok) throw new Error('BN ' + res.status);
+          const text = await res.text();
+          if (!text) throw new Error('empty body');
+          return text;
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch (e) {
+        lastErr = e;
+        await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
+      }
+    }
+  }
+  throw lastErr;
+}
+
+function getText(url: string): Promise<string> {
+  if (!inflight.has(url)) {
+    const p = fetchTextOnce(url).finally(() => { inflight.delete(url); });
+    inflight.set(url, p);
+  }
+  return inflight.get(url)!;
+}
+
+export async function fetchBinance(url: string, _init?: RequestInit): Promise<Response> {
+  const text = await getText(url);
+  return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } });
+}
+
+export async function fetchBinanceJson<T>(url: string): Promise<T> {
+  const text = await getText(url);
+  return JSON.parse(text) as T;
+}

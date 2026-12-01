@@ -1,3 +1,4 @@
+import { fetchBinance } from "@/lib/bfetch";
 // ─── /api/force-open — Force Start từ BEST ────────────────────────────────
 // Bypass DQF/Wyckoff/combo. Mở ngay ở giá live, thoát vẫn theo Elliot/A.
 // THEO ĐÚNG ENGINE B: stake = clampStake(riskPct HERCULES 10%), lev = dynLeverage(score, minScore, ATR)
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 async function dynSlTp(symbol: string, interval: string) {
   try {
-    const r = await fetch(
+    const r = await fetchBinance(
       `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=100`,
       { cache: "no-store" },
     );
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
   let entryPrice = Number(body.entryPrice ?? 0);
   if (!entryPrice || !isFinite(entryPrice)) {
     try {
-      const r = await fetch(`https://fapi.binance.com/fapi/v1/ticker/price?symbol=${symbol}`, { cache: "no-store" });
+      const r = await fetchBinance(`https://fapi.binance.com/fapi/v1/ticker/price?symbol=${symbol}`, { cache: "no-store" });
       entryPrice = Number(((await r.json()) as { price?: string }).price);
     } catch {}
   }
