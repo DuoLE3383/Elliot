@@ -31,6 +31,7 @@ import {
 import type { Kline } from "./types";
 import { getSqueezeReport, squeezeLine, type SqueezeReport } from "./squeeze";
 import { binanceHosts, binanceJson } from "./klines-direct";
+import { fetchBybitKlines } from "./market-fallback";
 import { effectiveChatId, effectiveToken, tgSendMessage } from "./telegram-store";
 import { buildSessionVerdict, topFactorLine, type SessionVerdict } from "./session-forecast";
 import {
@@ -95,6 +96,8 @@ async function fetchKlinesDirect(symbol: string, interval: string, limit: number
       }
     }
   }
+  const fb = await fetchBybitKlines(symbol, interval, limit);
+  if (fb && fb.length > 0) return fb;
   throw lastErr instanceof Error ? lastErr : new Error("kline fetch failed");
 }
 

@@ -1,4 +1,5 @@
 import { fetchBinance } from "@/lib/bfetch";
+import { fetchBybitBoard, fetchBybitKlines, fetchBybitTicker } from "./market-fallback";
 // ─── klines-direct — Binance USDT-M Futures klines, server-side ──────────────
 // Single source of truth for DIRECT Binance kline fetching on the Node server:
 // host failover, legacy spot-name aliasing (PEPEUSDT → 1000PEPEUSDT), and the
@@ -26,8 +27,7 @@ const HOSTS = [
  * the chart math is unchanged; only 1000-contract pairs are price-scaled
  * differently (percent-based indicators stay valid). They are tried AFTER the
  * futures list — the perp board remains the source of truth when reachable. */
-const SPOT_HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"];
-const SPOT_PATH = "/api/v3/klines";
+// No SPOT_HOSTS — Vision spot removed. Fallback is Bybit linear via market-fallback.ts, futures-only, same symbol only.
 
 /**
  * Host list for Binance Futures — KLINES_HOSTS env override when the VPS route
@@ -116,10 +116,9 @@ export async function fetchKlinesDirect(
     if (!candidates.includes(bare)) candidates.push(bare);
   }
 
-  // futures hosts first (perp board = source of truth), spot mirrors last
+  // Binance futures only — no Vision spot, no OKX. Bybit linear fallback is after this loop, same symbol only.
   const hostList: { url: string; label: string }[] = [
     ...binanceHosts().map((h) => ({ url: "", label: h })),
-    ...SPOT_HOSTS.map((h) => ({ url: SPOT_PATH, label: h })),
   ];
 
   if (Date.now() < boardBanUntil) throw new Error(`board banned until ${new Date(boardBanUntil).toISOString()}`);
@@ -157,26 +156,15 @@ export async function fetchKlinesDirect(
         }
         const raw = await binanceJson<unknown[]>(res, h.label);
                 const klines = raw.map(mapRow);
-        const isSpot = h.url === SPOT_PATH;
-        const isBareForThousand = sym.startsWith("1000") && cand === sym.slice(4);
-        const isLegacyThousand = typeof mapped === "string" && mapped.startsWith("1000") && cand === sym;
-        const needsScale = isSpot && (isBareForThousand || isLegacyThousand);
-        if (needsScale) {
-          for (const k of klines) {
-            k.o = k.o * 1000;
-            k.h = k.h * 1000;
-            k.l = k.l * 1000;
-            k.c = k.c * 1000;
-            k.v = k.v / 1000;
-            k.tb = (k.tb ?? 0) / 1000;
-          }
-        }
         return klines;
       } catch (e) {
         lastErr = e instanceof Error ? e.message : "fetch failed";
       }
     }
   }
+  // Binance futures failed for all candidates — Bybit linear, SAME symbol only, no alias / no conversion
+  const bybit = await fetchBybitKlines(sym, interval, lim);
+  if (bybit && bybit.length > 0) return bybit;
   if (lastErr === "invalid symbol") invalidSymbol = true;
   if (invalidSymbol) throw new Error("invalid symbol");
   throw new Error(`binance_unreachable: ${lastErr ?? "fetch failed"}`);
@@ -255,6 +243,12 @@ export async function fetchBoard24h(): Promise<Map<string, TickerRow>> {
       lastErr = e instanceof Error ? e.message : "fetch failed";
     }
   }
+  const bybitBoard = await fetchBybitBoard();
+  if (bybitBoard) {
+    const out = new Map<string, TickerRow>();
+    for (const [sym, row] of bybitBoard) out.set(sym, { symbol: row.symbol, price: row.price, changePct: row.changePct, high: row.high, low: row.low, quoteVolume: row.quoteVolume });
+    return out;
+  }
   throw new Error(`binance_unreachable: ${lastErr ?? "fetch failed"}`);
 }
 
@@ -289,6 +283,8 @@ export async function fetchTicker24Direct(symbol: string): Promise<TickerRow | n
       // host chết → thử host kế
     }
   }
+  const bybitTicker = await fetchBybitTicker(sym);
+  if (bybitTicker) return bybitTicker;
   return null;
 }
 

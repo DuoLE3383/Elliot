@@ -1,7 +1,10 @@
 import { fetchBinance } from "@/lib/bfetch";
-// ─── mark-price — lấy giá Mark Price thời gian thực từ Binance Futures ─────────
-// Dùng REST poll (fapi/v1/premiumIndex) để đảm bảo ổn định trên mọi VPS.
-// Cache TTL 3s để tránh rate limit khi watcher chạy liên tục.
+import { fetchBybitBoard, fetchBybitMarkPrice } from "./market-fallback";
+// mark-price -  Futures mark price, Bybit linear fallback
+//  fapi premiumIndex first, Bybit linear ticker markPrice fallback.
+// NEVER return stale cache as live: if fresh (<TTL) return it, else refetch.
+// If both  +  fail, return 0 / omit, do NOT return old entry.
+// Fixes BLESS freeze: mark stuck at entry 0.01489 for 10.12h because stale was returned.
 
 const API_URL = "https://fapi.binance.com/fapi/v1/premiumIndex";
 const TTL = 3000;
@@ -30,20 +33,31 @@ async function fetchAll() {
       cache.prices.set(item.symbol, { price: Number(item.markPrice), ts: now });
     }
     cache.lastFetch = now;
+    return;
   } catch (e) {
-    console.error("[mark-price] fetch failed:", e);
+    console.error("[mark-price] fetch failed, trying Bybit board:", e);
   } finally {
     cache.fetching = false;
   }
+  try {
+    const board = await fetchBybitBoard();
+    if (board) {
+      const now = Date.now();
+      for (const [sym, row] of board) {
+        if (row.markPrice && row.markPrice > 0) cache.prices.set(sym, { price: row.markPrice, ts: now });
+      }
+      cache.lastFetch = now;
+    }
+  } catch { /* ignore */ }
 }
 
 export async function getMarkPrice(symbol: string): Promise<number> {
   const now = Date.now();
+  const entry = cache.prices.get(symbol);
+  if (entry && now - entry.ts < TTL && entry.price > 0) return entry.price;
   if (now - cache.lastFetch > TTL) {
     void fetchAll();
   }
-  const entry = cache.prices.get(symbol);
-  if (entry && now - entry.ts < TTL) return entry.price;
   try {
     const res = await fetchBinance(`${API_URL}?symbol=${symbol}`, { cache: "no-store" });
     if (res.ok) {
@@ -54,7 +68,12 @@ export async function getMarkPrice(symbol: string): Promise<number> {
         return price;
       }
     }
-  } catch { /* ignore */ }
+  } catch { /* ignore, try Bybit */ }
+  const bybit = await fetchBybitMarkPrice(symbol);
+  if (bybit && bybit > 0) {
+    cache.prices.set(symbol, { price: bybit, ts: Date.now() });
+    return bybit;
+  }
   return 0;
 }
 
@@ -66,7 +85,7 @@ export async function getMarkPrices(symbols: string[]): Promise<Map<string, numb
   const out = new Map<string, number>();
   for (const s of symbols) {
     const entry = cache.prices.get(s);
-    if (entry) out.set(s, entry.price);
+    if (entry && now - entry.ts < TTL && entry.price > 0) out.set(s, entry.price);
   }
   return out;
 }
