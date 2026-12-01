@@ -18,7 +18,10 @@ function OpenPositionsModalLauncher(props: any) {
   const { opens, tickers, capitalNow, roiOf, closeNow } = props;
   const modalPositions: OpenPositionItem[] = (opens ?? []).map((o: any) => {
     const tk: any = (tickers as any)?.[o.symbol] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "")] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "") + "USDT"];
-    const mark = Number(tk?.price ?? tk?.mark ?? tk?.last ?? tk?.close ?? tk?.markPrice ?? o.entryPrice ?? 0);
+    // HIEN THI ONLY: neu khong co ticker thi mark = entry nhung danh dau STALE, khong gia vo la mark that
+    const hasTicker = tk != null && (tk?.price ?? tk?.mark ?? tk?.last ?? tk?.close ?? tk?.markPrice ?? tk?.lastPrice) != null;
+    const mark = hasTicker ? Number(tk?.price ?? tk?.mark ?? tk?.last ?? tk?.close ?? tk?.markPrice ?? o.entryPrice ?? 0) : Number(o.entryPrice ?? 0);
+    const isStale = !hasTicker;
     const entry = Number(o.entryPrice ?? 0);
     const margin = marginAmtOf(o, capitalNow);
     const side = String(o.side ?? "").toUpperCase();
@@ -40,6 +43,7 @@ function OpenPositionsModalLauncher(props: any) {
       ageH: (Date.now() - new Date(o.openedAt ?? o.entryTime ?? Date.now()).getTime()) / 3600000,
       entryPrice: entry,
       markPrice: mark,
+      markStale: isStale,
       pnlUsd: (margin * roi) / 100,
       roi: roi,
       slPrice: (o as any).p1Pct != null ? (side === "LONG" ? entry * (1 + Number((o as any).trailPct ?? tpPct) / 100) : entry * (1 - Number((o as any).trailPct ?? tpPct) / 100)) : slPriceV,
@@ -927,7 +931,8 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                 {(() => {
                   const tot = (opens ?? []).reduce((acc: any, o: any) => {
                     const tk: any = (tickers as any)?.[o.symbol] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "")] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "") + "USDT"];
-                    const mark = Number(tk?.lastPrice ?? tk?.price ?? tk?.markPrice ?? tk?.mark ?? tk?.last ?? tk?.close ?? o.entryPrice ?? 0);
+                    const hasTickerTot = tk != null && (tk?.lastPrice ?? tk?.price ?? tk?.markPrice ?? tk?.mark ?? tk?.last ?? tk?.close) != null;
+                    const mark = hasTickerTot ? Number(tk?.lastPrice ?? tk?.price ?? tk?.markPrice ?? tk?.mark ?? tk?.last ?? tk?.close ?? o.entryPrice ?? 0) : Number(o.entryPrice ?? 0);
                     // Peak: gia cao nhat (LONG) / thap nhat (SHORT) ke tu Entry - Runner trail tu day
                     const peakRaw = (o as any).peakPrice ?? (o as any).peak ?? (o as any).maxPrice ?? (o as any).runnerPeak ?? mark;
                     const peak = Number(peakRaw ?? mark);
@@ -939,15 +944,15 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                     const margin = marginAmtOf(o, capitalNow);
                     const size = margin * lev;
                     const pnl = (margin * roi) / 100;
-                    return { entry: acc.entry + margin, margin: acc.margin + margin, pnl: acc.pnl + pnl };
-                  }, { entry: 0, margin: 0, pnl: 0 });
+                    return { entry: acc.entry + margin, margin: acc.margin + margin, pnl: acc.pnl + pnl, stale: (acc as any).stale + (hasTickerTot ? 0 : 1) };
+                  }, { entry: 0, margin: 0, pnl: 0, stale: 0 });
                   const pct = tot.margin > 0 ? (tot.pnl / tot.margin) * 100 : 0;
                   const up = tot.pnl >= 0;
                   return (
                     <div className="mt-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-zinc-300">Total Open Positions ({(opens ?? []).length})</span>
-                        <span className={`font-mono text-xs font-bold ${up ? "text-emerald-400" : "text-rose-400"}`}>{up ? "+" : ""}${tot.pnl.toFixed(2)}</span>
+                        <span className={`font-mono text-xs font-bold ${up ? "text-emerald-400" : "text-rose-400"}`}>{up ? "+" : ""}${tot.pnl.toFixed(2)}{(tot as any).stale > 0 ? ` · MARK STALE ${(tot as any).stale} lenh` : ""}</span>
                       </div>
                       {(() => {
                           const by: Record<string, number> = { A: 0, B: 0, C: 0, D: 0 };
@@ -960,15 +965,33 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                             const roi2 = o.entryPrice && mark2 ? (String(o.side ?? "").toUpperCase() === "SHORT" ? (o.entryPrice - mark2) / o.entryPrice : (mark2 - o.entryPrice) / o.entryPrice) * 100 * Number((o as any).leverage ?? 1) : 0;
                             by[key] += (margin2 * roi2) / 100;
                           }
-                          const START_CAP = 1000; // wallet start
-                          const TOTAL_CAP = Number((capitalNow ?? START_CAP) as any); // settled wallet (wallet-settled), not hardcoded 1000
-                          const totalPnl = (tot as any).pnl ?? 0;
+                          const START_CAP = 1000; // von goc
+                          // HIEN THI ONLY: FREE = wallet-settled (da tru Locked), LOCKED = tot.margin da tinh san, khong doi cong thuc stake/settle
+                          const FREE = Number((capitalNow ?? START_CAP) as any);
+                          const LOCKED = Number((tot as any).margin ?? 0);
+                          const B = FREE + LOCKED; // von da chot, chua tinh unrealized
+                          const REALIZED = B - START_CAP;
+                          const UNREALIZED = (tot as any).pnl ?? 0;
+                          const EQUITY = B + UNREALIZED;
+                          const totalPnl = UNREALIZED;
                           const fmt2 = (v: number) => `${v >= 0 ? "+" : ""}$${v.toFixed(2)}`;
                           return (
                             <div className="mt-2 space-y-1">
                               <div className="flex items-center justify-between rounded-lg bg-zinc-900 px-2 py-1.5 text-xs">
-                                <span className="text-zinc-500">WALLET</span>
-                                <span className="font-mono font-bold text-white">${(TOTAL_CAP + totalPnl).toFixed(2)} <span className="text-zinc-500">· start ${START_CAP.toFixed(2)}</span></span>
+                                <span className="text-zinc-500">EQUITY</span>
+                                <span className="font-mono font-bold text-white">${EQUITY.toFixed(2)} <span className="text-zinc-500">· start ${START_CAP.toFixed(2)}</span></span>
+                              </div>
+                              <div className="flex items-center justify-between rounded-lg bg-zinc-900 px-2 py-1.5 text-xs">
+                                <span className="text-zinc-500">Da chot</span>
+                                <span className="font-mono text-white">${B.toFixed(2)} <span className="text-zinc-500">· realized {REALIZED >= 0 ? "+" : ""}${REALIZED.toFixed(2)}</span></span>
+                              </div>
+                              <div className="flex items-center justify-between rounded-lg bg-zinc-900 px-2 py-1.5 text-xs">
+                                <span className="text-zinc-500">Dang khoa / Tien ranh</span>
+                                <span className="font-mono text-white">${LOCKED.toFixed(2)} / ${FREE.toFixed(2)}</span>
+                              </div>
+                              <div className="flex items-center justify-between rounded-lg bg-zinc-900 px-2 py-1.5 text-xs">
+                                <span className="text-zinc-500">Lai chua chot</span>
+                                <span className="font-mono text-white">{UNREALIZED >= 0 ? "+" : ""}${UNREALIZED.toFixed(2)}</span>
                               </div>
                               <div className="rounded-lg bg-zinc-900 px-2 py-1.5 text-center text-xs font-mono text-zinc-300">
                                 PNL {fmt2(totalPnl)} <span className="text-zinc-500">(</span>{fmt2(by.A)}A <span className="text-zinc-500">-</span> {fmt2(by.B)}B <span className="text-zinc-500">-</span> {fmt2(by.C)}C <span className="text-zinc-500">-</span> {fmt2(by.D)}D<span className="text-zinc-500">)</span>

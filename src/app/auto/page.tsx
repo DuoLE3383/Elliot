@@ -235,9 +235,35 @@ export default function AutoPage() {
     return [...SYMBOLS, ...extra];
   }, [customPairs]);
 
+  const [auto, setAuto] = useState<AutoState | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const st = await fetchAutoState();
+        if (alive) setAuto(st);
+      } catch {
+        /* giữ cũ */
+      }
+    };
+    void load();
+    const id = window.setInterval(() => void load(), 30_000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, []);
+
   // ── tickers 24h cho bảng universe của AutoPanel (30s) ─────────────────────
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
-  const pairListKey = allPairs.join(",");
+  // PATCH 3 - HIEN THI ONLY: pairListKey cong symbol lenh mo book B (auto.opens)
+  // de /api/ticker tra ve MARK live cho lenh engine mo ngoai watchlist.
+  // Khong doi stake / settle / pnl, chi them symbol vao danh sach fetch ticker.
+  const openSymbols = useMemo(() => {
+    const list = auto?.opens ?? (auto?.open ? [auto.open] : []);
+    return list.map((o) => o.symbol).filter(Boolean);
+  }, [auto]);
+  const pairListKey = useMemo(() => [...new Set([...allPairs, ...openSymbols])].join(","), [allPairs, openSymbols]);
   useEffect(() => {
     let alive = true;
     const load = async () => {
@@ -281,24 +307,6 @@ export default function AutoPage() {
     };
   }, []);
 
-  const [auto, setAuto] = useState<AutoState | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      try {
-        const st = await fetchAutoState();
-        if (alive) setAuto(st);
-      } catch {
-        /* giữ cũ */
-      }
-    };
-    void load();
-    const id = window.setInterval(() => void load(), 30_000);
-    return () => {
-      alive = false;
-      window.clearInterval(id);
-    };
-  }, []);
 
 
   // ── thẻ cấu hình Binance API — mở/đóng từ pill ở Topbar ────────────────────
