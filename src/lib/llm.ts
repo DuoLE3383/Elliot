@@ -101,6 +101,32 @@ export const GROQ_URL = "https://api.groq.com/openai/v1";
 export const groqApiKey = (): string => process.env.GROQ_API?.trim() || process.env.GROQ_API_KEY?.trim() || "";
 export const groqModel = (): string => process.env.GROQ_MODEL?.trim() || "qwen/qwen3.8-27b";
 export const groqHeaders = (): Record<string,string> => groqApiKey() ? { Authorization: `Bearer ${groqApiKey()}` } : {};
+export const DECIDER_MODEL = process.env.OPENROUTER_DECIDER_MODEL?.trim() || "perplexity/pplx-decider-v1.3:free";
+async function deciderVerdict(s: LlmSetup, prompt: string): Promise<Response | null> {
+  try {
+    const key = process.env.OPENROUTER_API_KEY?.trim() || "";
+    if (!key) return null;
+    const r = await fetch("https://openrouter.ai/api/alpha/decisions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "HTTP-Referer": "https://elliot.local", "X-Title": "Elliot" },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        model: DECIDER_MODEL,
+        state: prompt,
+        questions: { approve: { type: "noul", instructions: "Should this crypto futures setup be approved for entry?", criteria: { true: "Setup passes all risk checks: score >=55, prob decisive, fees not inverted, liquidation far from SL, session/universe favorable.", false: "Setup fails any risk check: score <55, prob near coin-flip, fees invert payoff, liquidation close to SL, or session/universe unfavorable." } } },
+      }),
+    });
+    if (!r.ok) return null;
+    const j: any = await r.json();
+    const prob = j?.answers?.approve?.noul;
+    if (typeof prob !== "number") return null;
+    const verdict = prob >= 0.6 ? "go" : "skip";
+    const conf = verdict === "go" ? prob : 1 - prob;
+    const content = JSON.stringify({ verdict, confidence: conf, reasons: [`Decider p=${prob.toFixed(2)} score=${s.score != null ? s.score.toFixed(2) : "n/a"} prob=${s.prob.toFixed(2)}`] });
+    console.log(`[llm] Decider ${DECIDER_MODEL} p=${prob.toFixed(2)} -> ${verdict}`);
+    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  } catch { return null; }
+}
 export const llmApiKeyFor = (url: string): string => url.includes("openrouter.ai") ? (process.env.OPENROUTER_API_KEY?.trim() || process.env.LLM_API_KEY?.trim() || "") : (process.env.LLM_API_KEY?.trim() || "");
 export const openRouterEndpoint = (): { url: string; model: string } | null => {
   const key = process.env.OPENROUTER_API_KEY?.trim();
@@ -693,7 +719,10 @@ async function llmReviewDebugUnlocked(
         signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify(payload(withSchema)),
       });
-      if (r.status === 429 && groqApiKey() && url.includes("openrouter")) {
+      if (r.status === 429 && url.includes("openrouter")) {
+        const dec = await deciderVerdict(s, effectivePrompt);
+        if (dec) { console.log("[llm] OpenRouter 429 -> Decider", DECIDER_MODEL); return dec; }
+        if (!groqApiKey()) return r;
         console.log("[llm] OpenRouter 429 -> fallback Groq", groqModel());
         const gp: any = { ...payload(withSchema), model: groqModel() };
         delete gp.reasoning; delete gp.response_format; delete gp.chat_template_kwargs;
