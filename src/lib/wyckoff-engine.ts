@@ -416,7 +416,7 @@ export interface L2Readout {
 }
 
 /** L2 — markup cấu trúc + RPS percentile trong universe (đúng ngưỡng gốc). */
-export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: { ret20s: number[]; ret60s: number[] }): L2Readout {
+export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: { ret20s: number[]; ret60s: number[] }, tf: string = "1d"): L2Readout {
   const ma50s = sma(closes, 50);
   const ma200s = sma(closes, 200);
   const m50 = ma50s[ma50s.length - 1];
@@ -427,20 +427,24 @@ export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: {
   if (bias200 > pval("WYC_BIAS200_MAX", WYC_BIAS200_MAX)) {
     return { markupOk: false, reason: `bias200 +${bias200.toFixed(2)}% > ${pval("WYC_BIAS200_MAX", WYC_BIAS200_MAX)}% — too hot (orig global_entry_max_bias_200)`, bias200, rps50: 0, rps120: 0 };
   }
-  // markup confirm: MA50 > MA200 giữ N ngày liên tục
+  // markup confirm: MA50 > MA200 giữ N ngày — scale theo TF: 1d N nến, 1h N*24, 4h N*6
+  // Trước đây L2 luôn dùng daily, nên 1h/4h cũng cần daily markup (daily down → 0/169).
+  // Giờ MA trên TF, RPS vẫn trên daily (ret20/ret60 daily truyền vào).
   const need = pval("WYC_MARKUP_CONFIRM_DAYS", WYC_MARKUP_CONFIRM_DAYS);
+  const candlesPerDay = tf === "1h" ? 24 : tf === "4h" ? 6 : 1;
+  const needCandles = need * candlesPerDay;
   let streak = 0;
-  for (let i = 1; i <= Math.min(need, ma50s.length); i++) {
+  for (let i = 1; i <= Math.min(needCandles, ma50s.length); i++) {
     const a = ma50s[ma50s.length - i];
     const b = ma200s[ma200s.length - i];
     if (a == null || b == null || a <= b) break;
     streak++;
   }
-  if (streak < need) {
-    return { markupOk: false, reason: `MA50 > MA200 held only ${streak}/${need} days (markup_ma_crossover_confirm_days)`, bias200, rps50: 0, rps120: 0 };
+  if (streak < needCandles) {
+    return { markupOk: false, reason: `MA50 > MA200 held only ${streak}/${needCandles} candles (${need}d) (markup_ma_crossover_confirm_days)`, bias200, rps50: 0, rps120: 0 };
   }
-  // MA50 angle — % thay đổi MA50 trong 5 ngày
-  const m50Prev = ma50s[ma50s.length - 6];
+  // MA50 angle — % thay đổi MA50 trong 5 ngày (scale TF: 5*24=120 nến 1h, 5*6=30 nến 4h)
+  const m50Prev = ma50s[ma50s.length - 1 - 5 * candlesPerDay];
   if (m50Prev != null && m50Prev > 0) {
     const angle = ((m50 - m50Prev) / m50Prev) * 100;
     if (angle < pval("WYC_MA50_ANGLE_MIN", WYC_MA50_ANGLE_MIN)) {
@@ -659,14 +663,14 @@ async function wyckoffTick(): Promise<void> {
     const tfBreadth = tf === "1h" ? breadth1h : tf === "4h" ? breadth4h : breadthVal;
     if (tfBreadth !== null && tfBreadth < minB) continue;
     cntBreadth++;
-    // L1/L2 luôn trên nến ngày — quoteVol 5M và MA50/MA200 + RPS đều là ngưỡng ngày, không xài cho 1h/4h
+    // L1 trên nến ngày (quoteVol 5M) — L2: MA50/MA200 trên TF (d), RPS trên daily (ret20/ret60 daily)
     const dailyD = dailies.get(sym + ":1d") ?? d;
     if (quoteVol20(dailyD) < pval("WYC_L1_QUOTE_VOL", WYC_L1_QUOTE_VOL)) continue;
     cntL1++;
     // L2 markup + RPS
     const ret20 = (dailyD[dailyD.length - 1].c / dailyD[dailyD.length - 21].c - 1) * 100;
     const ret60 = (dailyD[dailyD.length - 1].c / dailyD[dailyD.length - 61].c - 1) * 100;
-    const l2 = layer2(dailyD.map((k) => k.c), ret20, ret60, { ret20s, ret60s });
+    const l2 = layer2(d.map((k) => k.c), ret20, ret60, { ret20s, ret60s }, tf);
     if (!l2.markupOk) continue;
     cntL2++;
     // L4 trigger — SOS ưu tiên (breakout > fake-out, đúng như gốc cho SOS check sau Spring)
