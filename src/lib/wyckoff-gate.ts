@@ -286,14 +286,14 @@ export async function breadthPctForTf(symbols: string[], interval = "1d"): Promi
 // Verify 07/11 chỉ có trên 1d: width 4%, SOS +6%, drift 18%.
 // Xuống TF nhỏ, biến động 1 nến nhỏ lại theo căn thời gian, nên ngưỡng phải nhỏ lại.
 // Nếu giữ ngưỡng 1d cho 1h/4h thì LONG 1h/4h gần như không bao giờ qua.
-export const WY_TF_SCALE: Record<string, { rangeMin: number; sosPct: number; driftMax: number }> = {
-  "1m":  { rangeMin: 0.25, sosPct: 0.25, driftMax: 1.0 },
-  "5m":  { rangeMin: 0.5, sosPct: 0.5, driftMax: 2 },
-  "15m": { rangeMin: 0.8, sosPct: 0.8, driftMax: 3 },
-  "30m": { rangeMin: 1.2, sosPct: 1.2, driftMax: 4 },
-  "1h":  { rangeMin: 1.5, sosPct: 1.5, driftMax: 10 },
-  "4h":  { rangeMin: 2.5, sosPct: 3.0, driftMax: 15 },
-  "1d":  { rangeMin: 3.0, sosPct: 6.0, driftMax: 25 },
+export const WY_TF_SCALE: Record<string, { rangeMin: number; rangeMax: number; sosPct: number; driftMax: number }> = {
+  "1m":  { rangeMin: 0.25, rangeMax: 2, sosPct: 0.25, driftMax: 1.0 },
+  "5m":  { rangeMin: 0.5, rangeMax: 4, sosPct: 0.5, driftMax: 2 },
+  "15m": { rangeMin: 0.8, rangeMax: 8, sosPct: 0.8, driftMax: 3 },
+  "30m": { rangeMin: 1.2, rangeMax: 12, sosPct: 1.2, driftMax: 4 },
+  "1h":  { rangeMin: 1.5, rangeMax: 20, sosPct: 1.5, driftMax: 10 },
+  "4h":  { rangeMin: 2.5, rangeMax: 25, sosPct: 3.0, driftMax: 15 },
+  "1d":  { rangeMin: 3.0, rangeMax: 60, sosPct: 6.0, driftMax: 25 },
 };
 export function wyTfScale(interval: string) {
   return WY_TF_SCALE[interval] ?? WY_TF_SCALE["1d"];
@@ -327,7 +327,7 @@ export async function wyckoffLongGate(symbol: string, universe: string[], interv
     const tfScale = wyTfScale(interval);
     // v0.3.43: truyền ngưỡng đã scale theo TF vào identify + detect
     // 1h: width ≥1.5%, SOS ≥1.5%, drift ≤6% · 4h: width ≥2.5%, SOS ≥3%, drift ≤10% · 1d: 4% / 6% / 18%
-    const tr = identifyTradingRange(d, pval("WY_RANGE_LOOKBACK", WY_RANGE_LOOKBACK), 3, 1, { minW: tfScale.rangeMin, driftMax: tfScale.driftMax });
+    const tr = identifyTradingRange(d, pval("WY_RANGE_LOOKBACK", WY_RANGE_LOOKBACK), 3, 1, { minW: tfScale.rangeMin, maxW: tfScale.rangeMax, driftMax: tfScale.driftMax });
     const { trigger, upthrust } = tr ? detectTriggers(d, tr, { sosPct: tfScale.sosPct }) : { trigger: "none" as const, upthrust: false };
     const br = await breadthPct(universe);
     const breadth = br ? br.pct : null;
@@ -351,7 +351,7 @@ export async function wyckoffLongGate(symbol: string, universe: string[], interv
       if (isTrendUp) {
         return { ...base, ok: true, reason: `Trend without a range: breadth ${breadth}% + RISK_ON + ${interval} close above MA20.`, trigger, range: null, breadth, regime, upthrust, suggestedStopPct: null, failOpen: false };
       }
-      return { ...base, ok: false, reason: `No valid trading range (width ${wyTfScale(interval).rangeMin}–60%, drift ≤${wyTfScale(interval).driftMax}%, at least one test of each boundary over ${pval("WY_RANGE_LOOKBACK", WY_RANGE_LOOKBACK)} ${interval} candles).`, trigger, range: null, breadth, regime, upthrust, suggestedStopPct: null, failOpen: false };
+      return { ...base, ok: false, reason: `No valid trading range (width ${wyTfScale(interval).rangeMin}–${wyTfScale(interval).rangeMax}%, drift ≤${wyTfScale(interval).driftMax}%, at least one test of each boundary over ${pval("WY_RANGE_LOOKBACK", WY_RANGE_LOOKBACK)} ${interval} candles).`, trigger, range: null, breadth, regime, upthrust, suggestedStopPct: null, failOpen: false };
     }
     if (trigger === "none") {
       return { ...base, ok: false, reason: `Valid range, but no Spring/SOS trigger appeared in the last five ${interval} candles.`, trigger, range: tr, breadth, regime, upthrust, suggestedStopPct, failOpen: false };

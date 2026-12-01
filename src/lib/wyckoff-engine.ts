@@ -656,12 +656,13 @@ async function wyckoffTick(): Promise<void> {
     // Breadth theo khung: 1h cần breadth 1h >= min, 4h cần breadth 4h, 1d cần breadth 1d
     const tfBreadth = tf === "1h" ? breadth1h : tf === "4h" ? breadth4h : breadthVal;
     if (tfBreadth !== null && tfBreadth < minB) continue;
-    // L1 thanh khoản — quote vol 20 ngày
-    if (quoteVol20(d) < pval("WYC_L1_QUOTE_VOL", WYC_L1_QUOTE_VOL)) continue;
+    // L1/L2 luôn trên nến ngày — quoteVol 5M và MA50/MA200 + RPS đều là ngưỡng ngày, không xài cho 1h/4h
+    const dailyD = dailies.get(sym + ":1d") ?? d;
+    if (quoteVol20(dailyD) < pval("WYC_L1_QUOTE_VOL", WYC_L1_QUOTE_VOL)) continue;
     // L2 markup + RPS
-    const ret20 = (d[d.length - 1].c / d[d.length - 21].c - 1) * 100;
-    const ret60 = (d[d.length - 1].c / d[d.length - 61].c - 1) * 100;
-    const l2 = layer2(d.map((k) => k.c), ret20, ret60, { ret20s, ret60s });
+    const ret20 = (dailyD[dailyD.length - 1].c / dailyD[dailyD.length - 21].c - 1) * 100;
+    const ret60 = (dailyD[dailyD.length - 1].c / dailyD[dailyD.length - 61].c - 1) * 100;
+    const l2 = layer2(dailyD.map((k) => k.c), ret20, ret60, { ret20s, ret60s });
     if (!l2.markupOk) continue;
     // L4 trigger — SOS ưu tiên (breakout > fake-out, đúng như gốc cho SOS check sau Spring)
     const trig =
