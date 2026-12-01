@@ -33,14 +33,14 @@ import {
   pval,
 } from "./params";
 import {
-  llmBaseOf,
   llmEnvEndpoint,
-  llmJsonHeaders,
   llmMaxTokens,
-  noThinkKwargs,
+  poolPrimary,
+  resolveLlmModel,
   stripThink,
   TF_MINUTES,
 } from "./llm";
+import { chatWithPool } from "./llm-pool";
 
 /** telegram sẵn sàng chưa — cùng công thức engine.ts (token + chat-id effective). */
 const tgReady = (): boolean => Boolean(effectiveToken().token && effectiveChatId().id);
@@ -325,41 +325,27 @@ export function sanitizeAutopsy(raw: unknown, model: string, ms: number, input: 
  *  Export cho test (test-autopsy.mts gửi vào mock server, kiểm đúng payload). */
 export async function autopsyLlmCall(url: string, model: string, system: string, user: string): Promise<{ text: string; ms: number } | null> {
   const started = Date.now();
-  const payload = (withSchema: boolean) => ({
-    model: model.trim() || LLM_MODEL_DEFAULT,
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: user },
-    ],
-    temperature: 0,
-    // (0.2.91) budget động LLM_MAX_TOKENS + tắt think từ template — model
-    // think-mode đốt hết budget vào <think> mà chưa đóng → JSON bị cắt
-    max_tokens: llmMaxTokens(),
-    ...noThinkKwargs(url),
-    ...(withSchema
-      ? { response_format: { type: "json_schema", json_schema: { name: "autopsy", strict: true, schema: AUTOPSY_SCHEMA } } }
-      : {}),
-  });
   try {
-    let res = await fetch(`${llmBaseOf(url)}/v1/chat/completions`, {
-      method: "POST",
-      headers: llmJsonHeaders(url),
-      signal: AbortSignal.timeout(pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS)),
-      body: JSON.stringify(payload(true)),
-    });
-    // llama-server cũ chê json_schema → thử lại không schema (như llmReviewDebug)
-    if (res.status === 400) {
-      res = await fetch(`${llmBaseOf(url)}/v1/chat/completions`, {
-        method: "POST",
-        headers: llmJsonHeaders(url),
-        signal: AbortSignal.timeout(pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS)),
-        body: JSON.stringify(payload(false)),
-      });
-    }
-    if (!res.ok) return null;
-    const j = (await res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string; reasoning?: string } }[] };
-    // (0.2.91) content rỗng nhưng có reasoning_content → gắn nhãn think-only
-    // thay vì trả text rỗng (parse sẽ fail sạch như cũ, nhưng log/DB thấy rõ)
+    const modelId = await resolveLlmModel(url, model);
+    const primary = poolPrimary(url, modelId);
+    const pr = await chatWithPool(
+      {
+        system,
+        user,
+        temperature: 0,
+        maxTokens: llmMaxTokens(),
+        schema: AUTOPSY_SCHEMA,
+        schemaName: "autopsy",
+      },
+      {
+        primary,
+        timeoutMs: pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS),
+        schemaRetry: true,
+        schemaFirst: true,
+      },
+    );
+    if (!pr.ok || !pr.res) return null;
+    const j = (await pr.res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string; reasoning?: string } }[] };
     const msg = j.choices?.[0]?.message;
     const content = (msg?.content ?? "").trim();
     const reasoning = (msg?.reasoning_content ?? msg?.reasoning ?? "").trim();

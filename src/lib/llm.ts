@@ -172,7 +172,7 @@ async function geminiDecisionVerdict(s: LlmSetup, prompt: string): Promise<Respo
  *  panel / default OpenRouter). chatBase là phần đứng trước "/chat/completions"
  *  (tái dựng đúng như caller cũ: baseOf(url) + "/v1"), flavor quyết định field
  *  no-think kèm theo (llama → chat_template_kwargs, openrouter → reasoning). */
-const poolPrimary = (url: string, modelId: string): { chatBase: string; model: string; apiKey: string; flavor: PoolFlavor } => ({
+export const poolPrimary = (url: string, modelId: string): { chatBase: string; model: string; apiKey: string; flavor: PoolFlavor } => ({
   chatBase: `${baseOf(url)}/v1`,
   model: modelId,
   apiKey: llmApiKeyFor(url),

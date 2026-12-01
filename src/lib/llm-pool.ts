@@ -50,6 +50,8 @@ export interface ChatTask {
   maxTokens: number;
   /** json_schema cho retry 400 (chỉ member có schemaSupport) */
   schema?: unknown;
+  /** tên json_schema gửi kèm — mặc định verdict, autopsy cần autopsy */
+  schemaName?: string;
 }
 
 // ─── Cooldown state (module-level — engine serialize call qua withLlmLock) ───
@@ -155,7 +157,7 @@ export function buildChatBody(m: PoolMember, task: ChatTask, withSchema: boolean
   if (m.flavor === "llama") body.chat_template_kwargs = { enable_thinking: false };
   if (m.flavor === "openrouter") body.reasoning = { effort: "minimal", exclude: true };
   if (withSchema && m.schemaSupport && task.schema) {
-    body.response_format = { type: "json_schema", json_schema: { name: "verdict", strict: true, schema: task.schema } };
+    body.response_format = { type: "json_schema", json_schema: { name: task.schemaName || "verdict", strict: true, schema: task.schema } };
   }
   return body;
 }
@@ -353,6 +355,8 @@ export async function chatWithPool(
     timeoutMs?: number;
     /** retry schema trên member hiện tại khi nhận 400 (chỉ member hỗ trợ) */
     schemaRetry?: boolean;
+    /** autopsy: thử có schema trước, 400 thì thử lại không schema */
+    schemaFirst?: boolean;
   } = {},
 ): Promise<PoolResult> {
   const members = poolChatMembers(opts.primary ?? null);
@@ -378,11 +382,12 @@ export async function chatWithPool(
       });
     };
     try {
-      let res = await attempt(false);
+      const firstWithSchema = !!opts.schemaFirst && !!task.schema && !!m.schemaSupport;
+      let res = await attempt(firstWithSchema);
       // 400 → thử đúng một lần với json_schema (cứu model trả JSON chặt), như
       // nhánh llama cũ; member không hỗ trợ schema thì bỏ qua luôn.
       if (res.status === 400 && opts.schemaRetry && m.schemaSupport && task.schema) {
-        res = await attempt(true);
+        res = await attempt(!firstWithSchema);
       }
       if (res.ok) {
         markOk(m.id);
