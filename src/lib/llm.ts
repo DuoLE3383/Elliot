@@ -677,13 +677,26 @@ async function llmReviewDebugUnlocked(
         ? { response_format: { type: "json_schema", json_schema: { name: "verdict", strict: true, schema: VERDICT_SCHEMA } } }
         : {}),
     });
-    const call = (withSchema: boolean) =>
-      fetch(`${baseOf(url)}/v1/chat/completions`, {
+    const call = async (withSchema: boolean) => {
+      const r = await fetch(`${baseOf(url)}/v1/chat/completions`, {
         method: "POST",
         headers: jsonHeaders(url),
         signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify(payload(withSchema)),
       });
+      if (r.status === 429 && groqApiKey() && url.includes("openrouter")) {
+        console.log("[llm] OpenRouter 429 -> fallback Groq", groqModel());
+        const gp: any = { ...payload(withSchema), model: groqModel() };
+        delete gp.reasoning; delete gp.response_format; delete gp.chat_template_kwargs;
+        return fetch(`${GROQ_URL}/chat/completions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...groqHeaders() },
+          signal: AbortSignal.timeout(timeoutMs),
+          body: JSON.stringify(gp),
+        });
+      }
+      return r;
+    };
     // Parse + fact-check + đóng gói result — dùng chung cho plain và schema retry.
     // (0.2.91) tách text (parse) khỏi raw (hiển thị): content rỗng nhưng có
     // reasoning_content → raw hiện phần think để debug thay vì trống trơn.
@@ -794,7 +807,7 @@ export async function llmPropose(
   const base = { url, model: model.trim() || LLM_MODEL_DEFAULT };
   try {
     const modelId = await resolveLlmModel(url, model);
-    const res = await fetch(`${baseOf(url)}/v1/chat/completions`, {
+    let res = await fetch(`${baseOf(url)}/v1/chat/completions`, {
       method: "POST",
       headers: jsonHeaders(url),
       signal: AbortSignal.timeout(timeoutMs),
@@ -811,6 +824,15 @@ export async function llmPropose(
         ...noThinkKwargs(url),
       }),
     });
+    if (res.status === 429 && groqApiKey() && url.includes("openrouter")) {
+      console.log("[llm] Propose OpenRouter 429 -> fallback Groq", groqModel());
+      res = await fetch(`${GROQ_URL}/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...groqHeaders() },
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({ model: groqModel(), messages: [{ role: "system", content: EVOLVE_SYSTEM_PROMPT }, { role: "user", content: ctxJson }], temperature: 0.2, max_tokens: llmMaxTokens() }),
+      });
+    }
     const ms = Date.now() - started;
     if (!res.ok) {
       return { ok: false, proposal: null, raw: "", detail: `http-${res.status}`, ms };
@@ -952,7 +974,7 @@ export async function llmStatsDive(
   snapshotJson = compactSnapshot(snapshotJson);
   const base = { prompt: snapshotJson.slice(0, 4000), url, model };
   try {
-    const res = await fetch(`${baseOf(url)}/v1/chat/completions`, {
+    let res = await fetch(`${baseOf(url)}/v1/chat/completions`, {
       method: "POST",
       headers: jsonHeaders(url),
       signal: AbortSignal.timeout(timeoutMs),
@@ -974,6 +996,15 @@ export async function llmStatsDive(
         ...noThinkKwargs(url, "low"),
       }),
     });
+    if (res.status === 429 && groqApiKey() && url.includes("openrouter")) {
+      console.log("[llm] StatsDive OpenRouter 429 -> fallback Groq", groqModel());
+      res = await fetch(`${GROQ_URL}/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...groqHeaders() },
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({ model: groqModel(), messages: [{ role: "system", content: STATS_DIVE_SYSTEM }, { role: "user", content: "STATS SNAPSHOT (use ONLY numbers below; answer in English). RULES: describe ALL sections, quoting the numbers shown; rank risks; give Verdict; then give up to 5 concrete Actions (section key + number + knob + expected effect). If closed trades < 30 write \"insufficient n\" for parameter decisions but still describe risks:\n" + snapshotJson }], temperature: 0.15, max_tokens: Math.max(llmMaxTokens(), 4000) }),
+      });
+    }
     const ms = Date.now() - started;
     if (!res.ok) {
       const bodySnippet = (await res.text().catch(() => "")).slice(0, 240);
