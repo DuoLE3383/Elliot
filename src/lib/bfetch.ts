@@ -18,6 +18,7 @@ async function fetchTextOnce(url: string): Promise<string> {
           const res = await fetch(full, { signal: controller.signal, cache: 'no-store' });
           if (!res.ok) throw new Error('BN ' + res.status);
           const text = await res.text();
+          if (text.startsWith('<')) throw new Error('HTML response');
           if (!text) throw new Error('empty body');
           return text;
         } finally {
@@ -41,8 +42,12 @@ function getText(url: string): Promise<string> {
 }
 
 export async function fetchBinance(url: string, _init?: RequestInit): Promise<Response> {
-  const text = await getText(url);
-  return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } });
+  try {
+    const text = await getText(url);
+    return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } });
+  } catch (e) {
+    return new Response(JSON.stringify({ error: "upstream unavailable", detail: String(e) }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+  }
 }
 
 export async function fetchBinanceJson<T>(url: string): Promise<T> {

@@ -5,7 +5,7 @@
 // Both fail = reject (no structure). Both pass = reject (contradiction).
 import { fetchKlinesDirect } from "./klines-direct";
 import { gateLiquidForLong } from "./liquid-engine";
-import { breadthPct, type WyckoffRange } from "./wyckoff-gate";
+import { breadthPct, breadthPctForTf, type WyckoffRange } from "./wyckoff-gate";
 import type { Kline } from "./types";
 
 const DAY_MS = 86_400_000;
@@ -41,9 +41,21 @@ export async function liquidShortGate(symbol: string, universe: string[], interv
     if (breadth === null) {
       return { ...base, ok: true, reason: "fail-open: breadth unavailable", trigger: "none", range: null, breadth: null, regime: "unknown", suggestedStopPct: null, failOpen: true };
     }
+    // Breadth intraday + BTC trend — chặn SHORT 1h/4h khi thị trường đang tăng, dù breadth 1d còn thấp
+    const breadthTf = interval !== "1d" ? (await breadthPctForTf(universe, interval).catch(() => null))?.pct ?? null : null;
+    let btcUp = false;
+    try {
+      const btc = await fetchKlinesDirect("BTCUSDT", "1h", 25);
+      const closedBtc = btc.filter((k) => k.t + 3_600_000 <= Date.now());
+      if (closedBtc.length >= 20) {
+        const bc = closedBtc.map((k) => Number((k as any)?.close ?? (k as any)?.c ?? 0));
+        const ma20 = bc.slice(-20).reduce((s, x) => s + x, 0) / 20;
+        btcUp = bc[bc.length - 1] > ma20;
+      }
+    } catch {}
     // Single source: gateLiquidForLong -> decideLiquidShort. pass = clean for LONG, !pass = D distribution present.
-    const g = gateLiquidForLong(d, breadth, interval);
-    const regime = breadth >= 60 ? "RISK_ON" : "RISK_OFF";
+    const g = gateLiquidForLong(d, breadth, interval, breadthTf, btcUp);
+    const regime = breadth >= 60 || (breadthTf !== null && breadthTf >= 60) || btcUp ? "RISK_ON" : "RISK_OFF";
     if (g.pass) return { ...base, ok: false, reason: g.reason, trigger: "none", range: null, breadth, regime, suggestedStopPct: null, failOpen: false };
     return { ...base, ok: true, reason: g.reason, trigger: "distribution", range: null, breadth, regime, suggestedStopPct: null, failOpen: false };
   } catch (e) {

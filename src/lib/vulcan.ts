@@ -168,8 +168,31 @@ export function entrySignalAt(c: Candle[], ind: VulcanIndicators, i: number, p: 
   if (i < p.donPeriod + 1 || i < p.volMaPeriod || i <= p.atrPeriod) return null;
   const volOk = ind.volRatio[i] >= p.volFactor && c[i].v > 0;
   if (!volOk) return null;
-  if (c[i].c > ind.donUpper[i - 1] && ind.rsi[i] > p.rsiLongMin) return "LONG";
-  if (c[i].c < ind.donLower[i - 1] && ind.rsi[i] < p.rsiShortMax) return "SHORT";
+  // TREND FILTER — Donchian breakout 15m ngược trend là fake-out (lỗi Vulcan sáng nay: SHORT trong sóng tăng)
+  // LONG chỉ khi giá > MA200 và MA50 > MA200 (uptrend). SHORT chỉ khi giá < MA200 và MA50 < MA200 (downtrend).
+  // Chưa đủ 200 nến thì fallback MA50.
+  const price = c[i].c;
+  let ma50 = NaN, ma200 = NaN;
+  if (i >= 49) {
+    let s = 0;
+    for (let j = i - 49; j <= i; j++) s += c[j].c;
+    ma50 = s / 50;
+  }
+  if (i >= 199) {
+    let s = 0;
+    for (let j = i - 199; j <= i; j++) s += c[j].c;
+    ma200 = s / 200;
+  }
+  if (price > ind.donUpper[i - 1] && ind.rsi[i] > p.rsiLongMin) {
+    if (Number.isFinite(ma200)) { if (price < ma200) return null; if (ma50 < ma200) return null; }
+    else if (Number.isFinite(ma50)) { if (price < ma50) return null; }
+    return "LONG";
+  }
+  if (price < ind.donLower[i - 1] && ind.rsi[i] < p.rsiShortMax) {
+    if (Number.isFinite(ma200)) { if (price > ma200) return null; if (ma50 > ma200) return null; }
+    else if (Number.isFinite(ma50)) { if (price > ma50) return null; }
+    return "SHORT";
+  }
   return null;
 }
 

@@ -18,6 +18,8 @@ import { fetchKlinesDirect } from "./klines-direct";
 import { pval, WYCKOFF_GATE, WY_RANGE_LOOKBACK, WY_RANGE_MIN_W, WY_RANGE_MAX_W, WY_DRIFT_MAX, WY_SPRING_VOL, WY_SOS_PCT, WY_SOS_VOL, WY_BREADTH_MIN, WY_UPTHRUST_VETO, WY_BREADTH_TTL_MS } from "./params";
 import type { Kline } from "./types";
 
+function tfScaledWidth(tf: string): [number, number] { if (tf === '1h') return [0.8, 20]; if (tf === '4h') return [1.5, 30]; return [3, 60]; }
+
 const DAY_MS = 86_400_000;
 
 export interface WyckoffRange {
@@ -245,6 +247,36 @@ export async function breadthPct(symbols: string[]): Promise<{ pct: number; n: n
   if (votes.length === 0) return null;
   const pct = Math.round((votes.filter(Boolean).length / votes.length) * 1000) / 10;
   breadthCache = { pct, n: votes.length, at: now, dateKey: today };
+  return { pct, n: votes.length };
+}
+
+// ── breadth theo TF: 1h/4h dùng MA20 trên chính khung đó, không dùng breadth 1d lag ──
+// Sáng tăng intraday: breadth 1d vẫn 20% (RISK_OFF) nhưng breadth 1h đã 65% → C phải mở được LONG 1h, D phải chặn SHORT 1h.
+const breadthTfCache = new Map<string, { pct: number; n: number; at: number; key: string }>();
+export async function breadthPctForTf(symbols: string[], interval = "1d"): Promise<{ pct: number; n: number } | null> {
+  if (interval === "1d") return breadthPct(symbols);
+  const now = Date.now();
+  const tfMs: Record<string, number> = { "1h": 3_600_000, "4h": 14_400_000, "15m": 900_000 };
+  const ms = tfMs[interval] ?? 3_600_000;
+  // Cache theo giờ cho 1h, theo 4h cho 4h — không dùng dayKey của 1d
+  const key = interval === "1h" ? new Date(now).toISOString().slice(0, 13) : interval === "4h" ? String(Math.floor(now / ms)) : new Date(now).toISOString().slice(0, 10);
+  const cached = breadthTfCache.get(interval);
+  const ttl = pval("WY_BREADTH_TTL_MS", WY_BREADTH_TTL_MS);
+  if (cached && cached.key === key && now - cached.at < ttl) return { pct: cached.pct, n: cached.n };
+  const list = [...new Set(symbols.map((s) => s.toUpperCase()))].slice(0, 40);
+  if (list.length === 0) return null;
+  const results = await Promise.allSettled(list.map(async (sym) => {
+    const kl = await fetchKlinesDirect(sym, interval, 25);
+    const closed = kl.filter((k) => k.t + ms <= now);
+    if (closed.length < 20) throw new Error("thin klines");
+    const closes = closed.map((k) => k.c).slice(-20);
+    const ma20 = closes.reduce((s, x) => s + x, 0) / 20;
+    return closed[closed.length - 1].c >= ma20;
+  }));
+  const votes = results.filter((r) => r.status === "fulfilled").map((r) => (r as PromiseFulfilledResult<boolean>).value);
+  if (votes.length === 0) return null;
+  const pct = Math.round((votes.filter(Boolean).length / votes.length) * 1000) / 10;
+  breadthTfCache.set(interval, { pct, n: votes.length, at: now, key });
   return { pct, n: votes.length };
 }
 

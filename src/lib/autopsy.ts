@@ -487,8 +487,11 @@ export async function autopsyClosedTrade(row: {
     const { system, user } = autopsyPrompt(input, ev);
     const call = await autopsyLlmCall(url, model, system, user);
     if (!call) {
-      console.warn(`[autopsy] ${input.symbol} ${input.interval} — LLM no reply, skip autopsy`);
-      return null;
+      console.warn(`[autopsy] ${input.symbol} ${input.interval} — LLM no reply, rule-based fallback autopsy`);
+      const pnl = (row as any)?.pnl ?? (input as any)?.pnl ?? 0;
+      const fallback: any = { outcome: pnl >= 0 ? "win" : "loss", tag: "llm-unavailable-rule-based", lesson: `Rule-based fallback: ${input.side} ${input.symbol} ${input.interval} closed pnl ${Number(pnl).toFixed(2)}. No LLM reply, using outcome/evidence only.`, confidence: 0.4, source: "rule-based-fallback" };
+      await db.autoTrade.update({ where: { id: input.id }, data: { autopsy: JSON.stringify(fallback) } });
+      return fallback;
     }
     const json = parseAutopsyText(call.text, model, call.ms, input, ev);
     if (json && json.outcome === 'win' && /\bsl\b|\btp\b|stop loss|take profit/i.test(json.lesson || '')) { json.lesson = (json.lesson || '').split('.')[0] + '. (win — no SL/TP change proposed, monitoring only.)'; }

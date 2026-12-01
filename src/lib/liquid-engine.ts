@@ -8,7 +8,7 @@
 import { detectUpthrust, detectDistribution } from "./wyckoff-engine";
 import { identifyTradingRange } from "./wyckoff-gate";
 import { fetchKlinesDirect } from "./klines-direct";
-import { breadthPct } from "./wyckoff-gate";
+import { breadthPct, breadthPctForTf } from "./wyckoff-gate";
 import { db } from "./db";
 import { tgSendMessage } from "./telegram-store";
 import { fmtPrice } from "./i18n";
@@ -33,17 +33,35 @@ export function decideLiquidShort(
   d: any[],
   breadth: number | null,
   breadthMin: number,
-  interval = "1d"
+  interval = "1d",
+  breadthTf: number | null = null,
+  btcUp = false
 ): LiquidDecision {
   if (breadth === null)
     return { action: "WAIT", reason: "breadth null - no SHORT khi khong do duoc thi truong" };
   if (breadth >= breadthMin)
     return { action: "WAIT", reason: `RISK_ON (breadth ${breadth}%) - no SHORT while market recovers` };
-  const tfScale = { "1h": { rangeMin: 1.5, driftMax: 10 }, "4h": { rangeMin: 2.5, driftMax: 15 }, "1d": { rangeMin: 3.0, driftMax: 25 } } as Record<string, { rangeMin: number; driftMax: number }>;
+  // FIX sáng tăng: breadth 1d 20% nhưng breadth 1h đã >=60 → thị trường đang hồi intraday → chặn SHORT trên 1h/4h
+  if (interval !== "1d" && breadthTf !== null && breadthTf >= breadthMin)
+    return { action: "WAIT", reason: `intraday RISK_ON (breadth ${interval} ${breadthTf}%) - no SHORT while ${interval} recovers` };
+  // FIX sáng tăng: BTC 1h đang tăng → chặn SHORT 1h/4h (SHORT ngược sóng)
+  if (interval !== "1d" && btcUp)
+    return { action: "WAIT", reason: "BTC 1h uptrend (close > MA20) - no SHORT against rising market" };
+  // FIX: giá đang trên MA20 của chính khung đó = uptrend khung đó → không SHORT
+  if (d && d.length >= 20) {
+    const closes = d.map((k: any) => Number(k?.close ?? k?.c ?? 0)).filter((x) => Number.isFinite(x) && x > 0);
+    if (closes.length >= 20) {
+      const ma20 = closes.slice(-20).reduce((s, x) => s + x, 0) / 20;
+      const lastC = closes[closes.length - 1];
+      if (ma20 > 0 && lastC > ma20)
+        return { action: "WAIT", reason: `price ${lastC} > MA20 ${ma20.toFixed(2)} on ${interval} - uptrend, no SHORT` };
+    }
+  }
+  const tfScale = { "1h": { rangeMin: 1.5, rangeMax: 20, driftMax: 10 }, "4h": { rangeMin: 2.5, rangeMax: 20, driftMax: 15 }, "1d": { rangeMin: 3.0, rangeMax: 60, driftMax: 25 } } as Record<string, { rangeMin: number; rangeMax: number; driftMax: number }>;
   const scale = tfScale[interval] ?? tfScale["1d"];
-  const range = identifyTradingRange(d, 90, 3, 1, { minW: scale.rangeMin, driftMax: scale.driftMax });
+  const range = identifyTradingRange(d, 90, 3, 1, { minW: scale.rangeMin, maxW: scale.rangeMax, driftMax: scale.driftMax });
   if (!range)
-    return { action: "WAIT", reason: `no valid trading range (width ${scale.rangeMin}-60%, drift <=${scale.driftMax}%, test >=1 each side)` };
+    return { action: "WAIT", reason: `no valid trading range (width ${scale.rangeMin}-${scale.rangeMax ?? 60}%, drift <=${scale.driftMax}%, test >=1 each side)` };
   const up = detectUpthrust(d);
   const dist = detectDistribution(d);
   if (!up && !dist)
@@ -78,8 +96,8 @@ export function decideLiquidShort(
 let _liquidTimer: any = null;
 let _liquidStatus = { state: "STANDBY", reason: "not scanned yet", lastScan: "" };
 let _lastDOpenAt = 0; // cooldown D: 15 phut / 1 lenh
-export function gateLiquidForLong(d: any[], breadth: number | null, interval = "1d"): { pass: boolean; reason: string } {
-  const dec = decideLiquidShort(d, breadth, 60, interval);
+export function gateLiquidForLong(d: any[], breadth: number | null, interval = "1d", breadthTf: number | null = null, btcUp = false): { pass: boolean; reason: string } {
+  const dec = decideLiquidShort(d, breadth, 60, interval, breadthTf, btcUp);
   if (dec.action === "SHORT") return { pass: false, reason: `D Liquid: ${dec.reason} - block LONG` };
   return { pass: true, reason: `D Liquid: ${dec.reason} - pass LONG` };
 }
@@ -145,6 +163,19 @@ export async function startLiquidEngine(symbols: string[]) {
     } catch {}
     let breadth: number | null = null;
     try { const b: any = await (breadthPct as any)(list); breadth = b?.pct ?? null; } catch { breadth = null; }
+    // Breadth intraday + BTC trend — tính 1 lần/scan, dùng cho cả 3 khung
+    const breadth1h = (await breadthPctForTf(list, "1h").catch(() => null))?.pct ?? null;
+    const breadth4h = (await breadthPctForTf(list, "4h").catch(() => null))?.pct ?? null;
+    let btcUp = false;
+    try {
+      const btc = await fetchKlinesDirect("BTCUSDT", "1h", 25);
+      const closedBtc = btc.filter((k: any) => k.t + 3_600_000 <= Date.now());
+      if (closedBtc.length >= 20) {
+        const bc = closedBtc.map((k: any) => Number(k?.close ?? k?.c ?? 0));
+        const ma20 = bc.slice(-20).reduce((s: number, x: number) => s + x, 0) / 20;
+        btcUp = bc[bc.length - 1] > ma20;
+      }
+    } catch {}
     let lastReason = "scanning";
     let openedThisScan = 0; // toi da 1 lenh D / scan
     const reasonCount: Record<string, number> = {};
@@ -152,7 +183,8 @@ export async function startLiquidEngine(symbols: string[]) {
       try {
         const d = await fetchKlinesDirect(sym, tf, 250); // D quet sau: detector can 201/220 nen
         if (!d || d.length < 220) continue; // du nen cho ca 2 detector
-        const dec = decideLiquidShort(d, breadth, 60, tf);
+        const tfBreadth = tf === "1h" ? breadth1h : tf === "4h" ? breadth4h : null;
+        const dec = decideLiquidShort(d, breadth, 60, tf, tfBreadth, btcUp);
         lastReason = `${sym}: ${dec.reason}`;
         const key = dec.reason.split(" — ")[0].slice(0, 40);
         reasonCount[key] = (reasonCount[key] ?? 0) + 1;
@@ -199,9 +231,18 @@ export async function startLiquidEngine(symbols: string[]) {
       } catch { continue; }
     }
     _liquidStatus = { state: "SCANNING", reason: lastReason, lastScan: new Date().toISOString() };
-    console.log(`[liquid] scan done · breadth ${breadth ?? "?"}% · reasons: ${JSON.stringify(reasonCount)} · last: ${lastReason}`);
+    // Log gọn: chỉ tổng + 3 nhóm chính, không spam full reasons (30+ dòng price > MA20)
+    const intradayBlocked = (reasonCount["intraday RISK_ON (breadth 1h 95%) - no S"] ?? 0) + (reasonCount["intraday RISK_ON (breadth 4h 85%) - no S"] ?? 0);
+    const topReasons = Object.entries(reasonCount).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k}:${v}`).join(" | ");
+    console.log(`[liquid] scan done · breadth 1d ${breadth ?? "?"}% / 1h ${breadth1h ?? "?"}% / 4h ${breadth4h ?? "?"}% · intraday-blocked ${intradayBlocked} · top: ${topReasons}`);
   };
-  await scanOnce().catch((e) => { console.log(`[liquid] scan error: ${String((e as any)?.message ?? e)}`); _liquidStatus = { state: "STANDBY", reason: "scan error - retry in 60s", lastScan: new Date().toISOString() }; });
-  _liquidTimer = setInterval(() => { scanOnce().catch(() => {}); }, 60_000);
-  _liquidTimer.unref?.();
+  await scanOnce().catch((e) => { console.log(`[liquid] scan error: ${String((e as any)?.message ?? e)}`); _liquidStatus = { state: "STANDBY", reason: "scan error - retry in 15m", lastScan: new Date().toISOString() }; });
+  // Scan 15m bám mốc nến (900_000ms) như Vulcan — 1h/4h chỉ đổi khi nến đóng, quét mỗi phút là thừa 15 lần
+  const arm = (): void => {
+    const now = Date.now();
+    const next = Math.ceil(now / 900_000) * 900_000 + 15_000;
+    _liquidTimer = setTimeout(() => { scanOnce().catch(() => {}); arm(); }, next - now);
+    (_liquidTimer as any)?.unref?.();
+  };
+  arm();
 }

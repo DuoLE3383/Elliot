@@ -79,7 +79,7 @@ import {
 } from "./params";
 import { readWallet } from "./autostate";
 import { bookCOn } from "./books-flags";
-import { breadthPct, quantile, swingValues } from "./wyckoff-gate";
+import { breadthPct, breadthPctForTf, quantile, swingValues } from "./wyckoff-gate";
 import { UNIVERSE } from "./universe";
 import type { Kline } from "./types";
 
@@ -531,7 +531,16 @@ async function wyckoffTick(): Promise<void> {
   const breadth = await breadthPct(syms);
   const breadthVal = breadth?.pct ?? null;
   lastBreadth = breadthVal;
-  const riskOn = breadthVal !== null && breadthVal >= pval("WYC_BREADTH_MIN", WYC_BREADTH_MIN);
+  // Breadth theo khung: 1d lag 1 ngày, 1h/4h bắt đảo chiều intraday
+  const breadth1h = (await breadthPctForTf(syms, "1h").catch(() => null))?.pct ?? null;
+  const breadth4h = (await breadthPctForTf(syms, "4h").catch(() => null))?.pct ?? null;
+  const minB = pval("WYC_BREADTH_MIN", WYC_BREADTH_MIN);
+  const riskOnDaily = breadthVal !== null && breadthVal >= minB;
+  const riskOn1h = breadth1h !== null && breadth1h >= minB;
+  const riskOn4h = breadth4h !== null && breadth4h >= minB;
+  // C mở khi BẤT KỲ khung nào RISK_ON — trước đây chỉ check 1d nên sáng tăng intraday vẫn bị khóa
+  const riskOn = riskOnDaily || riskOn1h || riskOn4h;
+  const riskOnAny = riskOn;
 
   // ── L5 exit cho vị thế đang mở (chạy DÙ C bật hay tắt) ──────────────────────
   if (openRow) {
@@ -569,9 +578,9 @@ async function wyckoffTick(): Promise<void> {
           if (dist) {
             exitKind = "distribution";
             exitReason = dist.reason;
-          } else if (!riskOn && breadthVal !== null) {
+          } else if (!riskOnDaily && !riskOn1h && breadthVal !== null) {
             exitKind = "breadth";
-            exitReason = `breadth ${breadthVal}% < ${pval("WYC_BREADTH_MIN", WYC_BREADTH_MIN)} — RISK_OFF exit (adapted, verified 07/11)`;
+            exitReason = `breadth 1d ${breadthVal}% + 1h ${breadth1h ?? "?"}% < ${pval("WYC_BREADTH_MIN", WYC_BREADTH_MIN)} — RISK_OFF exit (adapted, verified 07/11)`;
           }
         }
       }
@@ -618,8 +627,8 @@ async function wyckoffTick(): Promise<void> {
     return;
   }
   if (openRow) return;
-  if (!riskOn) {
-    logStatus(`RISK_OFF (breadth ${breadthVal ?? "?"}%) — funnel C paused, no new entries`);
+  if (!riskOnAny) {
+    logStatus(`RISK_OFF (breadth 1d ${breadthVal ?? "?"}% / 1h ${breadth1h ?? "?"}% / 4h ${breadth4h ?? "?"}%) — funnel C paused, no new entries`);
     return;
   }
 
@@ -632,7 +641,8 @@ async function wyckoffTick(): Promise<void> {
   // RPS input: ret20/ret60 toàn universe (nến ngày: 20/60 ngày)
   const ret20s: number[] = [];
   const ret60s: number[] = [];
-  for (const [, d] of dailies) {
+  for (const [key, d] of dailies) {
+    if (!key.endsWith(":1d")) continue; // RPS chỉ từ 1d, không trộn 1h/4h
     const n = d.length;
     if (n > 21) ret20s.push((d[n - 1].c / d[n - 21].c - 1) * 100);
     if (n > 61) ret60s.push((d[n - 1].c / d[n - 61].c - 1) * 100);
@@ -643,6 +653,9 @@ async function wyckoffTick(): Promise<void> {
     const sym = key.split(":")[0];
     const tf = key.split(":")[1];
     if (!d || d.length < 200) continue; // L2 cần MA200; Spring cần 62
+    // Breadth theo khung: 1h cần breadth 1h >= min, 4h cần breadth 4h, 1d cần breadth 1d
+    const tfBreadth = tf === "1h" ? breadth1h : tf === "4h" ? breadth4h : breadthVal;
+    if (tfBreadth !== null && tfBreadth < minB) continue;
     // L1 thanh khoản — quote vol 20 ngày
     if (quoteVol20(d) < pval("WYC_L1_QUOTE_VOL", WYC_L1_QUOTE_VOL)) continue;
     // L2 markup + RPS

@@ -18,6 +18,7 @@
 // ~20 s after boot (does not touch dedupe state). Remove it afterwards.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fetchBinance } from './bfetch';
 import { dataFile, DATA_DIR } from "./data-dir";
 import {
   SESSIONS,
@@ -71,7 +72,7 @@ async function fetchKlinesDirect(symbol: string, interval: string, limit: number
     for (const host of hosts) {
       try {
         const url = `${host}/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
-        const res = await fetch(url, { signal: AbortSignal.timeout(9000) });
+        const res = await fetchBinance(url, { signal: AbortSignal.timeout(9000) });
         if (!res.ok) {
           lastErr = new Error(`HTTP ${res.status}`);
           continue;
