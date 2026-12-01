@@ -309,6 +309,10 @@ export async function sendSessionPreview(): Promise<{ ok: boolean; detail?: stri
     SESSIONS.map((s) => s.key).find((k) => openNow.includes(k) && SESSIONS.find((s) => s.key === k)?.from === d.getUTCHours()) ??
     openNow[0] ??
     "london";
+  const openedDef = SESSIONS.find((s) => s.key === opened);
+  const midnight = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  let openTs = openedDef ? midnight + openedDef.from * 3_600_000 : now;
+  if (openTs > now) openTs -= 86_400_000;
   try {
     const [klines, sq] = await Promise.all([
       fetchKlinesDirect(pval("SESS_SYMBOL", SESS_SYMBOL), SESS_INTERVAL, SESS_KLINE_COUNT),
@@ -321,7 +325,7 @@ export async function sendSessionPreview(): Promise<{ ok: boolean; detail?: stri
       whale: whaleDelta(klines),
       squeeze: sq,
     }).catch(() => null);
-    const text = `🧪 <b> — session broadcast preview</b>\n\n${buildSessionOpenMessage(opened, now, klines, now, sq, verdict)}`;
+    const text = `🧪 <b> — session broadcast preview</b>\n\n${buildSessionOpenMessage(opened, now, klines, openTs, sq, verdict).replace("<b>JUST OPENED</b>", "<b>PREVIEW</b>")}`;
     return await tgSendMessage(text, "HTML");
   } catch (e) {
     return { ok: false, detail: e instanceof Error ? e.message : "kline fetch failed" };

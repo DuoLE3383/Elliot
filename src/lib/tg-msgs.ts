@@ -140,7 +140,7 @@ export const msgClose = (r: AutoTradeRow, closed: number, winRate: number, netPn
     `💰 ${balanceLine(balBefore, balAfter)}`,
     "",
     ...(slip > 0 ? [`⚠ Slippage +${slip.toFixed(2)}% price — exit ${fmtPrice(exP)} went past SL ${fmtPrice(slP)}`, ""] : []),
-    `📈 Track record (Book B only — khong gop Vulcan/Wyckoff/Liquid): ${closed} trades · Win rate ${winRate.toFixed(2)}% · Net ROI ${netPnlPct >= 0 ? "+" : ""}${netPnlPct.toFixed(2)}%`,
+    `📈: ${closed} trades · Win rate ${winRate.toFixed(2)}% · Net ROI ${netPnlPct >= 0 ? "+" : ""}${netPnlPct.toFixed(2)}%`,
   ].join("\n");
 }
 
@@ -239,7 +239,7 @@ export const msgAutopsy = (
     ...(a.why.length > 0 ? ["", `📝 What happened:`, ...a.why.map((w) => `• ${escHtml(w)}`)] : []),
     "",
     `💡 Lesson: ${escHtml(a.lesson)}`,
-    `🧠 Model: ${escHtml(a.model ?? "llm")}${a.ms ? ` · ${(a.ms / 1000).toFixed(2)}s` : ""} — this lesson feeds the next review for this pair`,
+    `🧠 Model: ${escHtml((a.model ?? "llm").replace(/:free$/, ""))}${a.ms ? ` · ${(a.ms / 1000).toFixed(2)}s` : ""} — this lesson feeds the next review for this pair`,
   ].join("\n");
 
 // ─── ALERT builders (0.2.71) — tier-1 notify, NEVER muted by TG_MUTE ───────
