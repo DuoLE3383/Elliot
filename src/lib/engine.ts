@@ -66,7 +66,7 @@ import {
   type ChampRun,
   type ScanRow,
 } from "./autotrade";
-import { sessionOf, sessionOverlap, sessionStats } from "./market";
+import { sessionOf, sessionOverlap, sessionStats, sessionAge, nextSessionOpen } from "./market";
 import { readAutoState, serialize } from "./autostate";
 import { autopsyBackfill, autopsyClosedTrade, autopsyGate, computeRegime, recentAutopsyLessons, recentFlipLessons } from "./autopsy";
 import { aliasFuturesSymbol, type EngineSettings, type Ticker } from "./types";
@@ -77,7 +77,7 @@ import { methodIdOf, methodSnapshot } from "./method";
 import { runAgentTick } from "./self-improve";
 import { fetchKlinesDirect, fetchBoard24h } from "./klines-direct";
 import { getLiveTail } from "./live-stream";
-import { wyckoffLongGate } from "./wyckoff-gate";
+import { wyckoffLongGate, breadthPct } from "./wyckoff-gate";
 import { liquidShortGate, liquidXorDecision } from "./liquid-gate";
 import { startVulcanEngine } from "./vulcan-engine";
 import { startWyckoffEngine, wyckoffEngineStatus } from "./wyckoff-engine";
@@ -1492,6 +1492,25 @@ async function llmGate(
     const ep = resolveLlmEndpoint({ url: c.llmUrl, model: c.llmModel });
     const openSessions = sessionOf(Date.now());
     const overlap = sessionOverlap(Date.now());
+    const nowMs = Date.now();
+    const sessionAgeMin = sessionAge(nowMs) * 480;
+    const _next = nextSessionOpen(nowMs);
+    const _vn = new Date(nowMs + 7*3600*1000).toISOString().slice(11,16);
+    const sessionDetail = `VN ${_vn} next=${_next ? _next.key + "+" + _next.inMin + "m" : "n/a"}`;
+    let universeBreadth: number | undefined;
+    let universeContext: string | undefined;
+    let btcRegime: string | undefined;
+    try {
+      const _scanRows = v.scan?.rows ?? [];
+      const _longN = _scanRows.filter((r: any) => r.bias === "LONG").length;
+      const _shortN = _scanRows.filter((r: any) => r.bias === "SHORT").length;
+      const _uniN = (v.universe?.rows ?? []).length;
+      universeContext = `scan LONG ${_longN} / SHORT ${_shortN} / total ${_scanRows.length} universe ${_uniN} pairs`;
+      const _br = await breadthPct((v.universe?.rows ?? []).map((r) => r.symbol)).catch(() => null);
+      if (_br) universeBreadth = _br.pct;
+      const _btcKl = await fetchKlinesDirect("BTCUSDT", "1h", 100).catch(() => []);
+      if (_btcKl.length > 20) btcRegime = computeRegime(_btcKl);
+    } catch {}
     let pairBull: number | undefined;
     let pairDrift: number | undefined;
     let uniScore: number | undefined;
@@ -1536,6 +1555,11 @@ async function llmGate(
         ...(row.champAuc ? { champAuc: row.champAuc, champAcc: row.champAcc } : {}),
         sessionOpen: openSessions.join("+"),
         sessionOverlap: overlap,
+        sessionAgeMin,
+        sessionDetail,
+        universeBreadth,
+        universeContext,
+        btcRegime,
         sessionBullPct: pairBull,
         sessionDriftPct: pairDrift,
         universeScore: uniScore,

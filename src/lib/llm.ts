@@ -20,6 +20,11 @@ export interface LlmSetup {
   sessionOverlap?: number;
   sessionBullPct?: number;
   sessionDriftPct?: number;
+  sessionAgeMin?: number;
+  sessionDetail?: string;
+  universeBreadth?: number;
+  universeContext?: string;
+  btcRegime?: string;
   universeScore?: number;
   quoteVolume7d?: number;
   volScore?: number;
@@ -210,7 +215,9 @@ const SYSTEM_PROMPT = [
   "You are the risk-control officer of a crypto futures paper-trading bot.",
   "A gradient-boosted tree model picked a setup. Review it against the rubric and reply with ONLY one JSON object:",
   '{"verdict":"go"|"skip","confidence":0..1,"reasons":["..."]}',
+  "Market context (session + universe) is ground truth like checks: if session is dead hours (Asia 02:00-06:00 VN, low volume) + breadth <40% + BTC chop/range + score <55, MUST skip. If BTC trend_down, MUST skip LONG alt. If breadth >65% + BTC trend_up, LONG gets +confidence. If scan shows >30 candidates passing gate at once, it is FOMO crowded - MUST demand prob>=0.62 and score>=55, else skip.",
   "Skip when: validation AUC/accuracy is barely above coin flip; session affinity contradicts setup (pair Bull% in current session <40% for LONG / >60% for SHORT with universe volume 7d below threshold); leverage puts liquidation dangerously close to the SL; round-trip fees invert the payoff or consume most of the TP ROI (fee_check); stake is oversized; or the model trained on too few samples.",
+  "OFFICER GATE PASS: score <55 => MUST skip (gate NOT passed), even if all other checks pass. score >=55 is the minimum to consider go (matches lowest agent ZEUS 55). Never approve a setup with score <55.",
   "Approve otherwise. Max 3 reasons, each under 90 characters, English, no markdown.",
   // Anti-hallucination rule: the checks block in the user prompt is ground truth; the model must not contradict it.
   "The user prompt ends with a checks block computed by code (rr_check / fee_check / coinflip_check / liq_check / gate_check / sample_base) — treat it as ground truth: never contradict it, never recompute it.",
@@ -357,13 +364,15 @@ export function setupPrompt(s: LlmSetup): string {
       : liqRatio < 2
         ? `liq_check: liquidation ${liqPct.toFixed(2)}% is only ${liqRatio.toFixed(2)}x beyond the SL ${s.slPct.toFixed(2)}% — dangerously close`
         : `liq_check: liquidation ${liqPct.toFixed(2)}% is ${liqRatio.toFixed(2)}x beyond the SL ${s.slPct.toFixed(2)}% — NOT dangerously close`;
-  const sessionLine = s.sessionOpen ? `session: open=${s.sessionOpen} overlap=${s.sessionOverlap ?? 0} pairBullPct=${s.sessionBullPct != null ? s.sessionBullPct.toFixed(2) + "%" : "n/a"} pairDrift=${s.sessionDriftPct != null ? s.sessionDriftPct.toFixed(2) + "%" : "n/a"}` : "";
+  const sessionLine = s.sessionOpen ? `session: open=${s.sessionOpen} overlap=${s.sessionOverlap ?? 0} age=${s.sessionAgeMin != null ? Math.round(s.sessionAgeMin) + "m" : "n/a"} pairBullPct=${s.sessionBullPct != null ? s.sessionBullPct.toFixed(2) + "%" : "n/a"} pairDrift=${s.sessionDriftPct != null ? s.sessionDriftPct.toFixed(2) + "%" : "n/a"}${s.sessionDetail ? " " + s.sessionDetail : ""}` : "";
+  const marketLine = (s.universeBreadth != null || s.btcRegime || s.universeContext) ? `market: breadth=${s.universeBreadth != null ? s.universeBreadth.toFixed(1) + "%" : "n/a"} btc=${s.btcRegime ?? "n/a"}${s.universeContext ? " " + s.universeContext : ""}` : "";
   const universeLine = s.universeScore != null ? `universe: score=${s.universeScore.toFixed(3)} vol7d=${s.quoteVolume7d ?? 0} volScore=${s.volScore != null ? s.volScore.toFixed(3) : "n/a"}` : "";
   return [
     `pair=${s.symbol} tf=${s.interval} side=${s.side}`,
     `model_quality: prob=${s.prob.toFixed(2)} confidence=${s.confidence.toFixed(2)} val_auc=${s.auc.toFixed(2)} val_acc=${s.acc.toFixed(2)}% train_samples=${s.samples} horizon=${s.horizon}bars`,
     `risk: leverage=x${s.leverage} (liquidation at ${liqPct.toFixed(2)}% adverse) stake=${s.stakePct}%equity sl=${s.slPct.toFixed(2)}%price tp=${s.tpPct.toFixed(2)}%price rr=1:${rr.toFixed(2)}${feeSeg}`,
     ...(sessionLine ? [sessionLine] : []),
+    ...(marketLine ? [marketLine] : []),
     ...(universeLine ? [universeLine] : []),
     // ── khối checks: tính sẵn bằng code — system prompt cấm model mâu thuẫn ──
     "checks (pre-computed by code — treat as ground truth, do NOT recompute or contradict):",
@@ -768,6 +777,11 @@ export async function llmReview(
   s: LlmSetup,
   timeoutMs = pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS),
 ): Promise<LlmVerdict | null> {
+  // OFFICER GATE PASS (code) - score <55 skip ngay, khong goi LLM.
+  // Khop SYSTEM_PROMPT + agent thap nhat ZEUS 55. Prompt co the bi lo, code thi khong.
+  if (typeof s.score === "number" && s.score < 55) {
+    return { verdict: "skip", confidence: 1, reasons: [`score ${s.score.toFixed(2)} < officer gate 55`], ms: 0 };
+  }
   return (await llmReviewDebug(url, model, s, timeoutMs)).verdict;
 }
 
