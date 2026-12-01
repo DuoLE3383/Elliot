@@ -320,7 +320,7 @@ export async function GET() {
     // coi như mất champion của chúng.
     db.finetuneRun
       .findMany({
-        orderBy: [{ auc: "desc" }, { acc: "desc" }, { createdAt: "desc" }],
+        orderBy: [{ createdAt: "desc" }], // HOTFIX: champion was best-ever AUC on 44k runs, max 0.99 vs avg 0.62, winner's curse. Use latest.
         distinct: ["symbol", "interval"],
         take: 400, // >400 combo thì mới cắt — thực tế xa với số combo đang chạy
         select: { symbol: true, interval: true, acc: true, auc: true, params: true, createdAt: true },

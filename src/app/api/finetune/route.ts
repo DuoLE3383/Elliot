@@ -121,6 +121,10 @@ export async function POST(req: NextRequest) {
   }
 
   const prior = await db.finetuneRun.count({ where: { symbol, interval } });
+  const last = await db.finetuneRun.findFirst({ where: { symbol, interval }, orderBy: { createdAt: "desc" } });
+  if (last && Math.abs(last.acc - num(body.acc, 0, 100, 0)) < 1e-6 && Math.abs(last.auc - num(body.auc, 0, 1, 0.5)) < 1e-6 && last.samples === Math.round(num(body.samples, 0, 100_000, 0)) && last.valSamples === Math.round(num(body.valSamples, 0, 100_000, 0))) {
+    return NextResponse.json({ run: serialize(last), dedup: true }, { status: 200 });
+  }
 
   const importance = Array.isArray(body.importance)
     ? JSON.stringify(

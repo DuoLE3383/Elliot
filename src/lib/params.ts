@@ -469,7 +469,7 @@ export const MAX_DIFFICULTY = 12;
 export const NOISE_BAND = 0.06;
 /** Mỗi lệnh thật đóng được lặp lại 8 lần trong TRAIN split (val split giữ thuần
  *  kline) — model học từ chính track record của mình. */
-export const LESSON_WEIGHT = 8;
+export const LESSON_WEIGHT = 2;
 
 // ── 6b · BOOSTER HYPERPARAMETERS — champion–challenger finetune ──────────────
 // Mỗi lần train, engine chạy QUA TẤT CẢ ứng viên dưới đây trên cùng một split
