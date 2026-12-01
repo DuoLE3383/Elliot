@@ -33,7 +33,7 @@ export default function BuildReload() {
         } catch {
           // storage bị chặn — vẫn reload (guard thôi mà)
         }
-        console.log(`[build-reload] ${mine} → ${id} — tải lại trang để nhận bundle mới`);
+        console.log(`[build-reload] ${mine} → ${id} — reload page to get new bundle`);
         setTimeout(() => location.reload(), 800);
       } catch {
         // server đang restart/chập chờn — đợi lần poll sau

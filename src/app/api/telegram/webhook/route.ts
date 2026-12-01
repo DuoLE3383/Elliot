@@ -60,12 +60,12 @@ async function bookAgg(): Promise<Array<{ k: string; closed: number; wins: numbe
 async function buildReply(data: string): Promise<string> {
   if (data === "tg_balance" || data === "tg_audit") {
     const u = await readUnifiedSettled().catch(() => null);
-    if (!u) return "💰 Chưa đọc được ví — thử lại sau.";
+    if (!u) return "💰 Could not read wallet — try again later.";
     const locked = await getLocked().catch(() => 0);
     const equity = Math.round((u.balance + locked) * 100) / 100;
     if (data === "tg_balance") {
       return [
-        "💰 <b>Balance — sổ giấy ABCD</b>",
+        "💰 <b>Balance — paper ledger ABCD</b>",
         `Equity: <b>${fmtU(equity)} USDT</b> · Free: ${fmtU(u.balance)} · Locked: ${fmtU(locked)}`,
         `Closed: ${u.closed} · WR: ${u.closed ? `${u.winRate.toFixed(2)}%` : "—"} · Net ROI: ${sgn(u.netPnlPct)}%`,
       ].join("\n");
@@ -80,7 +80,7 @@ async function buildReply(data: string): Promise<string> {
     const lines = [
       "🔍 <b>Audit ledger</b>",
       `Start: ${fmtU(start)} · Realized: ${sgn(realized)} · Locked: ${fmtU(locked)}`,
-      `Free: ${fmtU(u.balance)} (kỳ vọng ${fmtU(expectedFree)}) → <b>${Math.abs(drift) <= 0.05 ? "✅ OK" : `⚠️ lệch ${sgn(drift)}`}</b>`,
+      `Free: ${fmtU(u.balance)} (expected ${fmtU(expectedFree)}) → <b>${Math.abs(drift) <= 0.05 ? "✅ OK" : `⚠️ drift ${sgn(drift)}`}</b>`,
       "",
       ...agg.map((b) => `${b.k}: ${b.closed} closed · WR ${b.closed ? `${((b.wins / b.closed) * 100).toFixed(1)}%` : "—"} · ${sgn(b.usd)} USDT`),
     ];
@@ -92,19 +92,19 @@ async function buildReply(data: string): Promise<string> {
     const totC = agg.reduce((a, b) => a + b.closed, 0);
     const totW = agg.reduce((a, b) => a + b.wins, 0);
     return [
-      "📈 <b>ROI theo sổ (closed, all-time)</b>",
-      ...agg.map((b) => `${b.k}: ${b.closed} lệnh · ΣROI ${sgn(b.roi)}% · ${sgn(b.usd)} USDT`),
+      "📈 <b>Ledger ROI (closed, all-time)</b>",
+      ...agg.map((b) => `${b.k}: ${b.closed} trades · ΣROI ${sgn(b.roi)}% · ${sgn(b.usd)} USDT`),
       "",
-      `Tổng: ${totC} closed · WR ${totC ? `${((totW / totC) * 100).toFixed(2)}%` : "—"} · <b>${sgn(Math.round(totU * 100) / 100)} USDT</b>`,
+      `Total: ${totC} closed · WR ${totC ? `${((totW / totC) * 100).toFixed(2)}%` : "—"} · <b>${sgn(Math.round(totU * 100) / 100)} USDT</b>`,
     ].join("\n");
   }
   if (data === "tg_train") {
     return [
-      "🧠 <b>Train</b> chạy trên web để tránh đè job LLM từ Telegram:",
-      "mở <b>/auto → panel AI</b> và bấm Train (chạy có tiến độ, có log).",
+      "🧠 <b>Train</b> runs on web to avoid clobbering the LLM job from Telegram:",
+      "open <b>/auto → AI panel</b> and press Train (progress + logs).",
     ].join("\n");
   }
-  return `❓ Nút chưa hỗ trợ: ${data.slice(0, 32)}`;
+  return `❓ Button not supported: ${data.slice(0, 32)}`;
 }
 
 export async function POST(req: NextRequest) {
@@ -126,11 +126,11 @@ export async function POST(req: NextRequest) {
     if (!tok) return NextResponse.json({ ok: true });
     if (!bound || chatId !== String(bound)) {
       // chat lạ: chỉ tắt spinner, không lộ số liệu
-      await tgApi("answerCallbackQuery", { callback_query_id: String(cb.id), text: "Chat này chưa liên kết với bot" });
+      await tgApi("answerCallbackQuery", { callback_query_id: String(cb.id), text: "This chat is not linked to the bot" });
       return NextResponse.json({ ok: true });
     }
     let text: string;
-    try { text = await buildReply(data); } catch { text = "⚠️ Lỗi đọc dữ liệu — thử lại sau."; }
+    try { text = await buildReply(data); } catch { text = "⚠️ Data read error — try again later."; }
     await Promise.allSettled([
       tgApi("answerCallbackQuery", { callback_query_id: String(cb.id) }),
       tgApi("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true }),

@@ -5,7 +5,7 @@
 //
 //   L1 thanh khoản  — gốc: market cap ≥ 25亿 + avg amount ≥ 4000万 CNY
 //                     → crypto: quote volume TB ngày ×20 ≥ WYC_L1_QUOTE_VOL
-//   L2 sức mạnh     — markup: MA50 > MA200 giữ ≥ 5 ngày + góc MA50 ≥ 2%/5d +
+//   L2 sức mạnh     — markup: MA50 > MA200 giữ ≥ 5 ngày + MA50 angle ≥ 2%/5d +
 //                     bias200 ≤ 25% + RPS50 ≥ 65 / RPS120 ≥ 70 (bypass 80→50)
 //                     (RPS = percentile rank ret20/ret60 trong universe)
 //   L3 cộng hưởng   — gốc: top-5 ngành hot → crypto KHÔNG có ngành: dùng breadth
@@ -14,10 +14,10 @@
 //   L4 trigger      — Spring / SOS / EVR / TrendPullback đúng công thức gốc
 //                     (LPS + Compression gốc để OFF → giữ nguyên OFF, đúng
 //                     config production; verify crypto cũng kết luận bỏ LPS)
-//   L5 thoát        — stop cấu trúc gốc: đáy吸筹 60n − 7%; trailing bật khi
+//   L5 thoát        — stop cấu trúc gốc: accum low 60n − 7%; trailing bật khi
 //                     giá ≥ bottom +15% → stop max(đỉnh 60n −10%, MA50 ×0.98);
-//                     thoát cần 2 ngày đóng dưới stop, ngày "rửa chuồng"
-//                     (vol < 0.8×ref) không tính; thâm hụt ≥5% dưới stop thoát
+//                     thoát cần 2 ngày close below stop, ngày "rửa chuồng"
+//                     (vol < 0.8×ref) không tính; thâm hụt ≥5% below stop thoát
 //                     NGAY; Upthrust sau distribution + Distribution warning đúng
 //                     ngưỡng gốc; THÊM thoát breadth RISK_OFF (thích nghi
 //                     crypto — verify: SOS RISK_OFF −1.77%/28.6%)
@@ -148,7 +148,7 @@ export interface WyTrigger {
   note: string;
 }
 
-/** _detect_spring port — nến NGÀY cuối (đã đóng) so với zone trước đó.
+/** _detect_spring port — nến NGÀY cuối (đã close) so với zone trước đó.
  *  Zone = -(window+2)..-2 (không chứa nến đang test và nến trước nó). */
 export function detectSpring(d: Kline[]): WyTrigger | null {
   const w = pval("WYC_SPRING_WINDOW", WYC_SPRING_WINDOW);
@@ -173,7 +173,7 @@ export function detectSpring(d: Kline[]): WyTrigger | null {
   if (prevVol > 0 && last.v / prevVol < pval("WYC_SPRING_EXPAND", WYC_SPRING_EXPAND)) return null;
 
   const recovery = ((last.c - support) / support) * 100;
-  return { kind: "spring", score: recovery, note: `Spring: thủng bottom ${support.toPrecision(6)} rồi đóng +${recovery.toFixed(2)}% · vol ${volAvg > 0 ? (last.v / volAvg).toFixed(2) : "—"}×` };
+  return { kind: "spring", score: recovery, note: `Spring: broke below bottom ${support.toPrecision(6)} then closed +${recovery.toFixed(2)}% · vol ${volAvg > 0 ? (last.v / volAvg).toFixed(2) : "—"}×` };
 }
 
 /** _sos_volume_ratio port — vol cuối ≥ ×20n ref VÀ ≥ quantile 0.95 của ref. */
@@ -242,11 +242,11 @@ export function detectEvr(d: Kline[]): WyTrigger | null {
   const evLow = ev.l;
   if (d[d.length - 1].c < evLow) return null;
 
-  return { kind: "evr", score: vr, note: `EVR: vol ${vr.toFixed(2)}× ngày ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}% giữ đáy` };
+  return { kind: "evr", score: vr, note: `EVR: vol ${vr.toFixed(2)}× day ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}% held bottom` };
 }
 
 /** _detect_trend_pullback port — MA20 đang dốc lên (10 ngày), pullback 5–20%
- *  trong cửa book 10 ngày, ngày cuối đóng HƠN hôm trước (đang ổn định), segment
+ *  trong cửa book 10 ngày, ngày cuối close HƠN hôm trước (đang ổn định), segment
  *  xuống có vol ≤ 0.6× segment lên. Score = 1 − vol_ratio. */
 export function detectTrendPullback(d: Kline[]): WyTrigger | null {
   const look = pval("WYC_TP_LOOKBACK", WYC_TP_LOOKBACK);
@@ -284,21 +284,21 @@ export function detectTrendPullback(d: Kline[]): WyTrigger | null {
   const volRatio = downMean / upMean;
   if (volRatio > pval("WYC_TP_VOL", WYC_TP_VOL)) return null;
 
-  return { kind: "trend_pullback", score: 1 - volRatio, note: `TrendPullback: rút −${pullback.toFixed(2)}% rồi hồi, vol xuống ${volRatio.toFixed(2)}× vol lên` };
+  return { kind: "trend_pullback", score: 1 - volRatio, note: `TrendPullback: pulled back −${pullback.toFixed(2)}% then recovered, vol down to ${volRatio.toFixed(2)}× up-vol` };
 }
 
 // ── L5 exit — port _compute_stop_loss / _stop_loss_exit_signal /
 //    _detect_upthrust_after_distribution / _detect_distribution_start ─────────
 
 export interface WyExitState {
-  accumLow: number; // đáy吸筹 = min low 60 ngày trước entry
+  accumLow: number; // accum low = min low 60 ngày trước entry
   stopPrice: number; // stop cấu trúc hiện hành
   stopKind: "accum" | "trailing";
   peak: number; // đỉnh cao nhất từ khi vào
   trailArmed: boolean;
 }
 
-/** _compute_stop_loss port — stage Accum: đáy吸筹 −7%; enabled trailing
+/** _compute_stop_loss port — stage Accum: accum low −7%; enabled trailing
  *  (giá ≥ bottom +15%): max(đỉnh 60n ×0.90, MA50 ×0.98). */
 export function wyckoffStopPrice(d: Kline[], st: WyExitState): { stop: number; kind: "accum" | "trailing"; reason: string } {
   const closes = d.map((k) => k.c);
@@ -310,14 +310,14 @@ export function wyckoffStopPrice(d: Kline[], st: WyExitState): { stop: number; k
 
   if (!trailArmed) {
     const stop = st.accumLow * (1 - pval("WYC_EXIT_SL_PCT", WYC_EXIT_SL_PCT) / 100);
-    return { stop, kind: "accum", reason: `đáy吸筹 ${st.accumLow.toPrecision(6)} − ${pval("WYC_EXIT_SL_PCT", WYC_EXIT_SL_PCT)}%` };
+    return { stop, kind: "accum", reason: `accum low ${st.accumLow.toPrecision(6)} − ${pval("WYC_EXIT_SL_PCT", WYC_EXIT_SL_PCT)}%` };
   }
   const trailing = recentHigh * (1 - pval("WYC_TRAIL_DD", WYC_TRAIL_DD) / 100);
   const stop = ma50 != null ? Math.max(trailing, ma50 * 0.98) : trailing;
-  return { stop, kind: "trailing", reason: "lời ≥ +15% bottom → trailing max(đỉnh−10%, MA50×0.98)" };
+  return { stop, kind: "trailing", reason: "profit ≥ +15% from bottom → trailing max(peak−10%, MA50×0.98)" };
 }
 
-/** _stop_loss_exit_signal port — 2 ngày đóng dưới stop mới thoát; ngày
+/** _stop_loss_exit_signal port — 2 ngày close below stop mới thoát; ngày
  *  "rửa chuồng" (vol < 0.8× ref 20n) KHÔNG tính; thâm hụt ≥ 5% thoát NGAY. */
 export function stopLossExitSignal(d: Kline[], stop: number): { exit: boolean; deep: boolean; reason: string } | null {
   if (d.length < 3 || stop <= 0) return null;
@@ -326,7 +326,7 @@ export function stopLossExitSignal(d: Kline[], stop: number): { exit: boolean; d
 
   const deepBreach = (stop - lastClose) / stop >= 0.05;
   if (deepBreach) {
-    return { exit: true, deep: true, reason: `deep breach: đóng ${lastClose.toPrecision(6)} dưới stop ${stop.toPrecision(6)} ≥ 5%` };
+    return { exit: true, deep: true, reason: `deep breach: close ${lastClose.toPrecision(6)} below stop ${stop.toPrecision(6)} ≥ 5%` };
   }
   const confirm = pval("WYC_EXIT_CONFIRM", WYC_EXIT_CONFIRM);
   if (d.length < confirm) return null;
@@ -340,14 +340,14 @@ export function stopLossExitSignal(d: Kline[], stop: number): { exit: boolean; d
     const volRecent = vol.slice(-confirm).reduce((s, x) => s + x, 0) / confirm;
     const volRef = vol.slice(-(20 + confirm), -confirm).reduce((s, x) => s + x, 0) / 20;
     if (volRef > 0 && volRecent / volRef < pval("WYC_EXIT_VOL_WASH", WYC_EXIT_VOL_WASH)) {
-      return { exit: false, deep: false, reason: "đóng dưới stop nhưng vol rửa chuồng — chờ confirm" };
+      return { exit: false, deep: false, reason: "closed below stop but washout vol — wait for confirm" };
     }
   }
-  return { exit: true, deep: false, reason: `${confirm} ngày đóng dưới stop cấu trúc` };
+  return { exit: true, deep: false, reason: `${confirm} days closed below structural stop` };
 }
 
 /** _detect_upthrust_after_distribution port — thủng resistance (median 5 swing
- *  high 60n) ≥ +1%, đóng lại dưới resistance ≥ 0.3%, râu trên ≥ 35% biên ngày,
+ *  high 60n) ≥ +1%, close lại dưới resistance ≥ 0.3%, râu trên ≥ 35% biên ngày,
  *  vol ≥ 1.5× ref 20n, bias200 ≥ 15%. */
 export function detectUpthrust(d: Kline[]): { reason: string } | null {
   const look = 60;
@@ -381,11 +381,11 @@ export function detectUpthrust(d: Kline[]): { reason: string } | null {
     return null;
   }
   return {
-    reason: `Upthrust sau distribution: thủng ${breakoutPct.toFixed(2)}% rồi đóng −${closeBackPct.toFixed(2)}% dưới resistance · râu ${Math.round(shadowRatio * 100)}% · vol ${volRatio.toFixed(2)}× · bias200 ${bias200.toFixed(2)}%`,
+    reason: `Upthrust after distribution: broke ${breakoutPct.toFixed(2)}% then closed −${closeBackPct.toFixed(2)}% below resistance · wick ${Math.round(shadowRatio * 100)}% · vol ${volRatio.toFixed(2)}× · bias200 ${bias200.toFixed(2)}%`,
   };
 }
 
-/** _detect_distribution_start port — bias200 ≥ 30% + 3 ngày vol < 50% ref 60n. */
+/** _detect_distribution_start port — bias200 ≥ 30% + 3 days vol < 50% ref 60n. */
 export function detectDistribution(d: Kline[]): { reason: string } | null {
   if (d.length < Math.max(200, 20) + 20) return null;
   const closes = d.map((k) => k.c);
@@ -402,7 +402,7 @@ export function detectDistribution(d: Kline[]): { reason: string } | null {
   const recentVol = vol.slice(-confirm).reduce((s, x) => s + x, 0) / confirm;
   if (refVol <= 0) return null;
   if (recentVol >= refVol * 0.5) return null;
-  return { reason: `Distribution: bias200 +${bias.toFixed(2)}% + ${confirm} ngày vol ${((recentVol / refVol) * 100).toFixed(2)}% ref (khô ở đỉnh)` };
+  return { reason: `Distribution: bias200 +${bias.toFixed(2)}% + ${confirm} days vol ${((recentVol / refVol) * 100).toFixed(2)}% ref (dry at top)` };
 }
 
 // ── L2 markup + RPS ───────────────────────────────────────────────────────────
@@ -421,11 +421,11 @@ export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: {
   const ma200s = sma(closes, 200);
   const m50 = ma50s[ma50s.length - 1];
   const m200 = ma200s[ma200s.length - 1];
-  if (m50 == null || m200 == null) return { markupOk: false, reason: "chưa đủ nến cho MA50/MA200", bias200: 0, rps50: 0, rps120: 0 };
+  if (m50 == null || m200 == null) return { markupOk: false, reason: "not enough candles for MA50/MA200", bias200: 0, rps50: 0, rps120: 0 };
 
   const bias200 = ((closes[closes.length - 1] - m200) / m200) * 100;
   if (bias200 > pval("WYC_BIAS200_MAX", WYC_BIAS200_MAX)) {
-    return { markupOk: false, reason: `bias200 +${bias200.toFixed(2)}% > ${pval("WYC_BIAS200_MAX", WYC_BIAS200_MAX)}% — quá nóng (gốc global_entry_max_bias_200)`, bias200, rps50: 0, rps120: 0 };
+    return { markupOk: false, reason: `bias200 +${bias200.toFixed(2)}% > ${pval("WYC_BIAS200_MAX", WYC_BIAS200_MAX)}% — too hot (orig global_entry_max_bias_200)`, bias200, rps50: 0, rps120: 0 };
   }
   // markup confirm: MA50 > MA200 giữ N ngày liên tục
   const need = pval("WYC_MARKUP_CONFIRM_DAYS", WYC_MARKUP_CONFIRM_DAYS);
@@ -437,14 +437,14 @@ export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: {
     streak++;
   }
   if (streak < need) {
-    return { markupOk: false, reason: `MA50 > MA200 mới giữ ${streak}/${need} ngày (markup_ma_crossover_confirm_days)`, bias200, rps50: 0, rps120: 0 };
+    return { markupOk: false, reason: `MA50 > MA200 held only ${streak}/${need} days (markup_ma_crossover_confirm_days)`, bias200, rps50: 0, rps120: 0 };
   }
-  // góc MA50 — % thay đổi MA50 trong 5 ngày
+  // MA50 angle — % thay đổi MA50 trong 5 ngày
   const m50Prev = ma50s[ma50s.length - 6];
   if (m50Prev != null && m50Prev > 0) {
     const angle = ((m50 - m50Prev) / m50Prev) * 100;
     if (angle < pval("WYC_MA50_ANGLE_MIN", WYC_MA50_ANGLE_MIN)) {
-      return { markupOk: false, reason: `góc MA50 ${angle.toFixed(2)}%/5d < ${pval("WYC_MA50_ANGLE_MIN", WYC_MA50_ANGLE_MIN)}%`, bias200, rps50: 0, rps120: 0 };
+      return { markupOk: false, reason: `MA50 angle ${angle.toFixed(2)}%/5d < ${pval("WYC_MA50_ANGLE_MIN", WYC_MA50_ANGLE_MIN)}%`, bias200, rps50: 0, rps120: 0 };
     }
   }
   // RPS percentile trong universe
@@ -571,7 +571,7 @@ async function wyckoffTick(): Promise<void> {
             exitReason = dist.reason;
           } else if (!riskOn && breadthVal !== null) {
             exitKind = "breadth";
-            exitReason = `breadth ${breadthVal}% < ${pval("WYC_BREADTH_MIN", WYC_BREADTH_MIN)} — RISK_OFF thoát (thích nghi verify 07/11)`;
+            exitReason = `breadth ${breadthVal}% < ${pval("WYC_BREADTH_MIN", WYC_BREADTH_MIN)} — RISK_OFF exit (adapted, verified 07/11)`;
           }
         }
       }
@@ -590,7 +590,7 @@ async function wyckoffTick(): Promise<void> {
           where: { id: openRow.id, status: "open" },
           data: { status: "closed", exitPrice: price, exitTime: new Date(), exitKind, exitReason, movePct, pnlPct },
         });
-        if (claim.count === 0) return; // đã đóng ở nhịp khác — không settle lần hai
+        if (claim.count === 0) return; // đã close ở nhịp khác — không settle lần hai
         const after = await settleToWallet(stakeAmtC, pnlPct).catch((e) => { console.error(`[wyckoff-C] SETTLE FAIL ${openRow.symbol} id=${openRow.id}: ${e instanceof Error ? e.message : e}`); return 0; });
         // settle qua staking.ts
         console.log(`[wyckoff-C] CLOSE LONG ${openRow.symbol} @ ${price} (${exitKind}) move ${movePct}% ROI ${pnlPct}% stake S=${stakeAmtC} → B=${after} — ${exitReason}`);
@@ -607,19 +607,19 @@ async function wyckoffTick(): Promise<void> {
         ).catch(() => {});
         return;
       }
-      logStatus(`giữ LONG ${openRow.symbol} · stop ${stop.toPrecision(6)} (${openRow.stopKind})${breadthVal !== null ? ` · breadth ${breadthVal}%` : ""}`);
+      logStatus(`holding LONG ${openRow.symbol} · stop ${stop.toPrecision(6)} (${openRow.stopKind})${breadthVal !== null ? ` · breadth ${breadthVal}%` : ""}`);
       return; // một vị thế toàn cục — thoát trước khi quét entry
     }
   }
 
   // ── L1→L4 funnel entry (chỉ khi C bật, breadth RISK_ON và chưa có vị thế) ─────
   if (!pval("WYC_C_ON", WYC_C_ON) || !bookCOn()) {
-    logStatus("book C đang TẮT — chỉ quản lý exit (đặt lại bằng toggle chiến lược /auto)");
+    logStatus("book C is OFF — exit-only management (re-enable via strategy toggle /auto)");
     return;
   }
   if (openRow) return;
   if (!riskOn) {
-    logStatus(`RISK_OFF (breadth ${breadthVal ?? "?"}%) — funnel C dừng, không vào lệnh mới`);
+    logStatus(`RISK_OFF (breadth ${breadthVal ?? "?"}%) — funnel C paused, no new entries`);
     return;
   }
 
@@ -730,7 +730,7 @@ async function wyckoffTickStatus(): Promise<void> {
     await wyckoffTick();
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    logStatus(`lỗi tick: ${msg} — sẽ thử lại tick kế`);
+    logStatus(`tick error: ${msg} — will retry next tick`);
     console.error(`[wyckoff-C] tick: ${msg}`);
   }
 }

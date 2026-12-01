@@ -53,6 +53,7 @@ export const UNIVERSE: readonly string[] = [
   "MANAUSDT", "AXSUSDT", "CHZUSDT", "EGLDUSDT", "SNXUSDT", "COMPUSDT",
   "MKRUSDT", "ZILUSDT", "GALAUSDT", "APEUSDT", "DYDXUSDT", "BLURUSDT",
   "STRKUSDT", "ZKUSDT", "MOVEUSDT", "MEUSDT", "KAITOUSDT", "EIGENUSDT",
+  "EVAAUSDT", "LISTAUSDT", "FIGHTUSDT", "ANTUSDT", "EULUSDT", "WLFIUSDT", "TRUMPUSDT", "VANAUSDT", "PIEVERSEUSDT", "RIVERUSDT", "SWARMSUSDT", "REUSDT", "LITUSDT", "MRVLUSDT", "LITEUSDT", "ZHIPUUSDT", "BLESSUSDT", "OUSDT", "AKEUSDT", "IDOLUSDT", "MMTUSDT", "BULLAUSDT"
 ];
 
 /** ATR% at which the volatility term of the score saturates */
@@ -254,7 +255,7 @@ export function universeBroadcastText(
   if (changes.length) lines.push(`🔀 ${changes.join(" · ")}`);
   else if (showDelta) lines.push(`🔀 No rank changes vs last post`);
   const more = top.length > show.length ? ` · full top-${top.length} in the app` : "";
-  lines.push(`⏱ Re-rank mỗi giờ · not a trade signal${more}`);
-  lines.push(`💡 Xếp hạng trend, KHÔNG phải tín hiệu lệnh — lệnh chỉ mở khi qua gate.`);
+  lines.push(`⏱ Re-rank hourly · not a trade signal${more}`);
+  lines.push(`💡 Trend ranking, NOT a trade signal — orders open only after passing the gate.`);
   return lines.join("\n");
 }

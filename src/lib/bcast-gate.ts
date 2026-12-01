@@ -52,7 +52,7 @@ export interface GateCtx {
   now: number;
   /** symbol → epoch-ms lần broadcast cuối (state scan-bcast.json) */
   lastB: Record<string, number>;
-  /** top-30 universe 8h — ngoài tập này là loại */
+  /** top-N universe 8h — ngoài tập này là loại */
   uniSyms?: Set<string>;
   /** quoteVolume 24h từ ticker (khi có — pre-filter trước khi trả tiền fetch kline) */
   tickerVol?: number;
@@ -76,7 +76,7 @@ export interface GateVerdict {
 export function gateRow(r: ScanRow, ctx: GateCtx): GateVerdict {
   const sp = ctx.sp ?? { score: pval("BCAST_SCORE_MIN", BCAST_SCORE_MIN), auc: pval("BCAST_AUC_MIN", BCAST_AUC_MIN), acc: pval("BCAST_ACC_MIN", BCAST_ACC_MIN) };
   if (ctx.uniSyms && !ctx.uniSyms.has(r.symbol)) {
-    return { pass: false, reason: "outside top-30 8h universe" };
+    return { pass: false, reason: `outside top-${ctx.uniSyms.size} 8h universe` };
   }
   if (r.auc < sp.auc) return { pass: false, reason: `AUC ${r.auc.toFixed(2)} < ${sp.auc}` };
   if (r.acc < sp.acc) return { pass: false, reason: `ACC ${r.acc.toFixed(2)}% < ${sp.acc}%` };

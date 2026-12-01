@@ -205,8 +205,8 @@ export function gridLab(base: LabConfig, klines: Kline[]): LabCandidate[] {
     out.push(c);
   };
   push({
-    name: "Mốc so sánh",
-    hypothesis: "Baseline — cfg engine đang chạy; mọi ứng viên chỉ đáng áp khi thắng rõ mốc này.",
+    name: "Baseline",
+    hypothesis: "Baseline — current engine cfg; a candidate is worth applying only when it clearly beats this.",
     sourceFeature: "",
     baseline: true,
     config: { ...base },
@@ -219,7 +219,7 @@ export function gridLab(base: LabConfig, klines: Kline[]): LabCandidate[] {
     if (slPct === base.slPct && tpPct === base.tpPct) continue;
     push({
       name: `SL/TP ATR ×${coef}`,
-      hypothesis: `SL = ATR hiện tại (${round2(ap)}%) × ${coef}, TP = 1,4×SL — đi rộng khi biến động lớn, gọn khi thị trường lặng.`,
+      hypothesis: `SL = current ATR (${round2(ap)}%) × ${coef}, TP = 1.4×SL — wider when volatile, tighter when calm.`,
       sourceFeature: "atrPct",
       baseline: false,
       config: { ...base, slPct, tpPct },
@@ -231,7 +231,7 @@ export function gridLab(base: LabConfig, klines: Kline[]): LabCandidate[] {
       if (key === base.atrKey && period === base.atrPeriod) continue;
       push({
         name: `UT ${key}·${period}`,
-        hypothesis: `UT Bot key ${key} / period ${period} — đường dừng nhạy hơn (bắt đảo sớm, nhiều nhiễu) hoặc chậm hơn (ít lệnh, đi trọn xu hướng) so với cfg ${base.atrKey}·${base.atrPeriod}.`,
+        hypothesis: `UT Bot key ${key} / period ${period} — more sensitive stop (catches reversals early, more noise) or slower (fewer trades, rides the full trend) vs cfg ${base.atrKey}·${base.atrPeriod}.`,
         sourceFeature: "utTrend",
         baseline: false,
         config: { ...base, atrKey: key, atrPeriod: period, smaFilter: false },
@@ -243,7 +243,7 @@ export function gridLab(base: LabConfig, klines: Kline[]): LabCandidate[] {
     if (base.smaFilter && period === base.smaPeriod) continue;
     push({
       name: `Gate SMA${period}`,
-      hypothesis: `Bật cổng xu hướng SMA${period}: LONG chỉ khi giá trên SMA, SHORT chỉ khi dưới — bỏ ngược dòng, đổi lại vào trễ hơn.`,
+      hypothesis: `Enable SMA${period} trend gate: LONG only above SMA, SHORT only below — skips counter-trend, enters later.`,
       sourceFeature: "sma20",
       baseline: false,
       config: { ...base, smaFilter: true, smaPeriod: period },
@@ -278,8 +278,8 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
   // 1 · Động lượng (ret1/ret3/ret10/rsi14) → TP rộng 1,6×SL chạy theo đà
   const leadMomentum = leadOf(["ret1", "ret3", "ret10", "rsi14"]);
   push(leadMomentum, () => ({
-    name: "Đà giá — TP rộng",
-    hypothesis: `Model tin động lượng nhất (${leadMomentum} gain cao): TP nới lên 1,6×SL để chạy theo đà thay vì chốt sớm như 1,4×.`,
+    name: "Momentum — wide TP",
+    hypothesis: `Model trusts momentum most (${leadMomentum} highest gain): widen TP to 1.6×SL to ride momentum instead of exiting early at 1.4×.`,
     sourceFeature: leadMomentum!,
     baseline: false,
     config: { ...base, tpPct: round1(clamp(base.slPct * 1.6, 0.4, 28)) },
@@ -290,8 +290,8 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
   push(leadVol, () => {
     const slPct = round1(clamp(ap * 2.5, 0.3, 20));
     return {
-      name: "Biến động cao — đi rộng",
-      hypothesis: `Nhóm biến động mạnh (${leadVol} gain cao): SL = ATR (${round2(ap)}%) × 2,5, TP = 1,4×SL — chịu va rộng để không bị quét nhiễu trước khi giá đi.`,
+      name: "High volatility — go wide",
+      hypothesis: `High-volatility group (${leadVol} highest gain): SL = ATR (${round2(ap)}%) × 2.5, TP = 1.4×SL — absorb wider swings so noise does not sweep the stop before price moves.`,
       sourceFeature: leadVol!,
       baseline: false,
       config: { ...base, slPct, tpPct: round1(clamp(slPct * 1.4, 0.4, 28)) },
@@ -301,8 +301,8 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
   // 3 · UT Bot (utTrend/stopDist) → đường dừng nhạy key 1·7
   const leadUt = leadOf(["utTrend", "stopDist"]);
   push(leadUt, () => ({
-    name: "UT nhạy 1·7",
-    hypothesis: `UT/đường dừng là yếu tố dẫn (${leadUt} gain cao): hạ key về 1, period 7 — thoát sớm khi xu hướng micro đảo, đánh đổi nhiều lệnh hơn.`,
+    name: "Sensitive UT 1·7",
+    hypothesis: `UT/stop is the leading factor (${leadUt} highest gain): drop key to 1, period 7 — exit early when micro trend flips, at the cost of more trades.`,
     sourceFeature: leadUt!,
     baseline: false,
     config: { ...base, atrKey: 1, atrPeriod: 7, smaFilter: false },
@@ -311,8 +311,8 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
   // 4 · MA (sma20/sma100/ema89) → cổng SMA100
   const leadMa = leadOf(["sma20", "sma100", "ema89"]);
   push(leadMa, () => ({
-    name: "MA dẫn — Gate SMA100",
-    hypothesis: `Đường MA là tín hiệu chính (${leadMa} gain cao): bắt cổng SMA100 — LONG trên SMA, SHORT dưới SMA, lọc sạch giao dịch ngược cấu trúc.`,
+    name: "MA-led — SMA100 gate",
+    hypothesis: `MA is the main signal (${leadMa} highest gain): enable SMA100 gate — LONG above SMA, SHORT below, filtering out counter-structure trades.`,
     sourceFeature: leadMa!,
     baseline: false,
     config: { ...base, smaFilter: true, smaPeriod: 100 },
@@ -321,8 +321,8 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
   // 5 · Khối lượng/cấu trúc nến (volZ/whale×3/body/wick) → chốt nhanh 1,2×SL
   const leadVol2 = leadOf(["volZ", "whaleVol", "whaleAbsorb", "whaleClv", "body", "wick"]);
   push(leadVol2, () => ({
-    name: "Dòng tiền — chốt nhanh",
-    hypothesis: `Khối lượng/nến là chìa khoá (${leadVol2} gain cao): whale thường đảo nhanh nên TP gọn 1,2×SL, ăn phần move chắc chắn rồi thoát.`,
+    name: "Flow — quick exit",
+    hypothesis: `Volume/candle is the key (${leadVol2} highest gain): whales flip fast, so TP tight at 1.2×SL — take the certain part of the move and exit.`,
     sourceFeature: leadVol2!,
     baseline: false,
     config: { ...base, tpPct: round1(clamp(base.slPct * 1.2, 0.4, 28)) },
@@ -336,8 +336,8 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
   push(leadTime, () => {
     const slPct = round1(clamp(ap * 1, 0.3, 20));
     return {
-      name: "Giờ vàng — SL gọn",
-      hypothesis: `Thời điểm giao dịch quyết định (${leadTime} gain cao): SL = 1×ATR (${round2(slPct)}%) để vào đúng nhịp phiên mạnh, kèm cổng SMA200 lọc xu hướng lớn.`,
+      name: "Golden hour — tight SL",
+      hypothesis: `Timing decides (${leadTime} highest gain): SL = 1×ATR (${round2(slPct)}%) to enter on the strong session beat, plus SMA200 gate for the big trend.`,
       sourceFeature: leadTime!,
       baseline: false,
       config: { ...base, slPct, tpPct: round1(clamp(slPct * 1.4, 0.4, 28)), smaFilter: true, smaPeriod: 200 },
@@ -347,8 +347,8 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
   // 7 · Wyckoff (wy×6) → cấu trúc lớn: TP rộng 1,8×SL + cổng SMA100
   const leadWy = leadOf(["wyRangePos", "wyRangeW", "wyClimax", "wySpring", "wyEffort", "wyTrend"]);
   push(leadWy, () => ({
-    name: "Wyckoff — chờ cấu trúc",
-    hypothesis: `Giai đoạn Wyckoff dẫn đường (${leadWy} gain cao): TP nới 1,8×SL + cổng SMA100 — phase markup/markdown chạy dài, không chốt giữa chừng.`,
+    name: "Wyckoff — wait for structure",
+    hypothesis: `Wyckoff phase leads (${leadWy} highest gain): widen TP to 1.8×SL + SMA100 gate — markup/markdown phases run long, do not exit mid-way.`,
     sourceFeature: leadWy!,
     baseline: false,
     config: { ...base, tpPct: round1(clamp(base.slPct * 1.8, 0.4, 28)), smaFilter: true, smaPeriod: 100 },

@@ -118,7 +118,7 @@ function hintTgProxyOnce(base: string, detail: string): void {
   if (tgProxyHinted || base !== TG_API_BASE_DEFAULT) return; // env proxy tự lo
   tgProxyHinted = true;
   console.error(
-    `[telegram] VPS không với tới api.telegram.org (${detail}). Chẩn đoán: curl -m 8 https://api.telegram.org/ từ VPS. Nếu hụt → dựng Worker proxy (deploy/tg-proxy-worker.js) rồi ghi TELEGRAM_API_BASE=https://<worker>.workers.dev vào .env — xem DEPLOY.md §6b.`,
+    `[telegram] VPS cannot reach api.telegram.org (${detail}). Diagnose: curl -m 8 https://api.telegram.org/ from VPS. If it fails → deploy Worker proxy (deploy/tg-proxy-worker.js) then set TELEGRAM_API_BASE=https://<worker>.workers.dev in .env — see DEPLOY.md §6b.`,
   );
 }
 

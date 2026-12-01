@@ -110,19 +110,19 @@ export function scoreSqueeze(i: SqueezeInputs): SqueezeRisk {
   const o1 = i.oiChgPct.h1;
   const o4 = i.oiChgPct.h4;
   const f = (v: number | null, d = 2): string => (num(v) ? `${v >= 0 ? "+" : ""}${v.toFixed(d)}%` : "—");
-  if (num(i.lsRatio)) drivers.push(`LS ${i.lsRatio!.toFixed(2)} (${i.lsRatio! >= 1.3 ? "dân THÊM LONG" : i.lsRatio! <= 0.7 ? "dân THÊM SHORT" : "cân bằng"})`);
-  if (num(i.takerBuySell)) drivers.push(`taker B/S ${i.takerBuySell!.toFixed(2)} (${i.takerBuySell! < 0.9 ? "bán áp đảo" : i.takerBuySell! > 1.1 ? "mua áp đảo" : "hai chiều"})`);
+  if (num(i.lsRatio)) drivers.push(`LS ${i.lsRatio!.toFixed(2)} (${i.lsRatio! >= 1.3 ? "crowd ADDING LONG" : i.lsRatio! <= 0.7 ? "crowd ADDING SHORT" : "balanced"})`);
+  if (num(i.takerBuySell)) drivers.push(`taker B/S ${i.takerBuySell!.toFixed(2)} (${i.takerBuySell! < 0.9 ? "sell-dominated" : i.takerBuySell! > 1.1 ? "buy-dominated" : "two-sided"})`);
   if (num(i.fundingRatePct)) drivers.push(`funding ${f(i.fundingRatePct, 3)}/8h`);
-  drivers.push(`giá ${f(p1, 1)}/1h ${f(p4, 1)}/4h`, `OI ${f(o1, 1)}/1h ${f(o4, 1)}/4h`);
+  drivers.push(`price ${f(p1, 1)}/1h ${f(p4, 1)}/4h`, `OI ${f(o1, 1)}/1h ${f(o4, 1)}/4h`);
 
   const score = Math.max(dump, pump);
   let lean: SqueezeRisk["lean"] = "calm";
   if (score >= 25) lean = dump >= pump ? "dump" : "pump";
-  let label = "⚖️ đòn bẩy cân bằng";
+  let label = "⚖ leverage balanced";
   if (lean === "dump")
-    label = score >= 70 ? "🔻 RỦI RO DUMP CAO" : score >= 45 ? "🔻 rủi ro dump trung bình" : "🔻 rủi ro dump nhẹ";
+    label = score >= 70 ? "🔻 HIGH DUMP RISK" : score >= 45 ? "🔻 medium dump risk" : "🔻 mild dump risk";
   else if (lean === "pump")
-    label = score >= 70 ? "🔺 RỦI RO SHORT SQUEEZE CAO" : score >= 45 ? "🔺 rủi ro short squeeze trung bình" : "🔺 rủi ro short squeeze nhẹ";
+    label = score >= 70 ? "🔺 HIGH SHORT-SQUEEZE RISK" : score >= 45 ? "🔺 medium short-squeeze risk" : "🔺 mild short-squeeze risk";
   return { score, lean, label, drivers };
 }
 
@@ -253,5 +253,5 @@ export async function getSqueezeReport(symbolRaw: string): Promise<SqueezeReport
 
 /** Một dòng "⛓ Đòn bẩy: …" cho Telegram (HTML) — rỗng khi chưa có dữ liệu. */
 export function squeezeLine(sq: SqueezeReport): string {
-  return `⛓ Đòn bẩy: <b>${sq.risk.label}</b> (${sq.risk.score}/100) — ${sq.risk.drivers.join(" · ")}`;
+  return `⛓ Leverage: <b>${sq.risk.label}</b> (${sq.risk.score}/100) — ${sq.risk.drivers.join(" · ")}`;
 }

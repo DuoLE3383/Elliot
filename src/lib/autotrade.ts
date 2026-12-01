@@ -271,13 +271,13 @@ export function confluenceTable(rows: ScanRow[]): Array<{
     const nNeutral = total - nLong - nShort;
     let verdict: "STRONG" | "LEAN" | "CONFLICT" = "CONFLICT";
     let agree = `${Math.max(nLong, nShort)}/${total || 1}`;
-    let action = "Đứng ngoài — xung đột";
-    if (total >= 3 && nNeutral === 0 && (nLong === total || nShort === total)) { verdict = "STRONG"; action = nLong ? "Ưu tiên LONG" : "Ưu tiên SHORT"; }
+    let action = "Stand aside — conflict";
+    if (total >= 3 && nNeutral === 0 && (nLong === total || nShort === total)) { verdict = "STRONG"; action = nLong ? "Favor LONG" : "Favor SHORT"; }
     else if (total >= 3 && nNeutral === 0 && Math.max(nLong, nShort) === total - 1) {
       // 3/4 — chỉ LEAN nếu khung lệch là khung nhỏ (5m/1m), khung lớn lệch → CONFLICT
       // NEUTRAL = FLAT cu, biasFrom khong bao gio tra FLAT
       const minority = group.find((r) => biasFrom(r.prob) !== (nLong > nShort ? "LONG" : "SHORT") && (biasFrom(r.prob) !== "NEUTRAL"));
-      if (!minority || (TF_W[minority.interval] ?? 1) <= 1) { verdict = "LEAN"; action = nLong > nShort ? "Nghiêng LONG" : "Nghiêng SHORT"; }
+      if (!minority || (TF_W[minority.interval] ?? 1) <= 1) { verdict = "LEAN"; action = nLong > nShort ? "Lean LONG" : "Lean SHORT"; }
     }
     out.push({ symbol, tfs, longW, shortW, agree, verdict, action });
   }

@@ -90,11 +90,21 @@ const baseOf = (url: string): string =>
 /** optional bearer auth — đặt LLM_API_KEY trong .env khi llama-server chạy
  *  với --api-key (bắt buộc nếu llama nằm sau tunnel/internet, không kịp thời
  *  thì ai biết URL cũng gọi được model của bạn) */
-export const llmApiKey = (): string => process.env.LLM_API_KEY?.trim() || "";
-const jsonHeaders = (): Record<string, string> => ({
-  "Content-Type": "application/json",
-  ...(llmApiKey() ? { Authorization: `Bearer ${llmApiKey()}` } : {}),
-});
+export const llmApiKey = (): string => process.env.LLM_API_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim() || "";
+export const llmApiKeyFor = (url: string): string => url.includes("openrouter.ai") ? (process.env.OPENROUTER_API_KEY?.trim() || process.env.LLM_API_KEY?.trim() || "") : (process.env.LLM_API_KEY?.trim() || "");
+export const openRouterEndpoint = (): { url: string; model: string } | null => {
+  const key = process.env.OPENROUTER_API_KEY?.trim();
+  if (!key) return null;
+  return { url: "https://openrouter.ai/api/v1", model: process.env.OPENROUTER_MODEL?.trim() || "nvidia/nemotron-3-ultra-550b-a55b:free" };
+};
+const jsonHeaders = (url?: string): Record<string, string> => {
+  const key = url ? llmApiKeyFor(url) : llmApiKey();
+  return {
+    "Content-Type": "application/json",
+    ...(key ? { Authorization: `Bearer ${key}` } : {}),
+    ...(url?.includes("openrouter.ai") ? { "HTTP-Referer": "https://elliot.local", "X-Title": "Elliot" } : {}),
+  };
+};
 // export cho autopsy.ts dùng cùng một bộ header (Bearer + Content-Type) —
 // mọi đường gọi llama phải đi qua một chỗ để không quên api-key.
 export const llmJsonHeaders = jsonHeaders;
@@ -524,8 +534,11 @@ export function parseVerdictText(
  *  1200 đủ cho think dài + JSON kết luận; model non-thinking dừng EOS sớm nên
  *  không tốn thêm thời gian. */
 export function llmMaxTokens(): number {
-  const n = Number(pval("LLM_MAX_TOKENS", 1200));
-  return Number.isFinite(n) && n >= 200 ? Math.floor(n) : 1200;
+  // pval chi doc override DB, KHONG doc .env -> fallback env o day, neu khong .env LLM_MAX_TOKENS=4000 bi bo qua
+  const envN = Number(process.env.LLM_MAX_TOKENS?.trim());
+  const def = Number.isFinite(envN) && envN >= 200 ? Math.floor(envN) : 1200;
+  const n = Number(pval("LLM_MAX_TOKENS", def));
+  return Number.isFinite(n) && n >= 200 ? Math.floor(n) : def;
 }
 
 /** (0.2.91) Tắt think ngay từ template phía server — llama.cpp (--jinja) nhận
@@ -534,9 +547,10 @@ export function llmMaxTokens(): number {
  *  server không --jinja bỏ qua field này MỘT CÁCH VÔ HẠI. Đây là mũi nhọn chữa
  *  gốc rễ "no-json": think tắt → model trả JSON ngay từ token đầu, không đốt
  *  budget. Fix TRIỆT ĐỂ vẫn là chạy server với: --jinja --reasoning-budget 0 */
-export const noThinkKwargs = (): Record<string, unknown> => ({
-  chat_template_kwargs: { enable_thinking: false },
-});
+export const noThinkKwargs = (url?: string, effort: "minimal" | "low" = "minimal"): Record<string, unknown> => {
+  if (url?.includes("openrouter.ai")) return { reasoning: { effort, exclude: true } };
+  return { chat_template_kwargs: { enable_thinking: false } };
+};
 
 /** (0.2.91) Đọc text từ chat completion + fallback reasoning_content: server
  *  --reasoning-format auto tách <think> vào reasoning_content; khi model bị cắt
@@ -544,16 +558,16 @@ export const noThinkKwargs = (): Record<string, unknown> => ({
  *  không hiểu model đang làm gì. Giờ hiển thị chính phần reasoning + gợi ý
  *  cách tắt think. `text` dùng để PARSE (chỉ content), `raw` để HIỂN THỊ. */
 export function pickLlmText(j: {
-  choices?: { message?: { content?: string; reasoning_content?: string } }[];
+  choices?: { message?: { content?: string; reasoning_content?: string; reasoning?: string } }[];
 }): { text: string; raw: string } {
   const msg = j?.choices?.[0]?.message;
   const content = (msg?.content ?? "").trim();
-  const reasoning = (msg?.reasoning_content ?? "").trim();
+  const reasoning = (msg?.reasoning_content ?? msg?.reasoning ?? "").trim();
   if (content) return { text: content, raw: content };
   if (reasoning) {
     return {
       text: "",
-      raw: `[think-only — model sinh ${reasoning.length} ký tự reasoning nhưng KHÔNG kịp/không ra JSON kết luận. Tắt think: chạy llama-server với --jinja --reasoning-budget 0]\n${reasoning.slice(0, 800)}${reasoning.length > 800 ? " …" : ""}`,
+      raw: `[think-only — model generated ${reasoning.length} chars of reasoning but did NOT return JSON verdict in time. Disable think: run llama-server with --jinja --reasoning-budget 0]\n${reasoning.slice(0, 800)}${reasoning.length > 800 ? " …" : ""}`,
     };
   }
   return { text: "", raw: "" };
@@ -610,7 +624,7 @@ async function llmReviewDebugUnlocked(
         const mid = await resolveLlmModel(url, model);
         const r = await fetch(`${baseOf(url)}/v1/chat/completions`, {
           method: "POST",
-          headers: jsonHeaders(),
+          headers: jsonHeaders(url),
           signal: AbortSignal.timeout(Math.max(15000, Math.floor(timeoutMs / chunks.length))),
           body: JSON.stringify({
             model: mid,
@@ -620,7 +634,7 @@ async function llmReviewDebugUnlocked(
             ],
             temperature: 0,
             max_tokens: 600,
-            ...noThinkKwargs(),
+            ...noThinkKwargs(url),
           }),
         });
         if (r.ok) {
@@ -651,7 +665,7 @@ async function llmReviewDebugUnlocked(
       max_tokens: llmMaxTokens(),
       // (0.2.91) tắt think ngay từ template phía server (--jinja) — chữa gốc rễ;
       // build cũ/không --jinja bỏ qua vô hại.
-      ...noThinkKwargs(),
+      ...noThinkKwargs(url),
       // Prefer plain prompt first — some llama builds HANG on json_schema
       // instead of returning 400 (was the main cause of 300s "unreachable")
       ...(withSchema
@@ -661,7 +675,7 @@ async function llmReviewDebugUnlocked(
     const call = (withSchema: boolean) =>
       fetch(`${baseOf(url)}/v1/chat/completions`, {
         method: "POST",
-        headers: jsonHeaders(),
+        headers: jsonHeaders(url),
         signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify(payload(withSchema)),
       });
@@ -777,7 +791,7 @@ export async function llmPropose(
     const modelId = await resolveLlmModel(url, model);
     const res = await fetch(`${baseOf(url)}/v1/chat/completions`, {
       method: "POST",
-      headers: jsonHeaders(),
+      headers: jsonHeaders(url),
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model: modelId,
@@ -789,7 +803,7 @@ export async function llmPropose(
         // (0.2.91) budget động LLM_MAX_TOKENS + tắt think từ template — cùng gốc
         // rễ với llmReview (400 cũ vẫn bị think-mode ăn hết)
         max_tokens: llmMaxTokens(),
-        ...noThinkKwargs(),
+        ...noThinkKwargs(url),
       }),
     });
     const ms = Date.now() - started;
@@ -860,11 +874,11 @@ const STATS_DIVE_SYSTEM = [
   "The user message is ONE JSON statistics snapshot. Each section includes metrics, note (automated consistency check), accPct, and accNote.",
   "CRITICAL: accPct is the Wilson 95% lower bound on a rate given sample size n. It is STATISTICAL CONFIDENCE of the reported win-rate (or similar), NOT model accuracy, NOT code correctness, NOT XGBoost 'acc'. Low accPct with small n means 'do not trust the WR figure yet' — not 'the engine is broken'.",
   "OUTPUT LANGUAGE: English only. Do not write Vietnamese.",
-  "FORMAT (tight bullets, ~400–700 words if needed for clarity):",
+  "FORMAT (tight bullets, ~800–1200 words if needed for clarity):",
   "1) Consistency — for each section key: ok or warn, using only the note field. Do not invent inconsistencies.",
   "2) Risks ranked — priority order: (a) state=warn, (b) negative net ROI with WR below break-even, (c) tiny n (low accPct = uncertainty), (d) stale scan/universe timestamps if present. Never treat low accPct as a math bug.",
   "3) Verdict — one paragraph: can these numbers support a *parameter* decision (gates, stake, TF) or only 'need more samples'?",
-  "4) Actions — at most 3 items. Each item MUST be: section key + a number from the JSON + one concrete engine/UI knob.",
+  "4) Actions — up to 5 items, ranked by expected impact. Each item MUST be: section key + a number from the JSON + one concrete engine/UI knob + expected effect. Do NOT strip or omit Actions.",
   "FORBIDDEN actions: change universe re-rank cadence (fixed 8h); 'recheck universe formula' when state=ok; increase leverage when WR < 50%; raise scan frequency when Dock is already sub-15m; vague 'train more' without a knob.",
   "ALLOWED actions: raise minScore / minAuc / minAcc; lower riskPct or leverage; disable weak TFs; wait for n>=30 closed; leave LLM fail-OPEN/CLOSED as configured.",
   "HARD RULES: use only numbers present in the JSON; no live-trading advice; do not paste the JSON; no contradictory action pairs.",
@@ -886,13 +900,13 @@ function compactSnapshot(json: string): string {
     ...d,
     sections: secs.map((x: any) => ({
       key: x.key, state: x.state, accPct: x.accPct,
-      note: typeof x.note === "string" ? x.note.slice(0, 300) : x.note,
+      note: typeof x.note === "string" ? x.note.slice(0, 800) : x.note,
       metrics: Array.isArray(x.metrics)
         ? x.metrics.map((m: any) => ({ k: m.k, v: m.v, sub: m.sub, tone: m.tone }))
         : [],
     })),
   };
-  return JSON.stringify(out).slice(0, 20000);
+  return JSON.stringify(out).slice(0, 80000);
 }
 // Chunk snapshot theo sections: moi chunk <= 48000 chars (~12000 token input) + system + max_tokens 1600 < 16384
 // Thay vi cat cung 20000 chars lam mat section, chia de giu du data
@@ -908,7 +922,7 @@ function chunkSnapshotBySections(json: string): string[] {
   for (const s of secs) {
     const compact = {
       key: s.key, state: s.state, accPct: s.accPct,
-      note: typeof s.note === "string" ? s.note.slice(0, 300) : s.note,
+      note: typeof s.note === "string" ? s.note.slice(0, 800) : s.note,
       metrics: Array.isArray(s.metrics) ? s.metrics.map((m: any) => ({ k: m.k, v: m.v, sub: m.sub, tone: m.tone })) : [],
     };
     const sLen = JSON.stringify(compact).length;
@@ -935,7 +949,7 @@ export async function llmStatsDive(
   try {
     const res = await fetch(`${baseOf(url)}/v1/chat/completions`, {
       method: "POST",
-      headers: jsonHeaders(),
+      headers: jsonHeaders(url),
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model: model.trim() || LLM_MODEL_DEFAULT,
@@ -944,15 +958,15 @@ export async function llmStatsDive(
           {
             role: "user",
             content:
-              "STATS SNAPSHOT (use ONLY numbers below; answer in English). RULES: do NOT propose parameter changes; only describe sections with state warn/bad, quoting the numbers shown; if closed trades < 30 write \"insufficient n\":\n" +
+              "STATS SNAPSHOT (use ONLY numbers below; answer in English). RULES: describe ALL sections, quoting the numbers shown; rank risks; give Verdict; then give up to 5 concrete Actions (section key + number + knob + expected effect). If closed trades < 30 write \"insufficient n\" for parameter decisions but still describe risks:\n" +
               snapshotJson,
           },
         ],
         temperature: 0.15,
-        max_tokens: 1600,
+        max_tokens: Math.max(llmMaxTokens(), 4000),
         // (0.2.91) tắt think từ template — stats dive là bài phân tích dài, nếu
         // model đốt 1600 token vào <think> thì content vẫn rỗng dù chờ 4 phút
-        ...noThinkKwargs(),
+        ...noThinkKwargs(url, "low"),
       }),
     });
     const ms = Date.now() - started;
@@ -960,13 +974,17 @@ export async function llmStatsDive(
       const bodySnippet = (await res.text().catch(() => "")).slice(0, 240);
       return { ok: false, text: "", detail: `http-${res.status}`, ...base, ms, ...(bodySnippet ? { bodySnippet } : {}) };
     }
-    const j = (await res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
+    const j = (await res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string; reasoning?: string } }[] };
+    // DEBUG stats-dive: log raw khi rong de biet OpenRouter tra gi cho Node
+    if (!(j?.choices?.[0]?.message?.content ?? "").trim() && !(j?.choices?.[0]?.message?.reasoning_content ?? (j?.choices?.[0]?.message as any)?.reasoning ?? "").trim()) {
+      console.log(`[stats-dive] EMPTY raw: choices=${JSON.stringify(j?.choices)?.slice(0, 800)} usage=${JSON.stringify((j as any)?.usage)?.slice(0, 300)}`);
+    }
     // (0.2.91) content rỗng nhưng có reasoning_content → trả reasoning (có nhãn)
     // thay vì rỗng — nhận diện ngay model đang nghĩ mà chưa ra bài phân tích
     const msg = j.choices?.[0]?.message;
     const text = (msg?.content ?? "").trim();
-    const reasoning = (msg?.reasoning_content ?? "").trim();
-    const shown = text || (reasoning ? `[think-only — ${reasoning.length} ký tự reasoning, không có bài phân tích; tắt think: --jinja --reasoning-budget 0]\n${reasoning.slice(0, 600)}` : "");
+    const reasoning = (msg?.reasoning_content ?? (msg as any)?.reasoning ?? "").trim();
+    const shown = text || (reasoning ? `[think-only — ${reasoning.length} chars of reasoning, no analysis; disable think: --jinja --reasoning-budget 0]\n${reasoning.slice(0, 600)}` : "");
     if (!shown) return { ok: false, text: "", detail: "empty", ...base, ms };
     return { ok: true, text: shown, detail: text ? "ok" : "think-only", ...base, ms };
   } catch (e) {

@@ -186,22 +186,22 @@ export async function liveOpen(symbol: string, side: "LONG" | "SHORT", dryRunTra
   try {
     const bal = await liveBalance();
     if (!bal.ok || !bal.balance || bal.balance <= 0) {
-      return { ok: false, note: `live mở bỏ qua: ${bal.note ?? "không đọc được balance"}` };
+      return { ok: false, note: `live open skipped: ${bal.note ?? "could not read balance"}` };
     }
     // giá tham chiếu: nến 1m gần nhất (đủ chính xác cho qty)
     const kl = await fetchKlinesDirect(symbol, "1m", 2);
     const price = kl.length ? kl[kl.length - 1].c : 0;
-    if (!(price > 0)) return { ok: false, note: "live mở bỏ qua: không đọc được giá" };
+    if (!(price > 0)) return { ok: false, note: "live open skipped: could not read price" };
     const f = await symbolFilter(symbol);
-    if (!f) return { ok: false, note: "live mở bỏ qua: symbol không có trên futures" };
+    if (!f) return { ok: false, note: "live open skipped: symbol not on futures" };
     const notional = (bal.balance * (stakePct / 100) * leverage);
     let qty = roundQty(notional / price, f.stepSize);
     if (qty <= 0 || qty * price < Math.max(f.minNotional, 5)) {
-      return { ok: false, note: `live mở bỏ qua: notional ${notional.toFixed(2)} USDT < min ${Math.max(f.minNotional, 5)} USDT` };
+      return { ok: false, note: `live open skipped: notional ${notional.toFixed(2)} USDT < min ${Math.max(f.minNotional, 5)} USDT` };
     }
     await ensureLeverage(symbol, leverage);
     const ord = await marketOrder(symbol, side === "LONG" ? "BUY" : "SELL", qty);
-    if (!ord.ok) return { ok: false, note: `live mở lỗi: ${ord.note ?? "?"}` };
+    if (!ord.ok) return { ok: false, note: `live open error: ${ord.note ?? "?"}` };
     const fill = ord.avgPrice ?? price;
     const row = await db.liveBook.create({
       data: {
@@ -221,7 +221,7 @@ export async function liveOpen(symbol: string, side: "LONG" | "SHORT", dryRunTra
     console.log(`[live] OPEN ${side} ${symbol} qty ${(ord.executedQty ?? qty).toPrecision(6)} @ ${fmtPrice(fill)} orderId ${ord.orderId} balance ${bal.balance}`);
     return { ok: true, note: "opened", liveId: row.id };
   } catch (e) {
-    return { ok: false, note: `live mở lỗi: ${e instanceof Error ? e.message : "unknown"}` };
+    return { ok: false, note: `live open error: ${e instanceof Error ? e.message : "unknown"}` };
   }
 }
 
@@ -230,12 +230,12 @@ export async function liveOpen(symbol: string, side: "LONG" | "SHORT", dryRunTra
 export async function liveClose(symbol: string, side: "LONG" | "SHORT", dryRunTradeId: string, exitKind: string): Promise<LiveMirrorResult> {
   try {
     const open = await db.liveBook.findFirst({ where: { status: "open", symbol, dryRunTradeId }, orderBy: { entryTime: "desc" } });
-    if (!open) return { ok: false, note: "live đóng bỏ qua: không tìm thấy dòng live mở" };
+    if (!open) return { ok: false, note: "live close skipped: no open live row found" };
     const ord = await marketOrder(symbol, side === "LONG" ? "SELL" : "BUY", open.qty, { reduceOnly: true });
     const bal = await liveBalance();
     if (!ord.ok) {
-      await db.liveBook.update({ where: { id: open.id }, data: { note: `close fail: ${ord.note ?? "?"} (giữ open, thử tick sau)` } });
-      return { ok: false, note: `live đóng lỗi: ${ord.note ?? "?"}` };
+      await db.liveBook.update({ where: { id: open.id }, data: { note: `close fail: ${ord.note ?? "?"} (keep open, retry next tick)` } });
+      return { ok: false, note: `live close error: ${ord.note ?? "?"}` };
     }
     const fill = ord.avgPrice ?? open.entryPrice;
     const raw = side === "LONG" ? (fill - open.entryPrice) / open.entryPrice : (open.entryPrice - fill) / open.entryPrice;
@@ -258,7 +258,7 @@ export async function liveClose(symbol: string, side: "LONG" | "SHORT", dryRunTr
     console.log(`[live] CLOSE ${side} ${symbol} @ ${fmtPrice(fill)} (${exitKind}) move ${movePct}% balance ${open.balanceBefore ?? "?"}→${bal.balance ?? "?"}`);
     return { ok: true, note: "closed", liveId: open.id };
   } catch (e) {
-    return { ok: false, note: `live đóng lỗi: ${e instanceof Error ? e.message : "unknown"}` };
+    return { ok: false, note: `live close error: ${e instanceof Error ? e.message : "unknown"}` };
   }
 }
 
@@ -356,7 +356,7 @@ export async function liveIncomeSince(sinceMs: number): Promise<LiveIncome> {
 export async function resetLiveBaseline(): Promise<{ ok: boolean; startWallet: number | null; note?: string }> {
   const acc = await liveAccount();
   if (!acc.ok || acc.walletBalance == null) {
-    return { ok: false, startWallet: null, note: acc.note ?? "không đọc được số dư khi đặt mốc START" };
+    return { ok: false, startWallet: null, note: acc.note ?? "could not read balance when setting START mark" };
   }
   const note = JSON.stringify({ u: acc.unrealizedPnl, src: "start" });
   await db.dryRunState.upsert({

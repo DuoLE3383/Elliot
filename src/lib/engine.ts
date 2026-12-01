@@ -135,6 +135,7 @@ import {
   clampLev,
   clampStake,
   pval,
+  UNIVERSE_TOP,
 } from "./params";
 import { hydrateParams } from "./params-store";
 import { type TradeLesson, type XgbResult } from "./xgb";
@@ -191,7 +192,7 @@ interface EnginePersisted {
   /** per-trade trail - multi-position khong ghi de peak nhau */
   trailById: Record<string, { peak: number; act: number; dist: number; atrPct: number; lev: number; src: "atr" | "cfg"; auto: boolean }>;
   llmLast: { symbol: string; interval: string; side: string; verdict: string; reason: string; ms: number; at: number } | null;
-  /** 0.3.3 — SL confirm: lần đo đầu thấy giá vượt SL (đợi nhịp kế tiếp xác nhận
+  /** 0.3.3 — SL confirm: lần đo đầu thấy giá exceeded SL (đợi nhịp kế tiếp xác nhận
    *  để wick một nhịp không quét sạch stop); null = không có gì đang chờ */
   slPending: SlPending | null;
   /** per-trade SL-confirm - moi lenh cho confirm rieng */
@@ -356,7 +357,7 @@ function loadEngine(): void {
         // 0.2.74: "atr" (ATR thuần) → "dyn" (pair × time × volume) — một nguồn
         // với loadAutoConfig/syncEngine, engine.json cũ map thẳng
         p.cfg.tpMode = sanitizeTpMode(p.cfg.tpMode);
-        // ngưỡng chung — kẹp + migration legacy 0.55/55 (thời "no UI") trong một nguồn
+        // floors chung — kẹp + migration legacy 0.55/55 (thời "no UI") trong một nguồn
         Object.assign(p.cfg, sanitizeFloors(p.cfg.minAuc, p.cfg.minAcc, p.cfg.minScore));
         p.cfg = applyAgentPreset(p.cfg); // LOCK preset-last
         p.cfg.runTf = sanitizeRunTf(p.cfg.runTf);
@@ -617,7 +618,8 @@ export async function closeTradeDirect(
   // EXIT = lastPrice. Entry stays mark. triggerPrice = mark luc trigger, effExit = last luc fill.
   const triggerPrice = exitPrice;
   const exitLast = await exitPriceOf(row.symbol, row.interval, triggerLast).catch(() => 0); // name kept, value is now lastPrice
-  const effExit = exitLast > 0 ? exitLast : exitPrice;
+  // Trail fills at stopPrice, not last: last can already be past stop after a fast bounce (QNT 01/12: stop 139.14 -> filled 139.36, lost 1.6% ROI)
+  const effExit = exitKind === "trail" ? exitPrice : (exitLast > 0 ? exitLast : exitPrice);
   if (exitLast > 0 && Math.abs(exitLast - exitPrice) > 1e-9) console.log(`[engine] exit fill: mark ${exitPrice} -> lastPrice ${exitLast} (${row.symbol} ${row.interval} ${exitKind})`);
   exitPrice = effExit;
   const movePct =
@@ -654,7 +656,7 @@ export async function closeTradeDirect(
     await settleToWallet(stakeAmt, pnlPct); // settleClose -> B
   } catch (se) {
     console.error(`[engine] SETTLE FAIL after close ${row.symbol} ${row.side} id=${id} S=${stakeAmt} pnl=${pnlPct}% — wallet short ${stakeAmt + (stakeAmt * pnlPct) / 100} USDT: ${se instanceof Error ? se.message : se}`);
-    if (tgReady()) void tgSendMessage(`⚠️ <b>SETTLE FAIL</b> ${row.symbol} ${row.side} (${exitKind}) — trade closed nhưng ví chưa cộng ${stakeAmt + (stakeAmt * pnlPct) / 100} USDT. Cần repair thủ công.`, "HTML").catch(() => {});
+    if (tgReady()) void tgSendMessage(`⚠️ <b>SETTLE FAIL</b> ${row.symbol} ${row.side} (${exitKind}) — trade closed but wallet not credited ${stakeAmt + (stakeAmt * pnlPct) / 100} USDT. Manual repair needed.`, "HTML").catch(() => {});
   }
   const updated = await db.autoTrade.findUnique({ where: { id } });
   if (!updated) return null; // row bị xoá giữa chừng (housekeeping) — state dọn ở finally
@@ -679,7 +681,7 @@ export async function closeTradeDirect(
 }
 
 // ─── LIVE MIRROR (0.2.97) — book giấy quyết định, sàn thật khớp theo ───────────
-// Hai điểm gọi duy nhất: liveOpen (mỗi db.autoTrade.create: cycleTick +
+// Hai score gọi duy nhất: liveOpen (mỗi db.autoTrade.create: cycleTick +
 // tryFlip) và liveClose (closeTradeDirect — mọi đường đóng đều qua đây: tp/sl/
 // manual/flip/trail). Dry-run luôn chạy; live chỉ là lớp mirror ghi bảng
 // LiveBook. liveStart/liveStop là api công khai của /api/engine.
@@ -762,7 +764,7 @@ async function bumpSignalTotals(rows: ScanRow[]): Promise<void> {
 /**
  * Load closed dry-run trades as per-combo TradeLesson lists (newest-first,
  * capped per combo). Shared by scanCore AND trainCore — 0.2.86: trước giờ chỉ
- * nút Train mới nạp bài học lệnh thật, còn model của vòng QUÉT 5 phút (nơi
+ * nút Train mới loaded bài học lệnh thật, còn model của vòng QUÉT 5 phút (nơi
  * quyết định entry) lại train thuần kline → "train/xgb không tác dụng vào
  * lệnh kế tiếp". Từ bản này MỌI model quét đều học từ track record của chính
  * nó: lệnh thắng/thua được lặp ×LESSON_WEIGHT trong TRAIN split (val giữ thuần
@@ -1235,12 +1237,12 @@ async function broadcastTick(): Promise<void> {
       return; // scan failed — skip this broadcast, the next bucket retries
     }
   }
-  // universe top-30 — nếu watchlist ∩ top-30 = ∅ thì quét nhanh riêng top-30
+  // universe top-N — nếu watchlist ∩ top-N = ∅ thì quét nhanh riêng top-N
   const uniSyms = (v.universe?.rows ?? []).map((r) => r.symbol);
   const uniSet = new Set(uniSyms);
   if (uniSyms.length > 0 && !(v.scan?.rows ?? []).some((r) => uniSet.has(r.symbol))) {
     try {
-      await submitScan({ pairs: uniSyms.slice(0, 30), intervals: ["1h", "4h"] }).promise;
+      await submitScan({ pairs: uniSyms.slice(0, pval("UNIVERSE_TOP", UNIVERSE_TOP)), intervals: ["1h", "4h"] }).promise;
     } catch {
       // quét nhanh hỏng — vẫn chạy gate trên snapshot cũ, verdict sẽ nói rõ
     }
@@ -1253,7 +1255,7 @@ async function broadcastTick(): Promise<void> {
   try {
     // MỘT thuật toán gate — uniSet truyền thẳng vào gateRow, mọi combo đều
     // được chấm (kể cả ngoài universe) và phán quyết được ghi vào DB;
-    // sp = cùng bộ ba ngưỡng chung mà entry/DCA đang dùng (cfg — panel chỉnh một chỗ)
+    // sp = cùng bộ ba floors chung mà entry/DCA đang dùng (cfg — panel chỉnh một chỗ)
     built = await buildTopCoinsMessage(rows, tickers, state, uniSet, {
       score: p.cfg.minScore,
       auc: p.cfg.minAuc,
@@ -1301,7 +1303,7 @@ async function broadcastTick(): Promise<void> {
 
 // ─── scan digest tick — tin "QUÉT LỆNH" ĐỀU ĐỊNH 8h/lần ──────────────────────
 // "thêm tin nhắn scan lệnh vào telegram … tin nhắn scan top 10 coin chỉ thông
-// báo 8 tiếng 1 lần". 0.2.45 — "điểm dưới điểm cài đặt thì khỏi post cho đỡ
+// báo 8 tiếng 1 lần". 0.2.45 — "score dưới score cài đặt thì khỏi post cho đỡ
 // spam": chỉ gửi khi CÓ combo đạt cổng (kèm 1 dòng thị trường); 0 combo đạt →
 // text null, im lặng — verdict vẫn ghi DB cho panel web trước khi check text.
 // Lệch pha +4h so với bucket universe để hai tin dài không dồn một lúc.
@@ -1445,7 +1447,7 @@ async function resolveTick(): Promise<void> {
 
 /**
  * LLM Risk Officer duyệt MỘT setup — dùng chung cho cả luồng regular entry
- * (cycleTick §2.5) và luồng FLIP (tryFlip): nạp bài học autopsy của cặp,
+ * (cycleTick §2.5) và luồng FLIP (tryFlip): loaded bài học autopsy của cặp,
  * gọi llama, ghi llmLast (kể cả unreachable — hết "chốt chặn im lặng"), gửi
  * tin veto. LLM CHẾT thì tuỳ tham số LLM_FAIL_CLOSED: fail-open (mặc định) cho
  * qua đường XGBoost-only; fail-closed chặn (vetoed=true). Verdict trả về để
@@ -1459,7 +1461,7 @@ async function llmGate(
   slPct: number,
   tpPct: number,
   track?: string,
-  /** isFlip=true khi duyệt FLIP (tryFlip) — lúc này engine nạp thêm
+  /** isFlip=true khi duyệt FLIP (tryFlip) — lúc này engine loaded thêm
    *  recentFlipLessons (exitKind="flip" của cặp này) và truyền vào LlmSetup.
    *  flipLessons để LLM thấy hậu quả flip cụ thể thay vì chỉ entry lessons chung. */
   /** M3 — tradeLev = đòn bẩy THẬT lệnh sẽ mở (thiếu thì fallback p.leverage) */
@@ -1480,7 +1482,7 @@ async function llmGate(
       opts?.isFlip && pval("AUTOPSY_ON", AUTOPSY_ON) ? await recentFlipLessons(row.symbol).catch(() => []) : [];
     if (lessons.length > 0 || flipLessons.length > 0)
       console.log(
-        `[engine] LLM review ${row.symbol} ${row.interval}${opts?.isFlip ? " (FLIP)" : ""} — nạp ${lessons.length} bài autopsy + ${flipLessons.length} bài flip`,
+        `[engine] LLM review ${row.symbol} ${row.interval}${opts?.isFlip ? " (FLIP)" : ""} — loaded ${lessons.length} autopsy lessons + ${flipLessons.length} flip lessons`,
       );
     const failClosed = c.llmFailClosed === true;
     // Cap at 90s by default — user reports reviews finish in ~1 min; 300s only
@@ -1590,8 +1592,8 @@ async function llmGate(
 
 
 // B 0.3.4 — dynamic leverage 5x-20x theo score + ATR
-// score vừa đủ gate -> 5x, mạnh +15 điểm -> 20x, ATR to -> tự hạ lev
-// Trần cứng 20x — không bao giờ vượt, dù score cao tới đâu
+// score vừa đủ gate -> 5x, mạnh +15 score -> 20x, ATR to -> tự hạ lev
+// Trần cứng 20x — không bao giờ exceeded, dù score cao tới đâu
 
 // ─── AGENTS — nguồn duy nhất: ./agent-presets (UI + engine + digest cùng số) ──
 function applyAgentPreset(cfg: any): any {
@@ -1731,7 +1733,7 @@ async function cycleTick(): Promise<void> {
           await tryFlip(open, row, price);
           continue;
         }
-        // có tín hiệu ngược chiều nhưng chưa đạt ngưỡng → hiện rõ LÝ DO chờ,
+        // có tín hiệu ngược chiều nhưng chưa đạt floors → hiện rõ LÝ DO chờ,
         // không âm thầm; model đồng thuận/NEUTRAL → giữ status ROI như cũ
         v.lastCycleStatus =
           row && row.bias !== "NEUTRAL" && row.bias !== open.side ? `${base} · flip waiting: ${d.why}` : base;
@@ -1981,9 +1983,9 @@ async function cycleTick(): Promise<void> {
       } catch (e) { console.log(`[engine] BTC trend filter error ${best.symbol} - fail-open`, e); }
     }
     // 2.4b) WYCKOFF GATE (0.2.96) — cổng cấu trúc cho lệnh LONG book B. Port ĐÚNG
-    // ngưỡng đã walk-forward verify trên nến ngày crypto (07/11): LONG chỉ vào
+    // floors đã walk-forward verify trên nến ngày crypto (07/11): LONG chỉ vào
     // khi có range tích luỹ hợp lệ + Spring/SOS ở nến ngày đã đóng + breadth
-    // ≥ ngưỡng; Upthrust (thủng đỉnh rồi đóng lại dưới đỉnh) bị veto. SHORT
+    // ≥ floors; Upthrust (thủng đỉnh rồi đóng lại dưới đỉnh) bị veto. SHORT
     // không đụng — book B SHORT đang net +45% ROI, không phá cái đang chạy tốt.
     // Data lỗi → fail-open (gate không được giết engine), lý do ghi rõ log.
     if (best.bias === "LONG") {
@@ -2106,7 +2108,7 @@ async function cycleTick(): Promise<void> {
     }
     if (stakeUsed < c.riskPct) {
       console.log(
-        `[engine] stake ${c.riskPct}% → ${stakeUsed}% (${strong ? `cap RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}%` : `score ${best.score} < ngưỡng mạnh ${c.minScore + tierExtra} — tier nền ${tierMin}%`})`,
+        `[engine] stake ${c.riskPct}% → ${stakeUsed}% (${strong ? `cap RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}%` : `score ${best.score} < strong threshold ${c.minScore + tierExtra} — base tier ${tierMin}%`})`,
       );
     }
     // SINGLE LEDGER: tru stake THAT truoc khi create - neu khong tru thi dong cong lai stake ma
@@ -2156,11 +2158,11 @@ async function cycleTick(): Promise<void> {
       const capNote = stakeUsed < c.riskPct
         ? strong
         ? `🛡 stake ${c.riskPct}% → ${stakeUsed}% (RISK_MAX_STAKE cap)`
-          : `🛡 stake ${c.riskPct}% → ${stakeUsed}% (score ${best.score} < ${c.minScore + tierExtra} — tier nền)`
+          : `🛡 stake ${c.riskPct}% → ${stakeUsed}% (score ${best.score} < ${c.minScore + tierExtra} — base tier)`
         : "";
       const baseNote =
         c.tpMode === "dyn" && live
-          ? `📏 SL/TP động = ATR ${live.atrPct.toFixed(2)}% × ${coef} · time ×${live.heatMul.toFixed(2)} · vol ×${live.volMul.toFixed(2)}${levScale < 1 ? ` · lev-norm ×${levScale.toFixed(2)} @ ×${tradeLev}` : ""} → SL ${finalSl}% · TP ${finalTp}% — pair/time/volume đo tại entry`
+          ? `📏 SL/TP dyn = ATR ${live.atrPct.toFixed(2)}% × ${coef} · time ×${live.heatMul.toFixed(2)} · vol ×${live.volMul.toFixed(2)}${levScale < 1 ? ` · lev-norm ×${levScale.toFixed(2)} @ ×${tradeLev}` : ""} → SL ${finalSl}% · TP ${finalTp}% — pair/time/volume measured at entry`
           : finalSl !== entrySl || finalTp !== entryTp
             ? `📏 SL/TP capped by liquidation safety @ ×${p.leverage}: ${entrySl}/${entryTp}% → ${finalSl}/${finalTp}% (max ${pval("TP_LIQ_SAFE", TP_LIQ_SAFE)}% of the liquidation distance)`
             : "";
@@ -2187,9 +2189,9 @@ async function requestCycleTick(force = false): Promise<void> {
 // "Thị trường luôn biến động nên dự báo chỉ là dự báo; 5 phút scan một lần —
 // if scan sees a signal change reliable enough to flip, flip IMMEDIATELY." Flow:
 //   1. Đóng old order với exitKind "flip" (autopsy tự chạy fire-and-forget;
-//      không rơi vào SL-cooldown/chase guard — flip là luận điểm MỚI, không
+//      không rơi vào SL-cooldown/chase guard — flip là luận score MỚI, không
 //      phải đu theo lỗ cũ).
-//   2. SL/TP động của new order đo lại tại giá bây giờ (tpMode "dyn") — y hệt
+//   2. SL/TP dyn của new order đo lại tại giá bây giờ (tpMode "dyn") — y hệt
 //      luồng regular entry.
 //   3. Risk Officer duyệt lệnh đảo chiều qua llmGate (chung luồng entry):
 //      veto → staying out chờ next cycle; unreachable → fail-open/closed theo
@@ -2233,12 +2235,12 @@ async function tryFlip(open: AutoTradeRow, row: ScanRow, price: number): Promise
   const closed = await closeTradeDirect(open.id, price, "flip");
   if (!closed) return false; // lệnh đã đóng bởi watcher/luồng khác — bỏ qua
   console.log(
-    `[engine] FLIP ${open.symbol} ${open.interval} ${from}→${to} @ ${price} — đóng old order ROI ${(closed.pnlPct ?? 0) >= 0 ? "+" : ""}${(closed.pnlPct ?? 0).toFixed(2)}%`,
+    `[engine] FLIP ${open.symbol} ${open.interval} ${from}→${to} @ ${price} — closed old order ROI ${(closed.pnlPct ?? 0) >= 0 ? "+" : ""}${(closed.pnlPct ?? 0).toFixed(2)}%`,
   );
   v.lastCycleStatus = `${open.symbol} ${open.interval} FLIP ${from}→${to}`;
   void notifyClosed(closed);
 
-  // 2) SL/TP động measured at flip price (tpMode "dyn") — fail-open giữ mức scan row;
+  // 2) SL/TP dyn measured at flip price (tpMode "dyn") — fail-open giữ mức scan row;
   //    y hệt luồng regular entry: pair × time × volume tại FLIP time
   const coef = row.atrCoef > 0 ? row.atrCoef : c.atrCoef;
   let live: { slPct: number; tpPct: number; atrPct: number; heatMul: number; volMul: number } | null = null;
@@ -2329,7 +2331,7 @@ async function tryFlip(open: AutoTradeRow, row: ScanRow, price: number): Promise
     const capNote = stakeUsed < c.riskPct ? `🛡 stake ${c.riskPct}% → ${stakeUsed}% (RISK_MAX_STAKE cap)` : "";
     const baseNote =
       c.tpMode === "dyn" && live
-        ? `📏 SL/TP động = ATR ${live.atrPct.toFixed(2)}% × ${coef} · time ×${live.heatMul.toFixed(2)} · vol ×${live.volMul.toFixed(2)}${levScale < 1 ? ` · lev-norm ×${levScale.toFixed(2)} @ ×${p.leverage}` : ""} → SL ${finalSl}% · TP ${finalTp}% — pair/time/volume đo lúc FLIP 🔄`
+        ? `📏 SL/TP dyn = ATR ${live.atrPct.toFixed(2)}% × ${coef} · time ×${live.heatMul.toFixed(2)} · vol ×${live.volMul.toFixed(2)}${levScale < 1 ? ` · lev-norm ×${levScale.toFixed(2)} @ ×${p.leverage}` : ""} → SL ${finalSl}% · TP ${finalTp}% — pair/time/volume measured at FLIP 🔄`
         : finalSl !== slPct || finalTp !== tpPct
           ? `📏 SL/TP capped by liquidation safety @ ×${p.leverage}: ${slPct}/${tpPct}% → ${finalSl}/${finalTp}% (max ${pval("TP_LIQ_SAFE", TP_LIQ_SAFE)}% of the liquidation distance)`
           : "";
@@ -2371,13 +2373,13 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
   if (dcaSt.count >= c.dcaMax) return false;
   // DCA BAD TICK — giá DCA lệch >30% so với entry là tick lỗi (XMR 116 vs 506), không bù
   if (open.entryPrice > 0 && Math.abs(price - open.entryPrice) / open.entryPrice > 0.30) { console.log(`[engine] DCA BAD TICK SKIP ${open.symbol} ${open.interval} price ${price} vs entry ${open.entryPrice}`); return false; }
-  // RISK ENVELOPE (0.2.79) — tổng stake (đã cam + bù) không vượt trần: bù
+  // RISK ENVELOPE (0.2.79) — tổng stake (đã cam + bù) không exceeded trần: bù
   // averaging-down khi stake đã đầy là martingale, SL phải được làm việc.
   // Đặt TRƯỚC mọi check scan/model — phép toán rẻ nhất và là hard cap.
   const stake0Env = dcaSt.stake0 || open.stakePct || c.riskPct;
   if (!allowDcaAdd(open.stakePct ?? c.riskPct, stake0Env)) {
     console.info(
-      `[engine] DCA ${open.symbol} ${open.interval} bỏ: tổng stake ${((open.stakePct ?? c.riskPct) + stake0Env).toFixed(2)}% vượt cap RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}% — để SL làm việc`,
+      `[engine] DCA ${open.symbol} ${open.interval} skipped: total stake ${((open.stakePct ?? c.riskPct) + stake0Env).toFixed(2)}% exceeds cap RISK_MAX_STAKE ${pval("RISK_MAX_STAKE", RISK_MAX_STAKE)}% — let SL do its job`,
     );
     return false;
   }
@@ -2387,10 +2389,10 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
   const row = scan.rows.find((r) => r.symbol === open.symbol && r.interval === open.interval);
   if (!row || row.bias !== open.side || Math.abs(row.prob - 0.5) < pval("NOISE_BAND", NOISE_BAND)) return false;
   // model-quality floor — NGƯỠNG CHUNG (cùng bộ ba với broadcast gate): model dưới
-  // ngưỡng thì không bù thêm — để SL làm việc
+  // floors thì không bù thêm — let SL do its job
   if (row.auc < c.minAuc || row.acc < c.minAcc || row.score < c.minScore) {
     console.info(
-      `[engine] DCA ${open.symbol} ${open.interval} bỏ: model thoái hóa AUC ${row.auc.toFixed(2)} / ACC ${row.acc.toFixed(2)}% / điểm ${row.score.toFixed(2)} dưới ngưỡng chung ${c.minAuc.toFixed(2)} / ${c.minAcc.toFixed(2)}% / ${c.minScore} — để SL làm việc`,
+      `[engine] DCA ${open.symbol} ${open.interval} bỏ: model degraded AUC ${row.auc.toFixed(2)} / ACC ${row.acc.toFixed(2)}% / score ${row.score.toFixed(2)} below common floor ${c.minAuc.toFixed(2)} / ${c.minAcc.toFixed(2)}% / ${c.minScore} — let SL do its job`,
     );
     return false;
   }
@@ -2428,6 +2430,7 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
     });
     const trade = serialize(updated);
     Object.assign(warnedOf(open.id), { tp: false, sl: false }); // new levels → fresh warns
+    if ((p as any).trailById) delete (p as any).trailById[open.id];
     persistEngine();
     v.lastCycleStatus = `${open.symbol} ${open.interval} DCA #${count + 1}/${c.dcaMax} @ ${price}`;
     if (tgReady()) {
@@ -2496,7 +2499,7 @@ async function updateTrail(
 //   { closed, kind } — lệnh ĐÃ đóng (tp/sl/trail)
 //   { tp1: true }    — vừa bank TP1, lệnh chuyển runner phase (vẫn mở)
 //   { dca: true }    — vừa DCA thêm, avg/SL/TP re-anchor (vẫn mở)
-//   { pending: true }— SL chờ confirm thêm nhịp (wick nông — "SL non" hết)
+//   { pending: true }— SL chờ confirm thêm nhịp (wick shallow — "SL non" hết)
 //   null             — không có gì xảy ra
 // Runner phase (đã bank TP1): SL khoá tại TP1/trail, trail ratchet đuổi theo
 // tới khi hết position — KHÔNG chốt cứng TP2, KHÔNG SL gốc, KHÔNG DCA, KHÔNG
@@ -2508,7 +2511,7 @@ export interface ExitEval {
   tp1?: boolean;
   /** vừa DCA thêm (avg/SL/TP re-anchor) — lệnh vẫn mở */
   dca?: boolean;
-  /** SL chờ confirm thêm nhịp (wick nông) — lệnh vẫn mở */
+  /** SL chờ confirm thêm nhịp (wick shallow) — lệnh vẫn mở */
   pending?: boolean;
 }
 
@@ -2518,7 +2521,7 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
   const last = lastPrice && lastPrice > 0 ? lastPrice : (await lastPriceOf(open.symbol).catch(() => 0)) || mark;
   // BAD TICK SKIP — XMR 25/11: mark 116.1 vs entry 506.91 (-77%) là tick lỗi, không SL/TP/DCA/liq
   // last = lastPrice chụp tại tick trigger, tin cậy hơn mark đơn lẻ. Lệch >20% trong 1 tick = tick lỗi.
-  if (last > 0 && Math.abs(mark - last) / last > 0.20) { console.log(`[engine] BAD TICK SKIP ${open.symbol} ${open.interval} mark ${mark} vs last ${last} (entry ${open.entryPrice}) — bỏ nhịp này`); return null; }
+  if (last > 0 && Math.abs(mark - last) / last > 0.20) { console.log(`[engine] BAD TICK SKIP ${open.symbol} ${open.interval} mark ${mark} vs last ${last} (entry ${open.entryPrice}) — skip this tick`); return null; }
   const { p } = eng();
   const c = p.cfg;
   const liq = liquidationHit(open.side, price, open.entryPrice, open.leverage);
@@ -2535,7 +2538,7 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
     // 1 logic trail duy nhất (trail-roi): sau TP1 vẫn qua updateTrail, tp1Done tự nhận.
     const trailD = await updateTrail(open, price, c);
     if (trailD.hit) {
-      return { closed: await closeTradeDirect(open.id, mark, TRAIL_KIND, last), kind: TRAIL_KIND };
+      return { closed: await closeTradeDirect(open.id, trailD.stop ?? mark, TRAIL_KIND, trailD.stop ?? last), kind: TRAIL_KIND };
     }
     return null;
   }
@@ -2548,7 +2551,7 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
   if (trail.hit) {
     // 0.3.41 spec user #5: trail hit TRƯỚC TP1 → close 100% tại stop (không partial).
     // Trail trigger = mark, fill = last (khong fill bang stop)
-    return { closed: await closeTradeDirect(open.id, mark, "trail", last), kind: "trail" };
+    return { closed: await closeTradeDirect(open.id, trail.stop ?? mark, "trail", trail.stop ?? last), kind: "trail" };
   }
   const kind = slTpHit(open.side, price, open.entryPrice, open.slPct, open.tpPct);
   if (liq) return { closed: await closeTradeDirect(open.id, price, "sl", last), kind: "sl" };
@@ -2567,7 +2570,7 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
           data: { p1Pct: p1Net, p1Share: plan.share, tp2Pct: plan.tp2Pct,  },
         });
         console.log(
-          `[engine] TP1 partial ${open.symbol} ${open.interval} — bank ${(plan.share * 100).toFixed(2)}% stake (+${p1Net.toFixed(2)}% ROI sau phí) · runner SL khoá tại giá TP1 (${open.tpPct.toFixed(2)}% giá) · để lời chạy theo trail`,
+          `[engine] TP1 partial ${open.symbol} ${open.interval} — bank ${(plan.share * 100).toFixed(2)}% stake (+${p1Net.toFixed(2)}% ROI after fees) · runner SL locked at TP1 price (${open.tpPct.toFixed(2)}% price) · let profit run with trail`,
         );
         Object.assign(warnedOf(open.id), { tp: false, sl: false });
         slPendingSet(open.id, null);
@@ -2575,7 +2578,7 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
         if (tgReady()) void tgSendMessage(msgTp1(open, price, plan.share, plan.tp2Pct, p1Net, "tp"), "HTML");
         return { tp1: true };
       } catch (e) {
-        console.error(`[engine] TP1 partial failed: ${e instanceof Error ? e.message : e} — đóng toàn bộ như cũ`);
+        console.error(`[engine] TP1 partial failed: ${e instanceof Error ? e.message : e} — close all as before`);
       }
     }
     return { closed: await closeTradeDirect(open.id, price, "tp", last), kind: "tp" };
@@ -2588,7 +2591,7 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
       persistEngine();
       return { dca: true };
     }
-    // 0.3.3 — SL CONFIRM: vượt sâu (≥15% bề rộng stop) đóng ngay; wick nông đợi
+    // 0.3.3 — SL CONFIRM: exceeded sâu (≥15% bề rộng stop) đóng ngay; wick shallow đợi
     // nhịp kế tiếp xác nhận — quét một nhịp rồi quay đầu không còn quét sạch stop
     const adverse1x = -movePct1x(open.side, open.entryPrice, price);
     const deep = adverse1x >= Math.abs(open.slPct) * (1 + SL_DEEP_FRAC);
@@ -2598,7 +2601,7 @@ async function evalExit(open: AutoTradeRow, price: number, lastPrice?: number): 
     if (step.close) return { closed: await closeTradeDirect(open.id, price, "sl", last), kind: "sl" };
     if (step.next && Date.now() - step.next.since < 1_000) {
       console.log(
-        `[engine] SL confirm ${open.symbol} ${open.interval} — vượt ${adverse1x.toFixed(2)}% (SL ${Math.abs(open.slPct).toFixed(2)}%)${deep ? " SÂU" : " nông"}, đợi nhịp kế xác nhận (slConfirmTicks ${c.slConfirmTicks})`,
+        `[engine] SL confirm ${open.symbol} ${open.interval} — exceeded ${adverse1x.toFixed(2)}% (SL ${Math.abs(open.slPct).toFixed(2)}%)${deep ? " DEEP" : " shallow"}, wait next tick to confirm (slConfirmTicks ${c.slConfirmTicks})`,
       );
     }
     return { pending: true };
@@ -2729,7 +2732,7 @@ export function syncEngine(input: {
     // 0.2.74: "atr" → "dyn" — tab cũ còn cache giá trị pre-0.2.74 cũng map
     // thẳng khi sync (một nguồn với loadAutoConfig/loadEngine)
     p.cfg.tpMode = sanitizeTpMode(p.cfg.tpMode);
-    // ngưỡng chung — browser gửi gì cũng bị kẹp về vùng hợp lệ (một nguồn với
+    // floors chung — browser gửi gì cũng bị kẹp về vùng hợp lệ (một nguồn với
     // engine.json/localStorage); migration legacy nằm trong sanitizeFloors
     Object.assign(p.cfg, sanitizeFloors(p.cfg.minAuc, p.cfg.minAcc, p.cfg.minScore));
         p.cfg = applyAgentPreset(p.cfg); // LOCK preset-last
@@ -2758,7 +2761,7 @@ export function syncEngine(input: {
   if (!p.cfg.on) p.nextCycleAt = 0;
   persistEngine();
   console.log(
-    `[engine] synced — pairs ${p.pairs.length} · TF ${p.cfg.runTf.join("/")} · ngưỡng ${p.cfg.minScore}/${p.cfg.minAuc}/${p.cfg.minAcc} (điểm/AUC/ACC) · auto ${p.cfg.on ? "ON" : "off"} · broadcast ${p.cfg.broadcast ? "ON" : "off"} · cycle ${p.cfg.cycleMin}m`,
+    `[engine] synced — pairs ${p.pairs.length} · TF ${p.cfg.runTf.join("/")} · floors ${p.cfg.minScore}/${p.cfg.minAuc}/${p.cfg.minAcc} (score/AUC/ACC) · auto ${p.cfg.on ? "ON" : "off"} · broadcast ${p.cfg.broadcast ? "ON" : "off"} · cycle ${p.cfg.cycleMin}m`,
   );
 }
 

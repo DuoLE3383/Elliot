@@ -129,6 +129,17 @@ async function pingLlm(url: string): Promise<{ ok: boolean; ms: number; detail?:
   const base = url.replace(/\/+$/, "").replace(/\/v1$/, "");
   const headers: Record<string, string> = llmApiKey() ? { Authorization: `Bearer ${llmApiKey()}` } : {};
   try {
+    // OpenRouter khong co /health (404) — ping thang /v1/models
+    if (url.includes("openrouter.ai")) {
+      const models = await fetch(`${base}/v1/models`, {
+        signal: AbortSignal.timeout(3500),
+        cache: "no-store",
+        headers,
+      });
+      return models.ok
+        ? { ok: true, ms: Date.now() - t0 }
+        : { ok: false, ms: Date.now() - t0, detail: `models http-${models.status}` };
+    }
     const health = await fetch(`${base}/health`, {
       signal: AbortSignal.timeout(2500),
       cache: "no-store",

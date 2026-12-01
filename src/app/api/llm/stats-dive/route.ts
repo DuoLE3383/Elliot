@@ -54,7 +54,7 @@ export async function POST() {
     /* engine not ready */
   }
   const r = await llmStatsDive(url, model, JSON.stringify(snap), timeoutMs);
-  if (r.text) r.text = stripActions(r.text);
+  // (OpenRouter) giu nguyen Actions — model lon + du sample thi actions co gia tri, khong strip nhu thoi local 7B
   // lưu bài phân tích vào DB — fire-and-forget, kể cả !ok (lỗi LLM cũng là dữ
   // kiện đáng nhớ: "hôm đó nó chết, không audit được"); lỗi lưu chỉ log.
   const modelName = (r.model ?? model ?? "").slice(0, 80);

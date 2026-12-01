@@ -301,6 +301,11 @@ export function sanitizeAutopsy(raw: unknown, model: string, ms: number, input: 
       lesson = `normal_sl: hit SL after ${ev.durMin.toFixed(0)}min / ${ev.candles} candles, MFE ${ev.mfePct.toFixed(2)}% vs TP ${input.tpPct.toFixed(2)}% — normal SL hit, not wrong_dir, do not change SL/TP`;
     }
   }
+  // TRAIL-EXIT: lệnh thoát bằng trailing stop không phải SL — không gắn normal_sl/wrong_dir
+  if (input.exitKind === "trail") {
+    finalTag = outcome === "win" ? "trail_win" : "trail_exit";
+    lesson = `${finalTag}: closed by trailing stop, ROI ${(input.pnlPct ?? 0).toFixed(2)}% — trail exit, not a stop-loss hit`;
+  }
   return {
     outcome,
     exitKind: input.exitKind ?? "manual",
@@ -330,7 +335,7 @@ export async function autopsyLlmCall(url: string, model: string, system: string,
     // (0.2.91) budget động LLM_MAX_TOKENS + tắt think từ template — model
     // think-mode đốt hết budget vào <think> mà chưa đóng → JSON bị cắt
     max_tokens: llmMaxTokens(),
-    ...noThinkKwargs(),
+    ...noThinkKwargs(url),
     ...(withSchema
       ? { response_format: { type: "json_schema", json_schema: { name: "autopsy", strict: true, schema: AUTOPSY_SCHEMA } } }
       : {}),
@@ -338,7 +343,7 @@ export async function autopsyLlmCall(url: string, model: string, system: string,
   try {
     let res = await fetch(`${llmBaseOf(url)}/v1/chat/completions`, {
       method: "POST",
-      headers: llmJsonHeaders(),
+      headers: llmJsonHeaders(url),
       signal: AbortSignal.timeout(pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS)),
       body: JSON.stringify(payload(true)),
     });
@@ -346,19 +351,19 @@ export async function autopsyLlmCall(url: string, model: string, system: string,
     if (res.status === 400) {
       res = await fetch(`${llmBaseOf(url)}/v1/chat/completions`, {
         method: "POST",
-        headers: llmJsonHeaders(),
+        headers: llmJsonHeaders(url),
         signal: AbortSignal.timeout(pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS)),
         body: JSON.stringify(payload(false)),
       });
     }
     if (!res.ok) return null;
-    const j = (await res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
+    const j = (await res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string; reasoning?: string } }[] };
     // (0.2.91) content rỗng nhưng có reasoning_content → gắn nhãn think-only
     // thay vì trả text rỗng (parse sẽ fail sạch như cũ, nhưng log/DB thấy rõ)
     const msg = j.choices?.[0]?.message;
     const content = (msg?.content ?? "").trim();
-    const reasoning = (msg?.reasoning_content ?? "").trim();
-    const text = content || (reasoning ? `[think-only — ${reasoning.length} ký tự reasoning, không có JSON; tắt think: --jinja --reasoning-budget 0] ${reasoning.slice(0, 300)}` : "");
+    const reasoning = (msg?.reasoning_content ?? msg?.reasoning ?? "").trim();
+    const text = content || (reasoning ? `[think-only — ${reasoning.length} chars of reasoning, no JSON; disable think: --jinja --reasoning-budget 0] ${reasoning.slice(0, 300)}` : "");
     return { text, ms: Date.now() - started };
   } catch {
     return null;
@@ -457,7 +462,7 @@ export async function autopsyClosedTrade(row: {
     // endpoint: ENV TRƯỚC (chuẩn chung cả app — llmEnvEndpoint đọc LLM_URL/
     // LLAMA_SERVER_URL) → opts (cfg engine lưu trong DB) → default.
     // 0.2.33 sửa lỗi thật 01/11: thứ tự cũ "opts → env" để cfg.llmUrl CŨ trong
-    // DB (vd http://127.0.0.8:8888 — settting còn từ setup đầu) thắng env, LLM
+    // DB (vd http://127.0.0.8:8888 — settting still từ setup đầu) thắng env, LLM
     // không trả lời → "bỏ lượt mổ này" — autopsy là write-once nên MỌI lệnh
     // đóng từ đó không bao giờ có bài học, /ai hiện "chưa có bài giải phẫu"
     // dù DB đầy lệnh. Env-first cũng là thứ tự tài liệu ở /api/ai-info
@@ -482,7 +487,7 @@ export async function autopsyClosedTrade(row: {
     const { system, user } = autopsyPrompt(input, ev);
     const call = await autopsyLlmCall(url, model, system, user);
     if (!call) {
-      console.warn(`[autopsy] ${input.symbol} ${input.interval} — llama no reply, skip autopsy`);
+      console.warn(`[autopsy] ${input.symbol} ${input.interval} — LLM no reply, skip autopsy`);
       return null;
     }
     const json = parseAutopsyText(call.text, model, call.ms, input, ev);
@@ -514,7 +519,7 @@ export async function autopsyClosedTrade(row: {
 // ─── backfill — hồi đồng bộ autopsy cho lệnh đóng lúc LLM chết ───────────
 
 /**
- * Mổ BỔ SUNG tối đa `max` lệnh ĐÓNG mà cột autopsy còn TRỐNG (mới nhất trước).
+ * Mổ BỔ SUNG tối đa `max` lệnh ĐÓNG mà cột autopsy still TRỐNG (mới nhất trước).
  * Trước 0.2.33 autopsy là write-once: lệnh đóng đúng lúc LLM chết/tunnel đứt
  * bị bỏ lượt VĨNH VIỄN (không retry) → /ai hiện "chưa có bài giải phẫu" dù
  * DB đầy lệnh đóng — user hỏi "trong database đã có dữ liệu nhưng chưa đồng
@@ -543,7 +548,7 @@ export async function autopsyBackfill(max = 3): Promise<number> {
     .count({ where: { status: "closed", autopsy: null, exitTime: { not: null } } })
     .catch(() => -1);
   console.log(
-    `[autopsy] backfill — ${done}/${rows.length} lệnh được mổ bổ sung${left >= 0 ? ` · còn ${left} lệnh chờ` : ""}`,
+    `[autopsy] backfill — ${done}/${rows.length} trades autopsied (backfill)${left >= 0 ? ` · still ${left} trades waiting` : ""}`,
   );
   return done;
 }

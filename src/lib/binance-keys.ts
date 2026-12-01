@@ -97,7 +97,7 @@ export function saveBinanceKeys(apiKey: string, apiSecret: string): { ok: boolea
   const k = apiKey.trim();
   const s = apiSecret.trim();
   if (!validFormat(k) || !validFormat(s)) {
-    return { ok: false, error: "API key/secret phải là chuỗi chữ-số 32–80 ký tự (Binance cấp 64)" };
+    return { ok: false, error: "API key/secret must be a 32-80 char alphanumeric string (Binance issues 64)" };
   }
   const prev = readStore();
   writeStore({ apiKey: k, apiSecret: s, updatedAt: new Date().toISOString(), lastTest: prev?.lastTest });
@@ -165,7 +165,7 @@ export async function testBinanceKeys(): Promise<BinanceTestResult> {
         b?.code === -2015 || b?.code === -2014
           ? "Invalid key/secret or IP is not allowlisted by Binance (code -2015)."
           : b?.msg
-            ? `Binance từ chối: ${b.msg} (code ${b.code})`
+            ? `Binance rejected: ${b.msg} (code ${b.code})`
             : `HTTP ${r.status}`;
       const out = { ok: false, note, at };
       persistTest(out);

@@ -22,7 +22,7 @@
 
 import { db } from "./db";
 import { fetchKlinesDirectResolved } from "./klines-direct";
-import { llmPropose } from "./llm";
+import { llmPropose, openRouterEndpoint } from "./llm";
 import {
   backtestLab,
   labCfgOf,
@@ -415,7 +415,9 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
         });
         const ep = bridge.llmEndpoint();
         const t0 = Date.now();
-        const pr = await llmPropose(ep.url, ep.model, ctx, ep.timeoutMs);
+        const orEp = openRouterEndpoint();
+        let pr = orEp ? await llmPropose(orEp.url, orEp.model, ctx, ep.timeoutMs) : await llmPropose(ep.url, ep.model, ctx, ep.timeoutMs);
+        if (orEp && !pr.ok) pr = await llmPropose(ep.url, ep.model, ctx, ep.timeoutMs);
         bridge.log(`LLM lane ${pr.ok ? "ok" : `fail (${pr.detail})`} ${Date.now() - t0}ms`);
         if (pr.ok && pr.proposal) {
           const cfg = clampProposal(pr.proposal);
@@ -476,13 +478,13 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
         `Outperformed baseline: expectancy ${r3(best.metrics!.expectancy)} vs ${r3(baseMetrics.expectancy)}% per trade · drawdown ${r2(best.metrics!.maxDd)} vs ${r2(baseMetrics.maxDd)}% · ${best.hypothesis}`;
       await logRow(comboTag(combo), "promote", best.name, detail, before, best.config, { base: baseMetrics, best: best.metrics });
       bridge.tg(
-        `🧬 <b>SELF-EVOLUTION</b> — Agent HERCULES · Book B (XGB) · áp cho engine: <b>${best.name}</b>\n` +
-          `<code>${cfgShort(best.config)}</code> · sân thử <code>${comboTag(combo)}</code>\n` +
-          `Backtest: ${mLine(best.metrics)}\nMốc cũ: ${mLine(baseMetrics)}\n` +
+        `🧬 <b>SELF-EVOLUTION</b> — Agent HERCULES · Book B (XGB) · applied to engine: <b>${best.name}</b>\n` +
+          `<code>${cfgShort(best.config)}</code> · test arena <code>${comboTag(combo)}</code>\n` +
+          `Backtest: ${mLine(best.metrics)}\nOld baseline: ${mLine(baseMetrics)}\n` +
           `⏳ Monitor the next ${WATCH_N()} paper trades — if live expectancy falls below ${r3(baseMetrics.expectancy)}% per trade (baseline − 0.1), automatically revert to the previous configuration.\n` +
           `🔒 OLYMPUS: Book B requires ≥20 closed trades; Book C opens only after RISK_OFF ends.`,
       );
-      bridge.log(`promote "${best.name}" trên ${comboTag(combo)} — ${cfgShort(best.config)}`);
+      bridge.log(`promote "${best.name}" on ${comboTag(combo)} — ${cfgShort(best.config)}`);
       return { decision: "promote", combo: comboTag(combo), note: `${best.name} — ${detail}` };
     }
 

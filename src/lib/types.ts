@@ -213,6 +213,7 @@ export const FUTURES_ALIASES: Readonly<Record<string, string | null>> = {
   LUNCUSDT: "1000LUNCUSDT",
   DAIUSDT: null,
   TONUSDT: null, // delisted from USDT-M
+  XAUTUSDT: null, // blocked: gold duplicate of XAUUSDT - do not trade
 };
 
 /** Known mapping only: futures symbol, or null when the pair has no perp.
