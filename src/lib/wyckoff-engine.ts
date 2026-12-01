@@ -649,21 +649,26 @@ async function wyckoffTick(): Promise<void> {
   }
 
   const candidates: Array<{ sym: string; trig: WyTrigger; note: string; tf: string }> = [];
+  let cntBreadth = 0, cntL1 = 0, cntL2 = 0, cntTrig = 0, cntTotal = 0;
   for (const [key, d] of dailies) {
+    cntTotal++;
     const sym = key.split(":")[0];
     const tf = key.split(":")[1];
     if (!d || d.length < 200) continue; // L2 cần MA200; Spring cần 62
     // Breadth theo khung: 1h cần breadth 1h >= min, 4h cần breadth 4h, 1d cần breadth 1d
     const tfBreadth = tf === "1h" ? breadth1h : tf === "4h" ? breadth4h : breadthVal;
     if (tfBreadth !== null && tfBreadth < minB) continue;
+    cntBreadth++;
     // L1/L2 luôn trên nến ngày — quoteVol 5M và MA50/MA200 + RPS đều là ngưỡng ngày, không xài cho 1h/4h
     const dailyD = dailies.get(sym + ":1d") ?? d;
     if (quoteVol20(dailyD) < pval("WYC_L1_QUOTE_VOL", WYC_L1_QUOTE_VOL)) continue;
+    cntL1++;
     // L2 markup + RPS
     const ret20 = (dailyD[dailyD.length - 1].c / dailyD[dailyD.length - 21].c - 1) * 100;
     const ret60 = (dailyD[dailyD.length - 1].c / dailyD[dailyD.length - 61].c - 1) * 100;
     const l2 = layer2(dailyD.map((k) => k.c), ret20, ret60, { ret20s, ret60s });
     if (!l2.markupOk) continue;
+    cntL2++;
     // L4 trigger — SOS ưu tiên (breakout > fake-out, đúng như gốc cho SOS check sau Spring)
     const trig =
       detectSos(d) ??
@@ -671,11 +676,12 @@ async function wyckoffTick(): Promise<void> {
       detectEvr(d) ??
       detectTrendPullback(d);
     if (!trig) continue;
+    cntTrig++;
     candidates.push({ sym, trig, note: "[" + tf + "] " + trig.note + " · " + l2.reason, tf });
   }
 
   if (candidates.length === 0) {
-    logStatus(`funnel C: 0/${syms.length} symbol qua L1→L4${breadthVal !== null ? ` · breadth ${breadthVal}%` : ""}`);
+    logStatus(`funnel C: 0/${syms.length} symbol qua L1→L4${breadthVal !== null ? ` · breadth ${breadthVal}%` : ""} · breakdown total ${cntTotal} breadth ${cntBreadth} L1 ${cntL1} L2 ${cntL2} trig ${cntTrig}`);
     return;
   }
   // chọn score cao nhất — SOS vol ratio thường 3+, Spring recovery nhỏ →
