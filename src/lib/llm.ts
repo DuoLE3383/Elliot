@@ -14,6 +14,13 @@
 // vòng (autotrade đã import llm).
 import { FEE_PCT, LLM_MODEL_DEFAULT, LLM_TIMEOUT_MS, LLM_URL_DEFAULT, feeRoi, pval } from "./params";
 export { LLM_MODEL_DEFAULT, LLM_TIMEOUT_MS, LLM_URL_DEFAULT } from "./params";
+import {
+  chatWithPool,
+  geminiApiKey,
+  geminiDecideUrl,
+  GEMINI_DECIDE_MODEL,
+  type PoolFlavor,
+} from "./llm-pool";
 
 export interface LlmSetup {
   sessionOpen?: string;
@@ -128,6 +135,49 @@ async function deciderVerdict(s: LlmSetup, prompt: string): Promise<Response | n
   } catch { return null; }
 }
 export const llmApiKeyFor = (url: string): string => url.includes("openrouter.ai") ? (process.env.OPENROUTER_API_KEY?.trim() || process.env.LLM_API_KEY?.trim() || "") : (process.env.LLM_API_KEY?.trim() || "");
+
+// ─── Gemini Decision 1 qua Decisions API — decider miễn phí cho review ──────
+// Cùng shape answers.<key>.noul như pplx decider (OpenRouter), nhưng free tier
+// riêng của Google: 200 RPM / 10k RPD (aistudio rate-limits 12/2026) — không
+// chịu 429 theo tài khoản OpenRouter. Chỉ dùng cho verdict go/skip (review),
+// không phải chat — được thử SAU khi hết pool chat, trước pplx decider.
+const GEMINI_DECIDE_INSTRUCTIONS = "Should this crypto futures setup be approved for entry?";
+async function geminiDecisionVerdict(s: LlmSetup, prompt: string): Promise<Response | null> {
+  try {
+    const key = geminiApiKey();
+    if (!key) return null;
+    const r = await fetch(geminiDecideUrl(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        model: GEMINI_DECIDE_MODEL,
+        input: prompt,
+        questions: { approve: { type: "noul", instructions: GEMINI_DECIDE_INSTRUCTIONS } },
+      }),
+    });
+    if (!r.ok) return null;
+    const j: any = await r.json();
+    const prob = j?.answers?.approve?.noul;
+    if (typeof prob !== "number") return null;
+    const verdict = prob >= 0.6 ? "go" : "skip";
+    const conf = verdict === "go" ? prob : 1 - prob;
+    const content = JSON.stringify({ verdict, confidence: conf, reasons: [`GeminiDecision p=${prob.toFixed(2)} score=${s.score != null ? s.score.toFixed(2) : "n/a"} prob=${s.prob.toFixed(2)}`] });
+    console.log(`[llm] GeminiDecision ${GEMINI_DECIDE_MODEL} p=${prob.toFixed(2)} -> ${verdict}`);
+    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  } catch { return null; }
+}
+
+/** Spec member PRIMARY cho pool — endpoint người dùng cấu hình (env LLM_URL /
+ *  panel / default OpenRouter). chatBase là phần đứng trước "/chat/completions"
+ *  (tái dựng đúng như caller cũ: baseOf(url) + "/v1"), flavor quyết định field
+ *  no-think kèm theo (llama → chat_template_kwargs, openrouter → reasoning). */
+const poolPrimary = (url: string, modelId: string): { chatBase: string; model: string; apiKey: string; flavor: PoolFlavor } => ({
+  chatBase: `${baseOf(url)}/v1`,
+  model: modelId,
+  apiKey: llmApiKeyFor(url),
+  flavor: url.includes("openrouter.ai") ? "openrouter" : "llama",
+});
 export const openRouterEndpoint = (): { url: string; model: string } | null => {
   const key = process.env.OPENROUTER_API_KEY?.trim();
   if (!key) return null;
@@ -656,29 +706,29 @@ async function llmReviewDebugUnlocked(
   const started = Date.now();
   const prompt = setupPrompt(s);
   let effectivePrompt = prompt;
+  // Resolve "local" → real model id from /v1/models (avoids silent hangs) —
+  // resolve MỘT lần duy nhất, dùng chung cho cả chunk summaries và call chính
+  // (trước đây resolveLlmModel bị gọi lại mỗi chunk — lãng phí /v1/models).
+  const modelId = await resolveLlmModel(url, model);
+  const primary = poolPrimary(url, modelId);
   const chunks = buildPromptChunks(s);
   if (chunks.length > 1) {
     const summaries: string[] = [];
     for (let i = 0; i < chunks.length - 1; i++) {
       try {
-        const mid = await resolveLlmModel(url, model);
-        const r = await fetch(`${baseOf(url)}/v1/chat/completions`, {
-          method: "POST",
-          headers: jsonHeaders(url),
-          signal: AbortSignal.timeout(Math.max(15000, Math.floor(timeoutMs / chunks.length))),
-          body: JSON.stringify({
-            model: mid,
-            messages: [
-              { role: "system", content: SYSTEM_PROMPT },
-              { role: "user", content: chunks[i] + "\n\nSummarize key risk points in 3 bullet lines, no verdict." },
-            ],
+        // Chunk summary qua pool luôn — primary 429/timeout thì member miễn
+        // phí kế nhiệm, đừng đốt thêm quota vào endpoint đã từ chối.
+        const pr = await chatWithPool(
+          {
+            system: SYSTEM_PROMPT,
+            user: chunks[i] + "\n\nSummarize key risk points in 3 bullet lines, no verdict.",
             temperature: 0,
-            max_tokens: 600,
-            ...noThinkKwargs(url),
-          }),
-        });
-        if (r.ok) {
-          const jj = (await r.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
+            maxTokens: 600,
+          },
+          { primary, timeoutMs: Math.max(15000, Math.floor(timeoutMs / chunks.length)) },
+        );
+        if (pr.ok && pr.res) {
+          const jj = (await pr.res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
           const { text } = pickLlmText(jj);
           if (text) summaries.push(`Part ${i + 1} summary: ${text.slice(0, 2000)}`);
         }
@@ -688,52 +738,34 @@ async function llmReviewDebugUnlocked(
   }
   const base = { prompt: effectivePrompt, url, model: model.trim() || LLM_MODEL_DEFAULT };
   try {
-    // Resolve "local" → real model id from /v1/models (avoids silent hangs)
-    const modelId = await resolveLlmModel(url, model);
-    const payload = (withSchema: boolean) => ({
-      model: modelId,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: effectivePrompt },
-      ],
-      temperature: 0,
-      // (0.2.91) budget động qua LLM_MAX_TOKENS (mặc định 1200): model think-mode
-      // sinh <think>…</think> TRƯỚC JSON — log thật 0.2.90: 2 task liên tiếp đều
-      // dừng đúng cap 400 mà think chưa đóng → content rỗng → "no-json". 1200
-      // token đủ cho think dài + verdict (~80 token); model non-thinking vẫn
-      // dừng EOS sớm nên không chậm thêm.
-      max_tokens: llmMaxTokens(),
-      // (0.2.91) tắt think ngay từ template phía server (--jinja) — chữa gốc rễ;
-      // build cũ/không --jinja bỏ qua vô hại.
-      ...noThinkKwargs(url),
-      // Prefer plain prompt first — some llama builds HANG on json_schema
-      // instead of returning 400 (was the main cause of 300s "unreachable")
-      ...(withSchema
-        ? { response_format: { type: "json_schema", json_schema: { name: "verdict", strict: true, schema: VERDICT_SCHEMA } } }
-        : {}),
-    });
-    const call = async (withSchema: boolean) => {
-      const r = await fetch(`${baseOf(url)}/v1/chat/completions`, {
-        method: "POST",
-        headers: jsonHeaders(url),
-        signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify(payload(withSchema)),
-      });
-      if (r.status === 429 && url.includes("openrouter")) {
-        const dec = await deciderVerdict(s, effectivePrompt);
-        if (dec) { console.log("[llm] OpenRouter 429 -> Decider", DECIDER_MODEL); return dec; }
-        if (!groqApiKey()) return r;
-        console.log("[llm] OpenRouter 429 -> fallback Groq", groqModel());
-        const gp: any = { ...payload(withSchema), model: groqModel() };
-        delete gp.reasoning; delete gp.response_format; delete gp.chat_template_kwargs;
-        return fetch(`${GROQ_URL}/chat/completions`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...groqHeaders() },
-          signal: AbortSignal.timeout(timeoutMs),
-          body: JSON.stringify(gp),
-        });
-      }
-      return r;
+    // MỘT call review = đi qua TOÀN BỘ pool: primary (llama/OpenRouter) →
+    // openrouter free → groq → z.ai → gemini-lite → cloudflare → modelscope;
+    // member nào 429/5xx/timeout bị đặt cooldown rồi call chuyển member kế.
+    // Hết pool chat mới đến 2 decider (gemini-decision → pplx) vì chúng chỉ
+    // trả xác suất noul, không sinh reasons thật cho factCheckReasons.
+    const call = async (withSchema: boolean): Promise<Response> => {
+      const pr = await chatWithPool(
+        {
+          system: SYSTEM_PROMPT,
+          user: effectivePrompt,
+          temperature: 0,
+          maxTokens: llmMaxTokens(),
+          ...(withSchema ? { schema: VERDICT_SCHEMA } : {}),
+        },
+        { primary, timeoutMs, schemaRetry: true },
+      );
+      if (pr.ok && pr.res) return pr.res;
+      const gd = await geminiDecisionVerdict(s, effectivePrompt);
+      if (gd) { console.log("[llm] pool exhausted -> Gemini Decision", GEMINI_DECIDE_MODEL); return gd; }
+      const dec = await deciderVerdict(s, effectivePrompt);
+      if (dec) { console.log("[llm] pool exhausted -> Decider", DECIDER_MODEL); return dec; }
+      // Response lỗi giả giữ nhánh !res.ok cũ; header X-Llm-Pool-Kind cho phép
+      // map detail đúng semantics trước đây (timeout/network → "timeout"/"error"
+      // thay vì "http-503" giả khi cả pool chết mạng).
+      return new Response(
+        JSON.stringify({ error: pr.detail ?? "pool-exhausted", ...(pr.bodySnippet ? { snippet: pr.bodySnippet } : {}) }),
+        { status: pr.status ?? 503, headers: { "Content-Type": "application/json", "X-Llm-Pool": "exhausted", ...(pr.lastKind ? { "X-Llm-Pool-Kind": pr.lastKind } : {}) } },
+      );
     };
     // Parse + fact-check + đóng gói result — dùng chung cho plain và schema retry.
     // (0.2.91) tách text (parse) khỏi raw (hiển thị): content rỗng nhưng có
@@ -762,7 +794,11 @@ async function llmReviewDebugUnlocked(
     if (res.status === 400) res = await call(true);
     if (!res.ok) {
       const bodySnippet = (await res.text().catch(() => "")).slice(0, 240);
-      return { ok: false, verdict: null, raw: "", detail: `http-${res.status}`, bodySnippet, ...base, ms: Date.now() - started };
+      // Pool chết hoàn toàn mà KHÔNG member nào trả HTTP (mạng/timeout) → giữ
+      // semantics cũ: "timeout"/"error" thay vì "http-503" của Response giả.
+      const poolKind = res.headers.get("X-Llm-Pool-Kind");
+      const detail = poolKind ? (poolKind === "timeout" ? "timeout" : poolKind === "network" ? "error" : `http-${res.status}`) : `http-${res.status}`;
+      return { ok: false, verdict: null, raw: "", detail, bodySnippet, ...base, ms: Date.now() - started };
     }
     const j = (await res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
     const { text, raw } = pickLlmText(j);
@@ -849,38 +885,19 @@ export async function llmPropose(
   const started = Date.now();
   const base = { url, model: model.trim() || LLM_MODEL_DEFAULT };
   try {
+    // Pool thay cho khối 429→Groq nhân bản cũ: primary → openrouter → groq →
+    // z.ai → gemini-lite → cloudflare → modelscope. Propose/stats-dive KHÔNG
+    // dùng decider — chúng chỉ trả go/skip, không đủ cho JSON proposal.
     const modelId = await resolveLlmModel(url, model);
-    let res = await fetch(`${baseOf(url)}/v1/chat/completions`, {
-      method: "POST",
-      headers: jsonHeaders(url),
-      signal: AbortSignal.timeout(timeoutMs),
-      body: JSON.stringify({
-        model: modelId,
-        messages: [
-          { role: "system", content: EVOLVE_SYSTEM_PROMPT },
-          { role: "user", content: ctxJson },
-        ],
-        temperature: 0.2,
-        // (0.2.91) budget động LLM_MAX_TOKENS + tắt think từ template — cùng gốc
-        // rễ với llmReview (400 cũ vẫn bị think-mode ăn hết)
-        max_tokens: llmMaxTokens(),
-        ...noThinkKwargs(url),
-      }),
-    });
-    if (res.status === 429 && groqApiKey() && url.includes("openrouter")) {
-      console.log("[llm] Propose OpenRouter 429 -> fallback Groq", groqModel());
-      res = await fetch(`${GROQ_URL}/chat/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...groqHeaders() },
-        signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify({ model: groqModel(), messages: [{ role: "system", content: EVOLVE_SYSTEM_PROMPT }, { role: "user", content: ctxJson }], temperature: 0.2, max_tokens: llmMaxTokens() }),
-      });
-    }
+    const pr = await chatWithPool(
+      { system: EVOLVE_SYSTEM_PROMPT, user: ctxJson, temperature: 0.2, maxTokens: llmMaxTokens() },
+      { primary: poolPrimary(url, modelId), timeoutMs },
+    );
     const ms = Date.now() - started;
-    if (!res.ok) {
-      return { ok: false, proposal: null, raw: "", detail: `http-${res.status}`, ms };
+    if (!pr.ok || !pr.res) {
+      return { ok: false, proposal: null, raw: "", detail: pr.detail ?? "pool-exhausted", ms };
     }
-    const j = (await res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
+    const j = (await pr.res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
     const { text, raw } = pickLlmText(j);
     // (0.2.90) strip <think> trước khi match — model think-mode nhét reasoning
     // có dấu {} vào content khiến regex greedy bắt nhầm cặp ngoặc của think.
@@ -1017,43 +1034,23 @@ export async function llmStatsDive(
   snapshotJson = compactSnapshot(snapshotJson);
   const base = { prompt: snapshotJson.slice(0, 4000), url, model };
   try {
-    let res = await fetch(`${baseOf(url)}/v1/chat/completions`, {
-      method: "POST",
-      headers: jsonHeaders(url),
-      signal: AbortSignal.timeout(timeoutMs),
-      body: JSON.stringify({
-        model: model.trim() || LLM_MODEL_DEFAULT,
-        messages: [
-          { role: "system", content: STATS_DIVE_SYSTEM },
-          {
-            role: "user",
-            content:
-              "STATS SNAPSHOT (use ONLY numbers below; answer in English). RULES: describe ALL sections, quoting the numbers shown; rank risks; give Verdict; then give up to 5 concrete Actions (section key + number + knob + expected effect). If closed trades < 30 write \"insufficient n\" for parameter decisions but still describe risks:\n" +
-              snapshotJson,
-          },
-        ],
+    // Pool như llmPropose — stats dive là bài phân tích dài, không dùng decider.
+    const pr = await chatWithPool(
+      {
+        system: STATS_DIVE_SYSTEM,
+        user:
+          "STATS SNAPSHOT (use ONLY numbers below; answer in English). RULES: describe ALL sections, quoting the numbers shown; rank risks; give Verdict; then give up to 5 concrete Actions (section key + number + knob + expected effect). If closed trades < 30 write \"insufficient n\" for parameter decisions but still describe risks:\n" +
+          snapshotJson,
         temperature: 0.15,
-        max_tokens: Math.max(llmMaxTokens(), 4000),
-        // (0.2.91) tắt think từ template — stats dive là bài phân tích dài, nếu
-        // model đốt 1600 token vào <think> thì content vẫn rỗng dù chờ 4 phút
-        ...noThinkKwargs(url, "low"),
-      }),
-    });
-    if (res.status === 429 && groqApiKey() && url.includes("openrouter")) {
-      console.log("[llm] StatsDive OpenRouter 429 -> fallback Groq", groqModel());
-      res = await fetch(`${GROQ_URL}/chat/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...groqHeaders() },
-        signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify({ model: groqModel(), messages: [{ role: "system", content: STATS_DIVE_SYSTEM }, { role: "user", content: "STATS SNAPSHOT (use ONLY numbers below; answer in English). RULES: describe ALL sections, quoting the numbers shown; rank risks; give Verdict; then give up to 5 concrete Actions (section key + number + knob + expected effect). If closed trades < 30 write \"insufficient n\" for parameter decisions but still describe risks:\n" + snapshotJson }], temperature: 0.15, max_tokens: Math.max(llmMaxTokens(), 4000) }),
-      });
-    }
+        maxTokens: Math.max(llmMaxTokens(), 4000),
+      },
+      { primary: poolPrimary(url, model.trim() || LLM_MODEL_DEFAULT), timeoutMs },
+    );
     const ms = Date.now() - started;
-    if (!res.ok) {
-      const bodySnippet = (await res.text().catch(() => "")).slice(0, 240);
-      return { ok: false, text: "", detail: `http-${res.status}`, ...base, ms, ...(bodySnippet ? { bodySnippet } : {}) };
+    if (!pr.ok || !pr.res) {
+      return { ok: false, text: "", detail: pr.detail ?? "pool-exhausted", ...base, ms, ...(pr.bodySnippet ? { bodySnippet: pr.bodySnippet } : {}) };
     }
-    const j = (await res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string; reasoning?: string } }[] };
+    const j = (await pr.res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string; reasoning?: string } }[] };
     // DEBUG stats-dive: log raw khi rong de biet OpenRouter tra gi cho Node
     if (!(j?.choices?.[0]?.message?.content ?? "").trim() && !(j?.choices?.[0]?.message?.reasoning_content ?? (j?.choices?.[0]?.message as any)?.reasoning ?? "").trim()) {
       console.log(`[stats-dive] EMPTY raw: choices=${JSON.stringify(j?.choices)?.slice(0, 800)} usage=${JSON.stringify((j as any)?.usage)?.slice(0, 300)}`);
