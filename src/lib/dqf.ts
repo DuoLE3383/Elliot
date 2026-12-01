@@ -38,13 +38,13 @@ import { dataFile } from "./data-dir";
 /** default floors (setpoint broadcast 31/10) — absolute LOWER bound of DQF */
 export const DQF_DEFAULT = { minScore: 50, minAuc: 0.6, minAcc: 55 } as const; // v0.3.45: lowered lower bound 60/0.80/70 -> 50/0.60/55 — 60/0.80/70 gave 0/336 tradeable, bot dead
 /** absolute UPPER bound — matches self-improve/tune-2 cap */
-export const DQF_CAP = { minScore: 85, minAuc: 0.9, minAcc: 85 } as const;
+export const DQF_CAP = { minScore: 85, minAuc: 0.75, minAcc: 85 } as const; // was 0.90, cap AUC 0.75
 /** one evolution step per change */
 export const DQF_STEP = { minScore: 2, minAuc: 0.01, minAcc: 1 } as const;
 /** min closed trades of WHOLE session before it may speak */
 export const DQF_MIN_N = 20;
 /** min trades in cumulative group ≥ F for that group to be trusted */
-export const DQF_MIN_BAND_N = 10;
+export const DQF_MIN_BAND_N = 20; // was 10, n=13 exp +0.58% noise became target AUC 0.83
 /** re-measure session at most every 5 min (engine tick + stats both read cache) */
 const DQF_MEASURE_TTL_MS = 5 * 60_000;
 /** at most 1 floor change every 30 min — smooth evolution, no jump */
@@ -181,12 +181,12 @@ export function dqfTargetOne(
     return v != null && v < candidates[0];
   });
   const belowS = sessionStats(below);
-  if (below.length >= DQF_MIN_BAND_N && belowS.exp >= 0) {
+  if (below.length >= DQF_MIN_BAND_N && belowS.exp >= 1.0) {
     return { kind: "default", to: candidates[0], why: `below-default group also positive (exp ${fmt2(belowS.exp)}%, n=${below.length})` };
   }
   for (const f of candidates) {
     const { n, exp } = cumExp(rows, pick, f);
-    if (n >= DQF_MIN_BAND_N && exp >= 0) {
+    if (n >= DQF_MIN_BAND_N && exp >= 1.0) {
       return { kind: "to", to: f, why: `group ≥ ${fmtNum(f, candidates)} break-even (exp ${fmt2(exp)}%, n=${n})` };
     }
   }
