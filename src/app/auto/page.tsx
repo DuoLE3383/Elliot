@@ -263,7 +263,35 @@ export default function AutoPage() {
     const list = auto?.opens ?? (auto?.open ? [auto.open] : []);
     return list.map((o) => o.symbol).filter(Boolean);
   }, [auto]);
-  const pairListKey = useMemo(() => [...new Set([...allPairs, ...openSymbols])].join(","), [allPairs, openSymbols]);
+  // PATCH 3b - HIEN THI ONLY: symbol lenh mo A/C/D (booksOpen) de lay MARK live
+  // CHZUSDT SHORT dang o book A, khong co trong auto.opens (book B) nen patch 3 chua cover.
+  // Chi them symbol vao danh sach fetch ticker, khong doi stake / settle / pnl.
+  const [booksOpenSymbols, setBooksOpenSymbols] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/books-open", { cache: "no-store" });
+        if (!res.ok) return;
+        const j = (await res.json()) as Record<string, Array<{ symbol?: string }>>;
+        if (!alive) return;
+        const syms = [...(j.a ?? []), ...(j.c ?? []), ...(j.d ?? [])].map((o) => o.symbol).filter(Boolean) as string[];
+        setBooksOpenSymbols((prev) => (JSON.stringify(prev) === JSON.stringify(syms) ? prev : syms));
+      } catch {
+        /* giu cu */
+      }
+    };
+    void load();
+    const id = window.setInterval(() => void load(), 30_000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, []);
+  const pairListKey = useMemo(
+    () => [...new Set([...allPairs, ...openSymbols, ...booksOpenSymbols])].join(","),
+    [allPairs, openSymbols, booksOpenSymbols],
+  );
   useEffect(() => {
     let alive = true;
     const load = async () => {
