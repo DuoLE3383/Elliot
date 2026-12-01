@@ -91,6 +91,11 @@ const baseOf = (url: string): string =>
  *  với --api-key (bắt buộc nếu llama nằm sau tunnel/internet, không kịp thời
  *  thì ai biết URL cũng gọi được model của bạn) */
 export const llmApiKey = (): string => process.env.LLM_API_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim() || "";
+// Groq backup khi OpenRouter 429
+export const GROQ_URL = "https://api.groq.com/openai/v1";
+export const groqApiKey = (): string => process.env.GROQ_API?.trim() || process.env.GROQ_API_KEY?.trim() || "";
+export const groqModel = (): string => process.env.GROQ_MODEL?.trim() || "qwen/qwen3.8-27b";
+export const groqHeaders = (): Record<string,string> => groqApiKey() ? { Authorization: `Bearer ${groqApiKey()}` } : {};
 export const llmApiKeyFor = (url: string): string => url.includes("openrouter.ai") ? (process.env.OPENROUTER_API_KEY?.trim() || process.env.LLM_API_KEY?.trim() || "") : (process.env.LLM_API_KEY?.trim() || "");
 export const openRouterEndpoint = (): { url: string; model: string } | null => {
   const key = process.env.OPENROUTER_API_KEY?.trim();
