@@ -21,6 +21,7 @@ import { AutoSidebar } from "@/components/auto/sidebar";
 import { AutoTopbar } from "@/components/auto/topbar";
 import { AppHeader } from "@/components/app-header";
 import { MetricTiles } from "@/components/auto/metric-tiles";
+import { CommandBrief } from "@/components/auto/command-brief";
 import { AutoAnalytics } from "@/components/auto-analytics";
 import { AutoPanel } from "@/components/auto-panel";
 import { BinanceApiCard } from "@/components/binance-api-card";
@@ -396,6 +397,7 @@ export default function AutoPage() {
 
           {/* 4 chỉ số chính — Total Equity · Net ROI · Win Rate · Total Trades */}
           <MetricTiles liveOn={arena?.live?.on ?? false} />
+          <CommandBrief dryOn={cfg.on} liveOn={liveOn} />
 
           {/* Strategy Control Center — 4 card A/B/C/D + Auto-Flip */}
           <StrategyCards
