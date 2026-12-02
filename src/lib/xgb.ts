@@ -441,27 +441,37 @@ export function buildDataset(
   const y: number[] = [];
   const idx: number[] = [];
   // last closed candle is n-2; need its label → i + horizon ≤ n-2
+  // TP/SL-AWARE LABEL (patch 1): triple-barrier, TP=2 ATR, SL=1 ATR to match EV 2:1.
+  // Old: label = close[i+horizon] > close[i] -> learns direction only, ignores path, SL wick kills real trade but label says win.
+  // New: label 1 only if TP hit before SL within horizon, 0 only if SL hit before TP, else drop (not decisive).
   for (let i = WARMUP; i + horizon <= n - 2; i++) {
     const f = featuresAt(klines, i, ctx);
     if (!f) continue;
-    if (marginAtr > 0) {
-      const a = ctx.atr14[i];
-      if (a == null) continue;
-      const fut = (klines[i + horizon].c - klines[i].c) / klines[i].c;
-      if (Math.abs(fut) <= (marginAtr * a) / klines[i].c) continue; // noise band → drop
-      rows.push(f);
-      y.push(fut > 0 ? 1 : 0);
-    } else {
-      rows.push(f);
-      y.push(klines[i + horizon].c > klines[i].c ? 1 : 0);
+    const a = ctx.atr14[i];
+    if (a == null) continue;
+    const entry = klines[i].c;
+    if (!(entry > 0)) continue;
+    const slDist = a / entry;
+    const tpDist = (2 * a) / entry;
+    let label: number | null = null;
+    for (let j = 1; j <= horizon; j++) {
+      const bar = klines[i + j];
+      if (!bar) break;
+      const up = (bar.h - entry) / entry;
+      const down = (entry - bar.l) / entry;
+      const hitUp = up >= tpDist;
+      const hitDown = down >= slDist;
+      if (hitUp && hitDown) { label = null; break; } // same bar both hit -> ambiguous, drop
+      if (hitUp) { label = 1; break; }
+      if (hitDown) { label = 0; break; }
     }
+    if (label === null) continue;
+    rows.push(f);
+    y.push(label);
     idx.push(i);
   }
   if (rows.length < 120) return null;
-  if (marginAtr > 0 && rows.length < MIN_ROWS_WITH_MARGIN) {
-    // dead-zone starved the dataset — fall back to the plain labeling
-    return buildDataset(klines, horizon, atrKey, atrPeriod, 0);
-  }
+  // No fallback to plain close-label: triple-barrier is the label now.
   return { rows, y, idx, ctx, horizon };
 }
 
@@ -1055,10 +1065,13 @@ export async function runXgb(
   /** closed dry-run trades of this combo — win/lose lessons mixed into training */
   trades?: TradeLesson[],
 ): Promise<XgbResult> {
-  const lv = Math.min(pval("MAX_DIFFICULTY", MAX_DIFFICULTY), Math.max(0, Math.round(difficulty)));
+  // FROZEN DIFFICULTY (patch 1+2): horizon/margin no longer grow with retrain count.
+  // Old: horizon = base + lv/HORIZON_STEP, margin = lv*MARGIN_STEP -> treadmill, val gets harder, AUC drops.
+  // New: horizon = base, margin = 0, seed fixed. Difficulty kept for reporting only.
+  const lv = 0;
   const horizonBase = HORIZON[interval] ?? 4;
-  const horizon = horizonBase + Math.min(HORIZON_CAP, Math.floor(lv / HORIZON_STEP));
-  const marginAtr = Math.min(MARGIN_CAP, lv * MARGIN_STEP);
+  const horizon = horizonBase;
+  const marginAtr = 0;
   const ds = buildDataset(klines, horizon, settings.atrKey, settings.atrPeriod, marginAtr);
   if (!ds) throw new Error("not enough data");
 
