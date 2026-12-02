@@ -141,27 +141,43 @@ export function computeRegime(klines: Array<Kline>): string {
 }
 
 /**
- * (0.5.85b) BTC trend filter — LONG khi trend_down bị chặn (0.3.4, giữ nguyên).
- * SHORT khi BTC trend_up: CHỈ block khi chính alt cũng đang đi lên (nến đóng
- * cuối cùng là nến dương → SHORT = đuổi ngược động lượng). Nếu alt tự đi xuống
- * (prev=with) → PASS — đó là cell tốt nhất của SHORT: measure 1d 02/12 (n=73
- * entry thật) cho trend_up·SHORT·prev=with WR 91% avg +1.73%/lệnh, trong khi
- * prev=against chỉ WR 43% avg −5.20%/lệnh. Một-cắt-đừng (0.5.85) sẽ giết nhầm
- * cell WR 91% đó.
- * prevBarUp null/undefined (không có nến alt) → PASS — fail-open: gate không
- * giết engine. range / chop / unknown → không chặn.
- * Pure function — test ở tests/regime-guard.test.mts.
+ * (0.5.85c) BTC trend filter — ĐIỀU KIỆN 2 bằng chứng cho cả hai phía:
+ * block SIDE khi BTC regime ngược chiều lệnh VÀ N nến đóng cuối của chính alt
+ * cũng đi ngược chiều lệnh (đuổi ngược động lượng). Alt thuận chiều → PASS.
+ * Measure 1d 02/12 (n=73): trend_up·SHORT·prev=with (alt rơi) WR 91% avg
+ * +1.73%/lệnh → GIỮ; prev=against WR 43% avg −5.20% → BLOCK. Blanket
+ * một-cắt-đừng sẽ giết nhầm cell WR 91%.
+ * prevAgainst null/undefined (không có nến alt) → PASS — fail-open: gate
+ * không giết engine. Rule pure này là MỐI ĐIỀU KIỆN; blanket 0.3.4 (LONG khi
+ * BTC trend_down luôn chặn) là wiring mặc định ở engine khi
+ * BTC_TREND_LONG_CONDITIONAL=0. Pure function — test ở tests/regime-guard.test.mts.
  */
 export function regimeBlocksSide(
   bias: "LONG" | "SHORT",
   regime: string,
-  /** true = nến ĐÃ ĐÓNG cuối của alt đi lên (đuổi SHORT ngược động lượng);
-   *  false = alt tự đi xuống; null/undefined = không biết → fail-open. */
-  prevBarUp?: boolean | null,
+  /** true = N nến đóng cuối của alt đi NGƯỢC chiều lệnh; false = thuận chiều;
+   *  null/undefined = không biết → fail-open PASS. */
+  prevAgainst?: boolean | null,
 ): boolean {
-  if (regime === "trend_down") return bias === "LONG";
-  if (regime === "trend_up" && bias === "SHORT") return prevBarUp === true;
+  if (regime === "trend_up" && bias === "SHORT") return prevAgainst === true;
+  if (regime === "trend_down" && bias === "LONG") return prevAgainst === true;
   return false;
+}
+
+/**
+ * (0.5.85c) Hướng của N nến ĐÃ ĐÓNG cuối của chính alt (bỏ nến đang chạy,
+ * index len−1): up = tổng thân (c−o) dương, down = âm, null = không đủ nến
+ * hoặc tổng = 0. Khớp định nghĩa "3 nến trước" của measure-entry-1d — nếu
+ * measure dùng cách đo khác (vd close-to-close) thì chỉ cần sửa vòng for này.
+ */
+export function altPrevDir(kl: Kline[], bars = 3): "up" | "down" | null {
+  if (kl.length < bars + 2) return null;
+  const end = kl.length - 2; // nến đóng cuối (len−1 là nến đang chạy)
+  const start = end - bars + 1;
+  if (start < 0) return null;
+  let body = 0;
+  for (let i = start; i <= end; i++) body += kl[i].c - kl[i].o;
+  return body > 0 ? "up" : body < 0 ? "down" : null;
 }
 
 export function computeEvidence(klines: Kline[], input: AutopsyTradeInput): AutopsyEvidence {

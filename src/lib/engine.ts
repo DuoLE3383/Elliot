@@ -68,7 +68,7 @@ import {
 } from "./autotrade";
 import { sessionOf, sessionOverlap, sessionStats } from "./market";
 import { readAutoState, serialize } from "./autostate";
-import { autopsyBackfill, autopsyClosedTrade, autopsyGate, computeRegime, recentAutopsyLessons, recentFlipLessons, regimeBlocksSide } from "./autopsy";
+import { altPrevDir, autopsyBackfill, autopsyClosedTrade, autopsyGate, computeRegime, recentAutopsyLessons, recentFlipLessons, regimeBlocksSide } from "./autopsy";
 import { aliasFuturesSymbol, type EngineSettings, type Ticker } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
 import { atrLevelsAtEntry, dynLevelsAtEntry } from "./indicators";
@@ -1997,28 +1997,46 @@ async function cycleTick(): Promise<void> {
       }
     } catch (e) { console.log(`[engine] autopsyGate error ${best.symbol} - fail-open`, e); }
     // 2.4a2) BTC TREND FILTER - filter moi, khong sua Entry/Exit logic.
-    // LONG alt trong BTC trend_down = danh nguoc song thi truong -> BLOCK. SHORT khong chan (BTC down thuan SHORT).
-    // BTCUSDT tu no thi skip (trend cua chinh no da do Wyckoff/XOR lo). unknown/chop/range/trend_up -> PASS fail-open.
-    if (best.bias === "LONG" && best.symbol !== "BTCUSDT") {
+    // LONG alt trong BTC trend_down = danh nguoc song thi truong -> BLOCK (0.3.4
+    // blanket, mac dinh). 0.5.85c: bat BTC_TREND_LONG_CONDITIONAL=1 de chuyen
+    // sang DIEU KIEN (doi xung canh SHORT 2.4a2b): chi chane khi 3 nen DONG
+    // cuoi cua alt cung di XUONG (duoi nguoc dong luong); alt tu di len ->
+    // PASS. Mac dinh TAT vi mau LONG trend_down moi n=1 (+3.63%) — cho regime
+    // scoreboard du mau roi bat. Knob BTC_TREND_LONG_BLOCK=0 tat toan bo.
+    // BTCUSDT tu no thi skip. unknown/chop/range/trend_up -> PASS fail-open.
+    if (best.bias === "LONG" && best.symbol !== "BTCUSDT" && String(pval("BTC_TREND_LONG_BLOCK", "1")) !== "0") {
       try {
         const btcKl = await fetchKlinesDirect("BTCUSDT", best.interval, 30);
         const btcRegime = computeRegime(btcKl);
         if (btcRegime === "trend_down") {
-          const msg = `🚫 BTC TREND BLOCK — ${best.symbol} ${best.interval} LONG\nBTC ${best.interval} regime=trend_down (SMA10 < SMA20, slope < -0.15%); this altcoin LONG would trade against BTC's trend.\n➡️ Next: wait for BTC to leave trend_down (trend_up / range / chop) before opening an altcoin LONG.\n🔓 Resume when: BTC regime is no longer trend_down.`;
-          console.log(`[engine] BTC TREND BLOCK LONG ${best.symbol} ${best.interval} - BTC ${best.interval} trend_down`);
-          v.lastCycleStatus = `BTC TREND BLOCK LONG ${best.symbol} — BTC ${best.interval} trend_down`;
-          if (tgReady() && !tgMuted("veto")) void tgSendMessage(msg, "HTML", { dedupeKey: `btc-block:${best.symbol}:${best.interval}:${new Date().toISOString().slice(0, 10)}` });
-          return;
+          let block = true; // 0.3.4 blanket mac dinh
+          if (String(pval("BTC_TREND_LONG_CONDITIONAL", "0")) === "1") {
+            let prevAgainst: boolean | null = null;
+            try {
+              const altKl = await fetchKlinesDirect(best.symbol, best.interval, 5);
+              const dir = altPrevDir(altKl, 3);
+              prevAgainst = dir === "down" ? true : dir === "up" ? false : null;
+            } catch { prevAgainst = null; }
+            block = regimeBlocksSide("LONG", btcRegime, prevAgainst);
+          }
+          if (block) {
+            const msg = `🚫 BTC TREND BLOCK — ${best.symbol} ${best.interval} LONG\nBTC ${best.interval} regime=trend_down (SMA10 < SMA20, slope < -0.15%)${String(pval("BTC_TREND_LONG_CONDITIONAL", "0")) === "1" ? " VÀ 3 nến đóng cuối của " + best.symbol + " đi XUỐNG" : ""} — this altcoin LONG would trade against BTC's trend.\n➡️ Next: wait for BTC to leave trend_down (trend_up / range / chop) before opening an altcoin LONG.\n🔓 Resume when: BTC regime is no longer trend_down.`;
+            console.log(`[engine] BTC TREND BLOCK LONG ${best.symbol} ${best.interval} - BTC ${best.interval} trend_down${String(pval("BTC_TREND_LONG_CONDITIONAL", "0")) === "1" ? " + alt prev 3 bars down" : ""}`);
+            v.lastCycleStatus = `BTC TREND BLOCK LONG ${best.symbol} — BTC ${best.interval} trend_down`;
+            if (tgReady() && !tgMuted("veto")) void tgSendMessage(msg, "HTML", { dedupeKey: `btc-block:${best.symbol}:${best.interval}:${new Date().toISOString().slice(0, 10)}` });
+            return;
+          }
         }
       } catch (e) { console.log(`[engine] BTC trend filter error ${best.symbol} - fail-open`, e); }
     }
-    // 2.4a2b) BTC TREND FILTER — cánh SHORT (0.5.85b), ĐIỀU KIỆN theo động lượng
-    // của chính alt. Failure mode thật từ vận hành: "thị trường đi lên mà bot
-    // toàn SHORT rồi SL" — nhưng measure 1d 02/12 (n=73) cho thấy trọn cell
-    // trend_up·SHORT không phải là máu: prev=with (alt tự rơi) WR 91% avg
-    // +1.73%, chỉ prev=against (alt đang nổ lên mà vẫn đuổi SHORT) là WR 43%
-    // avg −5.20%. Vậy BTC trend_up là điều kiện CẦN chứ chưa ĐỦ: block chỉ khi
-    // NẾN ĐÃ ĐÓNG cuối của alt cũng là nến dương (đuổi ngược động lượng).
+    // 2.4a2b) BTC TREND FILTER — cánh SHORT (0.5.85c), ĐIỀU KIỆN theo động lượng
+    // 3 NẾN ĐÃ ĐÓNG của chính alt (khớp measure entry-1d). Failure mode thật
+    // từ vận hành: "thị trường đi lên mà bot toàn SHORT rồi SL" — nhưng measure
+    // 1d 02/12 (n=73) cho thấy trọn cell trend_up·SHORT không phải là máu:
+    // prev=with (alt tự rơi) WR 91% avg +1.73%, chỉ prev=against (3 nến trước
+    // của coin đi lên ngược chiều SHORT) WR 43% avg −5.20%. Vậy BTC trend_up
+    // là điều kiện CẦN chứ chưa ĐỦ: block chỉ khi 3 nến đóng cuối của alt
+    // cũng đi lên (đuổi ngược động lượng cả BTC lẫn coin).
     // BTCUSDT tự nó bỏ qua; tắt bằng params BTC_TREND_SHORT_BLOCK=0. Nến alt
     // không lấy được → fail-open PASS (gate không được giết engine).
     if (best.bias === "SHORT" && best.symbol !== "BTCUSDT" && String(pval("BTC_TREND_SHORT_BLOCK", "1")) !== "0") {
@@ -2026,18 +2044,19 @@ async function cycleTick(): Promise<void> {
         const btcKl = await fetchKlinesDirect("BTCUSDT", best.interval, 30);
         const btcRegime = computeRegime(btcKl);
         if (btcRegime === "trend_up") {
-          // Nến ĐÃ ĐÓNG cuối cùng của alt (bỏ nến đang chạy): dương = alt đi lên.
-          let prevBarUp: boolean | null = null;
+          // 3 nến ĐÃ ĐÓNG cuối của alt (bỏ nến đang chạy): up = đuổi SHORT
+          // ngược động lượng, down = prev=with (WR 91%), null = fail-open.
+          let prevAgainst: boolean | null = null;
           try {
-            const altKl = await fetchKlinesDirect(best.symbol, best.interval, 3);
-            const lastClosed = altKl.length >= 2 ? altKl[altKl.length - 2] : altKl[altKl.length - 1];
-            if (lastClosed && lastClosed.o > 0) prevBarUp = lastClosed.c > lastClosed.o;
-          } catch { prevBarUp = null; }
-          if (regimeBlocksSide("SHORT", btcRegime, prevBarUp)) {
-            const msg = `🚫 BTC TREND BLOCK — ${best.symbol} ${best.interval} SHORT\nBTC ${best.interval} regime=trend_up (SMA10 > SMA20, slope > +0.15%) VÀ nến đóng cuối của ${best.symbol} đi LÊN — lệnh SHORT này đuổi ngược động lượng cả BTC lẫn chính coin.\n➡️ Next: chờ ${best.symbol} đóng nến đi xuống (hoặc BTC rời trend_up) rồi SHORT lại.\n🔓 Resume when: BTC không còn trend_up, hoặc nến đóng cuối của coin đi xuống.`;
-            console.log(`[engine] BTC TREND BLOCK SHORT ${best.symbol} ${best.interval} - BTC ${best.interval} trend_up + alt lastClosed ${prevBarUp ? "UP" : "?"}`);
+            const altKl = await fetchKlinesDirect(best.symbol, best.interval, 5);
+            const dir = altPrevDir(altKl, 3);
+            prevAgainst = dir === "up" ? true : dir === "down" ? false : null;
+          } catch { prevAgainst = null; }
+          if (regimeBlocksSide("SHORT", btcRegime, prevAgainst)) {
+            const msg = `🚫 BTC TREND BLOCK — ${best.symbol} ${best.interval} SHORT\nBTC ${best.interval} regime=trend_up (SMA10 > SMA20, slope > +0.15%) VÀ 3 nến đóng cuối của ${best.symbol} đi LÊN — lệnh SHORT này đuổi ngược động lượng cả BTC lẫn chính coin.\n➡️ Next: chờ ${best.symbol} đóng đủ nến đi xuống (hoặc BTC rời trend_up) rồi SHORT lại.\n🔓 Resume when: BTC không còn trend_up, hoặc 3 nến đóng cuối của coin đi xuống.`;
+            console.log(`[engine] BTC TREND BLOCK SHORT ${best.symbol} ${best.interval} - BTC ${best.interval} trend_up + alt prev3 ${prevAgainst ? "UP" : "?"}`);
             v.lastCycleStatus = `BTC TREND BLOCK SHORT ${best.symbol} — BTC ${best.interval} trend_up + alt going up`;
-            v.lastGateBlock = { symbol: best.symbol, interval: best.interval, side: "SHORT", score: best.score, gate: "B", gateName: "BtcTrend", reason: `BTC ${best.interval} trend_up + alt prev bar up`, at: Date.now() };
+            v.lastGateBlock = { symbol: best.symbol, interval: best.interval, side: "SHORT", score: best.score, gate: "B", gateName: "BtcTrend", reason: `BTC ${best.interval} trend_up + alt prev3 bars up`, at: Date.now() };
             if (tgReady() && !tgMuted("veto")) void tgSendMessage(msg, "HTML", { dedupeKey: `btc-block-short:${best.symbol}:${best.interval}:${new Date().toISOString().slice(0, 10)}` });
             return;
           }
