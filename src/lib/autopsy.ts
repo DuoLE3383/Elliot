@@ -65,6 +65,30 @@ export interface AutopsyEvidence {
    *  phải phán trên entry/outcome thôi) */
   covered: boolean;
   regime: string;
+  /** SL price from entry +/- slPct */
+  slPrice: number;
+  /** adverse extreme price (min low LONG / max high SHORT) */
+  maePrice: number;
+  /** how far price went beyond SL in price (0 if SL never touched) */
+  slOvershootPrice: number;
+  /** how far price went beyond SL in % price (maePct - slPct) */
+  slOvershootPct: number;
+  /** overshoot as % of SL distance */
+  slOvershootOfSl: number;
+  /** minutes entry -> first candle touching SL (-1 if never) */
+  timeToSlMin: number;
+  /** MFE in first 3 candles after entry */
+  earlyMfePct: number;
+  /** minutes entry -> first reach 0.3x SL favorable (-1 if never) */
+  timeToFavorableMin: number;
+  /** forward SL tag */
+  slTag: string;
+  /** forward candles after exit */
+  forwardCandles: number;
+  /** minutes exit -> price back to entry (-1 if never) */
+  timeToReversalMin: number;
+  /** minutes exit -> price to TP (-1 if never) */
+  timeToTpAfterSlMin: number;
 }
 
 /** JSON lưu vào AutoTrade.autopsy. */
@@ -147,6 +171,14 @@ export function computeEvidence(klines: Kline[], input: AutopsyTradeInput): Auto
   let mae = 0;
   let noiseSum = 0;
   let n = 0;
+  const slPctVal = input.slPct ?? 0;
+  const slPrice = entry > 0 ? (long ? entry * (1 - slPctVal / 100) : entry * (1 + slPctVal / 100)) : 0;
+  let maePrice = entry;
+  let timeToSlMin = -1;
+  let earlyMfe = 0;
+  let timeToFavorableMin = -1;
+  const favThreshold = slPctVal * 0.3;
+  let kIdx = 0;
   for (const k of klines) {
     if (entry <= 0) break;
     // thuận = giá đi THEO PHÍA lệnh (LONG lên / SHORT xuống); bất lợi = ngược lại.
@@ -155,14 +187,28 @@ export function computeEvidence(klines: Kline[], input: AutopsyTradeInput): Auto
     const fav = long ? ((k.h - entry) / entry) * 100 : ((entry - k.l) / entry) * 100;
     const adv = long ? ((entry - k.l) / entry) * 100 : ((k.h - entry) / entry) * 100;
     if (fav > mfe) mfe = fav;
-    if (adv > mae) mae = adv;
+    if (kIdx < 3 && fav > earlyMfe) earlyMfe = fav;
+    if (timeToFavorableMin < 0 && favThreshold > 0 && fav >= favThreshold) {
+      timeToFavorableMin = Math.max(0, Math.round(((k.t - input.entryTime) / 60_000) * 10) / 10);
+    }
+    if (adv > mae) {
+      mae = adv;
+      maePrice = long ? k.l : k.h;
+    }
+    if (timeToSlMin < 0 && slPctVal > 0 && adv >= slPctVal) {
+      timeToSlMin = Math.max(0, Math.round(((k.t - input.entryTime) / 60_000) * 10) / 10);
+    }
     if (k.c > 0) {
       noiseSum += ((k.h - k.l) / k.c) * 100;
       n += 1;
     }
+    kIdx += 1;
   }
   const clamp = (x: number): number => Math.min(999, Math.max(0, Math.round(x * 100) / 100));
   const slRoi = Math.abs(input.slPct) * input.leverage;
+  const slOvershootPctRaw = Math.max(0, mae - slPctVal);
+  const slOvershootPriceRaw = entry > 0 ? (long ? Math.max(0, slPrice - maePrice) : Math.max(0, maePrice - slPrice)) : 0;
+  const slOvershootOfSlRaw = slPctVal > 0 ? (slOvershootPctRaw / slPctVal) * 100 : 0;
   const pnl = input.pnlPct ?? 0;
   return {
     mfePct: clamp(mfe),
@@ -172,7 +218,19 @@ export function computeEvidence(klines: Kline[], input: AutopsyTradeInput): Auto
     noisePct: n > 0 ? clamp(noiseSum / n) : 0,
     candles: klines.length,
     covered: false, // caller set,
-    regime: computeRegime(klines)
+    regime: computeRegime(klines),
+    slPrice: Math.round(slPrice * 1000000) / 1000000,
+    maePrice: Math.round(maePrice * 1000000) / 1000000,
+    slOvershootPrice: Math.round(slOvershootPriceRaw * 1000000) / 1000000,
+    slOvershootPct: clamp(slOvershootPctRaw),
+    slOvershootOfSl: clamp(slOvershootOfSlRaw),
+    timeToSlMin,
+    earlyMfePct: clamp(earlyMfe),
+    timeToFavorableMin,
+    slTag: "NOT_SL",
+    forwardCandles: 0,
+    timeToReversalMin: -1,
+    timeToTpAfterSlMin: -1
   };
 }
 
@@ -184,6 +242,30 @@ export function klinesInWindow(klines: Kline[], input: AutopsyTradeInput): { ks:
   const ks = klines.filter((k) => k.t >= from && k.t <= to);
   const covered = ks.length > 0 && ks[0].t <= input.entryTime;
   return { ks, covered };
+}
+
+/** Forward 10 candles after SL — REVERSED / CONTINUED / UNKNOWN / NOT_SL. */
+export function computeForwardTag(fwdKs: Kline[], input: AutopsyTradeInput, ev: AutopsyEvidence): { slTag: string; forwardCandles: number; timeToReversalMin: number; timeToTpAfterSlMin: number } {
+  const long = input.side !== "SHORT";
+  const entry = input.entryPrice > 0 ? input.entryPrice : 0;
+  const slPctVal2 = input.slPct ?? 0;
+  const tpPctVal = input.tpPct ?? 0;
+  if (!entry || input.exitKind !== "sl" || ev.timeToSlMin < 0) return { slTag: "NOT_SL", forwardCandles: fwdKs.length, timeToReversalMin: -1, timeToTpAfterSlMin: -1 };
+  if (fwdKs.length < 3) return { slTag: "UNKNOWN", forwardCandles: fwdKs.length, timeToReversalMin: -1, timeToTpAfterSlMin: -1 };
+  let timeToReversalMin = -1;
+  let timeToTpAfterSlMin = -1;
+  let continued = false;
+  for (const k of fwdKs) {
+    const backToEntry = long ? k.l <= entry : k.h >= entry;
+    if (backToEntry && timeToReversalMin < 0) timeToReversalMin = Math.max(0, Math.round(((k.t - input.exitTime) / 60_000) * 10) / 10);
+    const toTp = long ? k.h >= entry * (1 + tpPctVal / 100) : k.l <= entry * (1 - tpPctVal / 100);
+    if (toTp && timeToTpAfterSlMin < 0) timeToTpAfterSlMin = Math.max(0, Math.round(((k.t - input.exitTime) / 60_000) * 10) / 10);
+    const fwdAdv = long ? ((entry - k.l) / entry) * 100 : ((k.h - entry) / entry) * 100;
+    if (fwdAdv >= slPctVal2 * 2) continued = true;
+  }
+  if (timeToReversalMin >= 0) return { slTag: timeToTpAfterSlMin >= 0 ? "REVERSED_TO_TP" : "REVERSED", forwardCandles: fwdKs.length, timeToReversalMin, timeToTpAfterSlMin };
+  if (continued) return { slTag: "CONTINUED", forwardCandles: fwdKs.length, timeToReversalMin: -1, timeToTpAfterSlMin: -1 };
+  return { slTag: "UNKNOWN", forwardCandles: fwdKs.length, timeToReversalMin: -1, timeToTpAfterSlMin: -1 };
 }
 
 // ─── prompt — evidence block chèn sẵn, LLM chỉ diễn giải ─────────────────────
@@ -235,6 +317,9 @@ export function autopsyPrompt(input: AutopsyTradeInput, ev: AutopsyEvidence): { 
       ? [
           `mfe_check: max favorable ${ev.mfePct.toFixed(2)}% vs tp ${input.tpPct.toFixed(2)}% — price ${ev.mfePct >= input.tpPct ? "DID reach the TP zone" : "NEVER reached the TP zone"}`,
           `mae_check: max adverse ${ev.maePct.toFixed(2)}% vs sl ${input.slPct.toFixed(2)}% — the SL zone was ${ev.maePct >= input.slPct ? "touched" : "never touched"}`,
+          `sl_check: slPrice=${ev.slPrice} slDist=${input.slPct.toFixed(2)}%price mae=${ev.maePct.toFixed(2)}%price overshoot=${ev.slOvershootPct.toFixed(2)}%price (${ev.slOvershootOfSl.toFixed(0)}% of SL) slErrorPrice=${ev.slOvershootPrice} timeToSl=${ev.timeToSlMin >= 0 ? ev.timeToSlMin.toFixed(1) + "min" : "never"}` ,
+          `early_check: earlyMFE=${ev.earlyMfePct.toFixed(2)}%price in first 3 candles, timeToFavorable=${ev.timeToFavorableMin >= 0 ? ev.timeToFavorableMin.toFixed(1) + "min" : "never"} (need ${(input.slPct * 0.3).toFixed(2)}%price = 0.3x SL) — entry ${ev.timeToFavorableMin >= 0 ? "DID go favorable immediately" : "did NOT go favorable immediately"}` ,
+          `sl_forward: slTag=${ev.slTag} forward=${ev.forwardCandles} candles reversed=${ev.timeToReversalMin >= 0 ? ev.timeToReversalMin.toFixed(1) + "min to entry" : "never"} toTP=${ev.timeToTpAfterSlMin >= 0 ? ev.timeToTpAfterSlMin.toFixed(1) + "min" : "never"}` ,
           `noise_check: avg candle range ${ev.noisePct.toFixed(2)}% vs sl ${input.slPct.toFixed(2)}% — per-candle noise is ${input.slPct > 0 ? (ev.noisePct / input.slPct).toFixed(2) : "0"}x the stop`,
           `path_check: ${ev.candles} candles over ${ev.durMin.toFixed(2)}min${ev.covered ? ", window fully covered" : ", window PARTIALLY covered (data missing near entry)"}`,
         ]
@@ -469,12 +554,20 @@ export async function autopsyClosedTrade(row: {
     } catch {
       // không lấy được nến — mổ trên entry/outcome thôi
     }
-    const ev = { ...computeEvidence(ks, input), covered };
+    const baseEv = { ...computeEvidence(ks, input), covered };
+    let fwdKs: Kline[] = [];
+    try {
+      const fwdEnd = input.exitTime + 10 * tfMin * 60_000;
+      const allFwd = await fetchKlinesDirect(input.symbol, input.interval, 20, { endTime: fwdEnd });
+      fwdKs = allFwd.filter((k) => k.t > input.exitTime);
+    } catch {}
+    const fwd = computeForwardTag(fwdKs, input, baseEv);
+    const ev = { ...baseEv, ...fwd };
     const { system, user } = autopsyPrompt(input, ev);
     const call = await autopsyLlmCall(url, model, system, user);
     if (!call) {
       console.warn(`[autopsy] ${input.symbol} ${input.interval} — LLM no reply, rule-based fallback autopsy`);
-      const pnl = (row as any)?.pnl ?? (input as any)?.pnl ?? 0;
+      const pnl = (row as any)?.pnlPct ?? (input as any)?.pnlPct ?? 0;
       const fallback: any = { outcome: pnl >= 0 ? "win" : "loss", tag: "llm-unavailable-rule-based", lesson: `Rule-based fallback: ${input.side} ${input.symbol} ${input.interval} closed pnl ${Number(pnl).toFixed(2)}. No LLM reply, using outcome/evidence only.`, confidence: 0.4, source: "rule-based-fallback" };
       await db.autoTrade.update({ where: { id: input.id }, data: { autopsy: JSON.stringify(fallback) } });
       return fallback;
