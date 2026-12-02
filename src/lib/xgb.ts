@@ -493,6 +493,10 @@ export interface TradeLesson {
   side: "LONG" | "SHORT";
   /** realized ROI % — >0 win, <0 lose */
   pnl: number;
+  /** max favorable excursion % (positive magnitude) — optional, for MFE/MAE lesson */
+  mfePct?: number;
+  /** max adverse excursion % (positive magnitude) — optional */
+  maePct?: number;
 }
 
 const ITV_MS: Record<string, number> = {
@@ -549,7 +553,18 @@ export function tradeLessonsToSamples(
     const feats = featuresAt(klines, j, ctx);
     if (!feats) { skipFeats++; continue; }
     const win = tr.pnl > 0;
-    const y = tr.side === "LONG" ? (win ? 1 : 0) : win ? 0 : 1;
+    // MFE/MAE LESSON (patch 4): win/lose alone lies when SL wick kills a right-direction trade.
+    // If MFE > MAE, direction was right even if pnl<0 (SL too tight) -> label by direction, not by pnl.
+    // LONG: direction up -> 1, SHORT: direction down -> 0. No MFE/MAE -> fallback to win/lose.
+    let y: number;
+    const mfe = typeof tr.mfePct === "number" ? tr.mfePct : NaN;
+    const mae = typeof tr.maePct === "number" ? tr.maePct : NaN;
+    if (Number.isFinite(mfe) && Number.isFinite(mae)) {
+      const dirRight = mfe > mae;
+      y = tr.side === "LONG" ? (dirRight ? 1 : 0) : dirRight ? 0 : 1;
+    } else {
+      y = tr.side === "LONG" ? (win ? 1 : 0) : win ? 0 : 1;
+    }
     out.push({ feats, y, win });
   }
   if (trades.length > 0 && (skipPnl0 + skipWarmup + skipFeats + skipOutside) > 0) console.log(`[xgb] lessons ${interval} in=${trades.length} ok=${out.length} skip pnl0=${skipPnl0} outside=${skipOutside} warmup=${skipWarmup} feats=${skipFeats}`);
@@ -1093,6 +1108,8 @@ export async function runXgb(
   const trainY = ds.y.slice(0, trainEnd);
   const valRows = ds.rows.slice(split);
   const valY = ds.y.slice(split);
+  // NOTE: Patch 3 REVERTED — splitting val 66 -> 33+33 made AUC 0.635 -> 0.445 and Platt on 33 rows overconfident (prob 0.014).
+  // With only ~195 samples, double-dip is less harmful than tiny split. Revisit split when samples >= 500 (1000+ klines).
 
   // trade-history lessons — real win/lose outcomes from THIS strategy's own
   // closed trades, repeated ×LESSON_WEIGHT inside the TRAIN split only (the
