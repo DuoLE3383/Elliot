@@ -140,6 +140,30 @@ export function computeRegime(klines: Array<Kline>): string {
   return "range";
 }
 
+/**
+ * (0.5.85b) BTC trend filter — LONG khi trend_down bị chặn (0.3.4, giữ nguyên).
+ * SHORT khi BTC trend_up: CHỈ block khi chính alt cũng đang đi lên (nến đóng
+ * cuối cùng là nến dương → SHORT = đuổi ngược động lượng). Nếu alt tự đi xuống
+ * (prev=with) → PASS — đó là cell tốt nhất của SHORT: measure 1d 02/12 (n=73
+ * entry thật) cho trend_up·SHORT·prev=with WR 91% avg +1.73%/lệnh, trong khi
+ * prev=against chỉ WR 43% avg −5.20%/lệnh. Một-cắt-đừng (0.5.85) sẽ giết nhầm
+ * cell WR 91% đó.
+ * prevBarUp null/undefined (không có nến alt) → PASS — fail-open: gate không
+ * giết engine. range / chop / unknown → không chặn.
+ * Pure function — test ở tests/regime-guard.test.mts.
+ */
+export function regimeBlocksSide(
+  bias: "LONG" | "SHORT",
+  regime: string,
+  /** true = nến ĐÃ ĐÓNG cuối của alt đi lên (đuổi SHORT ngược động lượng);
+   *  false = alt tự đi xuống; null/undefined = không biết → fail-open. */
+  prevBarUp?: boolean | null,
+): boolean {
+  if (regime === "trend_down") return bias === "LONG";
+  if (regime === "trend_up" && bias === "SHORT") return prevBarUp === true;
+  return false;
+}
+
 export function computeEvidence(klines: Kline[], input: AutopsyTradeInput): AutopsyEvidence {
   const long = input.side !== "SHORT";
   const entry = input.entryPrice > 0 ? input.entryPrice : klines[0]?.o ?? 0;

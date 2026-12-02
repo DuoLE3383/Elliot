@@ -68,7 +68,7 @@ import {
 } from "./autotrade";
 import { sessionOf, sessionOverlap, sessionStats } from "./market";
 import { readAutoState, serialize } from "./autostate";
-import { autopsyBackfill, autopsyClosedTrade, autopsyGate, computeRegime, recentAutopsyLessons, recentFlipLessons } from "./autopsy";
+import { autopsyBackfill, autopsyClosedTrade, autopsyGate, computeRegime, recentAutopsyLessons, recentFlipLessons, regimeBlocksSide } from "./autopsy";
 import { aliasFuturesSymbol, type EngineSettings, type Ticker } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
 import { atrLevelsAtEntry, dynLevelsAtEntry } from "./indicators";
@@ -2011,6 +2011,38 @@ async function cycleTick(): Promise<void> {
           return;
         }
       } catch (e) { console.log(`[engine] BTC trend filter error ${best.symbol} - fail-open`, e); }
+    }
+    // 2.4a2b) BTC TREND FILTER — cánh SHORT (0.5.85b), ĐIỀU KIỆN theo động lượng
+    // của chính alt. Failure mode thật từ vận hành: "thị trường đi lên mà bot
+    // toàn SHORT rồi SL" — nhưng measure 1d 02/12 (n=73) cho thấy trọn cell
+    // trend_up·SHORT không phải là máu: prev=with (alt tự rơi) WR 91% avg
+    // +1.73%, chỉ prev=against (alt đang nổ lên mà vẫn đuổi SHORT) là WR 43%
+    // avg −5.20%. Vậy BTC trend_up là điều kiện CẦN chứ chưa ĐỦ: block chỉ khi
+    // NẾN ĐÃ ĐÓNG cuối của alt cũng là nến dương (đuổi ngược động lượng).
+    // BTCUSDT tự nó bỏ qua; tắt bằng params BTC_TREND_SHORT_BLOCK=0. Nến alt
+    // không lấy được → fail-open PASS (gate không được giết engine).
+    if (best.bias === "SHORT" && best.symbol !== "BTCUSDT" && String(pval("BTC_TREND_SHORT_BLOCK", "1")) !== "0") {
+      try {
+        const btcKl = await fetchKlinesDirect("BTCUSDT", best.interval, 30);
+        const btcRegime = computeRegime(btcKl);
+        if (btcRegime === "trend_up") {
+          // Nến ĐÃ ĐÓNG cuối cùng của alt (bỏ nến đang chạy): dương = alt đi lên.
+          let prevBarUp: boolean | null = null;
+          try {
+            const altKl = await fetchKlinesDirect(best.symbol, best.interval, 3);
+            const lastClosed = altKl.length >= 2 ? altKl[altKl.length - 2] : altKl[altKl.length - 1];
+            if (lastClosed && lastClosed.o > 0) prevBarUp = lastClosed.c > lastClosed.o;
+          } catch { prevBarUp = null; }
+          if (regimeBlocksSide("SHORT", btcRegime, prevBarUp)) {
+            const msg = `🚫 BTC TREND BLOCK — ${best.symbol} ${best.interval} SHORT\nBTC ${best.interval} regime=trend_up (SMA10 > SMA20, slope > +0.15%) VÀ nến đóng cuối của ${best.symbol} đi LÊN — lệnh SHORT này đuổi ngược động lượng cả BTC lẫn chính coin.\n➡️ Next: chờ ${best.symbol} đóng nến đi xuống (hoặc BTC rời trend_up) rồi SHORT lại.\n🔓 Resume when: BTC không còn trend_up, hoặc nến đóng cuối của coin đi xuống.`;
+            console.log(`[engine] BTC TREND BLOCK SHORT ${best.symbol} ${best.interval} - BTC ${best.interval} trend_up + alt lastClosed ${prevBarUp ? "UP" : "?"}`);
+            v.lastCycleStatus = `BTC TREND BLOCK SHORT ${best.symbol} — BTC ${best.interval} trend_up + alt going up`;
+            v.lastGateBlock = { symbol: best.symbol, interval: best.interval, side: "SHORT", score: best.score, gate: "B", gateName: "BtcTrend", reason: `BTC ${best.interval} trend_up + alt prev bar up`, at: Date.now() };
+            if (tgReady() && !tgMuted("veto")) void tgSendMessage(msg, "HTML", { dedupeKey: `btc-block-short:${best.symbol}:${best.interval}:${new Date().toISOString().slice(0, 10)}` });
+            return;
+          }
+        }
+      } catch (e) { console.log(`[engine] BTC trend filter (SHORT) error ${best.symbol} - fail-open`, e); }
     }
     // 2.4b) WYCKOFF GATE (0.2.96) — cổng cấu trúc cho lệnh LONG book B. Port ĐÚNG
     // ngưỡng đã walk-forward verify trên nến ngày crypto (07/11): LONG chỉ vào
