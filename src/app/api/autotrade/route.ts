@@ -267,7 +267,9 @@ if (body.action !== "close") {
   // của engine (claim-first + clamp thanh lý C1 + settle). Trước đây khối này
   // nhân bản logic đóng của engine (kể cả bug C1) và settle/update theo thứ tự
   // riêng — hai đường có thể đóng trùng một lệnh.
-  const closed = await closeTradeDirect(id, exitPrice, exitKind);
+  const rawId = String(id ?? "");
+  const cleanId = rawId.startsWith("B-") ? rawId.slice(2) : rawId.startsWith("A-") || rawId.startsWith("C-") || rawId.startsWith("D-") ? rawId : rawId;
+  const closed = await closeTradeDirect(cleanId, exitPrice, exitKind);
   if (!closed) return NextResponse.json({ error: "already closed" }, { status: 409 });
   void autopsyClosedTrade({ ...closed, status: "closed" } as any);
   return NextResponse.json({ trade: closed });

@@ -2,6 +2,7 @@
 
 export interface OpenPositionItem {
   id?: string;
+  book?: string;
   symbol: string;
   side?: string;
   timeframe?: string;

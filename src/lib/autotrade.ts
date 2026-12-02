@@ -1095,7 +1095,8 @@ export async function openAutoTrade(payload: {
 
 export async function closeAutoTrade(id: string, exitPrice: number, exitKind: string): Promise<AutoTradeRow | null> {
   try {
-    const res = await fetch("/api/autotrade", {
+    const book = String(id ?? "").startsWith("D-") ? "liquid" : String(id ?? "").startsWith("A-") ? "vulcan" : String(id ?? "").startsWith("C-") ? "wyckoff" : "autotrade";
+    const res = await fetch(`/api/${book}`, {
       method: "PATCH",
       headers: jsonHeaders,
       body: JSON.stringify({ action: "close", id, exitPrice, exitKind }),

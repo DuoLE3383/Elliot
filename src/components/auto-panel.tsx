@@ -37,6 +37,7 @@ function OpenPositionsModalLauncher(props: any) {
     }
     return {
       id: o.id,
+      book: (o as any).book ?? (String(o.id ?? "").startsWith("A-") ? "A" : String(o.id ?? "").startsWith("C-") ? "C" : String(o.id ?? "").startsWith("D-") ? "D" : "B"),
       symbol: o.symbol,
       side: o.side,
       timeframe: o.interval,
