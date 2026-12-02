@@ -1,8 +1,8 @@
 "use client";
 
-// ─── Dải 4 chỉ số đầu trang /auto ────────────────────────────────────────────
-// Balance · Total PnL · Total ROI · Win rate. Một nguồn: /api/capital.
-// DRY: pool giấy ABCD. LIVE: số dư ví Binance Futures, PnL/ROI tính từ lúc START.
+// ─── Dai 4 only so dau trang /auto ────────────────────────────────────────────
+// Balance · Total PnL · Total ROI · Win rate. Mot nguon: /api/capital.
+// DRY: pool giay ABCD. LIVE: so du vi Binance Futures, PnL/ROI compute tu luc START.
 
 import { useEffect, useState } from "react";
 
@@ -24,7 +24,7 @@ export interface CapBody {
   note?: string;
 }
 
-/** Lấy số liệu vốn theo chế độ; làm mới mỗi 60 giây. */
+/** Lay so lieu von theo che do; lam new each 60 giay. */
 export function useCapital(mode: "dry" | "live"): CapBody | null {
   const [result, setResult] = useState<{ mode: "dry" | "live"; cap: CapBody } | null>(null);
   useEffect(() => {
@@ -34,7 +34,7 @@ export function useCapital(mode: "dry" | "live"): CapBody | null {
         const r = await fetch(`/api/capital?mode=${mode}`, { cache: "no-store" });
         if (r.ok && alive) setResult({ mode, cap: (await r.json()) as CapBody });
       } catch {
-        /* giữ số cũ */
+        /* giu so old */
       }
     };
     const initial = window.setTimeout(() => void pull(), 0);

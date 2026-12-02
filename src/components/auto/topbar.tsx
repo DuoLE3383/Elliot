@@ -1,10 +1,10 @@
 "use client";
 
-// ─── AutoTopbar (v0.3.12) — header trên của /auto redesign ────────────────────
-// Theo mockup: pill "Binance API ✓ Connected" (click mở/đóng thẻ cấu hình
-// BinanceApiCard ngay dưới), nhóm Mode LIVE / DRY-RUN, pill Session Asia,
-// nút START ALL (gradient xanh) / STOP ALL (gradient đỏ), chuông thông báo.
-// Trạng thái Binance + LIVE lấy từ /api/binance-keys + /api/engine (poll 15s).
+// ─── AutoTopbar (v0.3.12) — header above of /auto redesign ────────────────────
+// Theo mockup: pill "Binance API ✓ Connected" (click open/close the cau hinh
+// BinanceApiCard ngay below), nhom Mode LIVE / DRY-RUN, pill Session Asia,
+// nut START ALL (gradient xanh) / STOP ALL (gradient do), chuong thong bao.
+// Trang thai Binance + LIVE fetch tu /api/binance-keys + /api/engine (poll 15s).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -18,17 +18,17 @@ interface BinanceStatus {
 }
 
 interface Props {
-  /** engine live flag (LIVE thật) */
+  /** engine live flag (LIVE that) */
   liveOn: boolean;
-  /** book B dry-run đang chạy? (DRY-RUN pill sáng khi cfg.on) */
+  /** book B dry-run in progress chay? (DRY-RUN pill sang when cfg.on) */
   dryOn: boolean;
-  /** breadth Wyckoff — hiển thị cạnh session khi có */
+  /** breadth Wyckoff — hien thi canh session when has */
   breadth: number | null;
-  /** số cảnh báo đang có (vd lệnh đang mở) — badge chuông, 0 = ẩn */
+  /** so canh bao in progress has (vd trade in progress open) — badge chuong, 0 = an */
   notifCount?: number;
   onStartAll: () => void;
   onStopAll: () => void;
-  /** mở/đóng thẻ cấu hình Binance API bên dưới */
+  /** open/close the cau hinh Binance API ben below */
   onToggleApiCard: () => void;
   apiCardOpen: boolean;
 }
@@ -43,7 +43,7 @@ export function AutoTopbar({ liveOn, dryOn, breadth, notifCount = 0, onStartAll,
       const res = await fetch("/api/binance-keys", { cache: "no-store" });
       if (res.ok) setBinance((await res.json()) as BinanceStatus);
     } catch {
-      /* giữ cũ */
+      /* giu old */
     }
   }, []);
 
@@ -76,7 +76,7 @@ export function AutoTopbar({ liveOn, dryOn, breadth, notifCount = 0, onStartAll,
   return (
     <header className="sticky top-9 z-30 border-b border-[#1e2d4d]/70 bg-[#060a14]/90 backdrop-blur">
       <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:px-5">
-        {/* mobile: back + tên gọn */}
+        {/* mobile: back + ten gon */}
         <Button
           size="sm"
           variant="outline"
@@ -92,7 +92,7 @@ export function AutoTopbar({ liveOn, dryOn, breadth, notifCount = 0, onStartAll,
           <p className="text-[10px] leading-tight text-zinc-500">Four strategies — one engine</p>
         </div>
 
-        {/* pill Binance API — mở thẻ cấu hình */}
+        {/* pill Binance API — open the cau hinh */}
         <button
           type="button"
           onClick={onToggleApiCard}
@@ -121,7 +121,7 @@ export function AutoTopbar({ liveOn, dryOn, breadth, notifCount = 0, onStartAll,
 
         <span className="hidden h-7 w-px bg-[#1e2d4d] sm:block" aria-hidden />
 
-        {/* Mode: LIVE / DRY-RUN — nhóm card có viền như mockup */}
+        {/* Mode: LIVE / DRY-RUN — nhom card has vien nhu mockup */}
         <div className="flex items-center gap-1.5 rounded-xl border border-[#24365c] bg-[#0b1424] px-2 py-1.5">
           <span className="hidden text-[10px] font-semibold uppercase tracking-wide text-zinc-500 sm:block">Mode</span>
           <span
@@ -178,7 +178,7 @@ export function AutoTopbar({ liveOn, dryOn, breadth, notifCount = 0, onStartAll,
           </Button>
         </div>
 
-        {/* chuông — trạng thái telegram/engine */}
+        {/* chuong — trang thai telegram/engine */}
         <span
           className="relative hidden h-9 w-9 items-center justify-center rounded-xl border border-[#24365c] bg-[#0b1424] text-zinc-400 sm:flex"
           title="Telegram notifications — configure in the More tab"

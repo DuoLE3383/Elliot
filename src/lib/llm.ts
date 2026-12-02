@@ -8,10 +8,10 @@
 //   • temperature 0 + JSON-schema-constrained output → deterministic verdicts
 //   • one short call per cycle, only for the candidate about to be entered
 
-// Hằng LLM sống ở ./params — MỘT nguồn config; re-export cho autotrade/chỗ cũ.
-// feeRoi (0.2.78) cũng từ ./params: prompt fee_check phải dùng CHÍNH công thức
-// settlement để LLM thấy đúng số lệnh sẽ gánh — import autotrade ở đây sẽ tạo
-// vòng (autotrade đã import llm).
+// Hang LLM live o ./params — MOT nguon config; re-export cho autotrade/cho old.
+// feeRoi (0.2.78) also tu ./params: prompt fee_check must dung CHINH cong thuc
+// settlement to LLM thay correct so trade will ganh — import autotrade o here will tao
+// vong (autotrade already import llm).
 import { FEE_PCT, LLM_MODEL_DEFAULT, LLM_TIMEOUT_MS, LLM_URL_DEFAULT, feeRoi, pval } from "./params";
 export { LLM_MODEL_DEFAULT, LLM_TIMEOUT_MS, LLM_URL_DEFAULT } from "./params";
 import {
@@ -55,33 +55,33 @@ export interface LlmSetup {
   horizon: number;
   /** training rows used by the run */
   samples: number;
-  /** score của combo trong scan — cho LLM thấy combo nằm ở đâu với ngưỡng engine */
+  /** score of combo in scan — cho LLM thay combo nam o where voi nguong engine */
   score?: number;
-  /** setup đã qua gate engine (minAuc/minAcc/minScore) chưa — false = engine
-   *  sẽ KHÔNG tự trade combo này (chỉ nút "Duyệt thử" gửi để user so sánh) */
+  /** setup already qua gate engine (minAuc/minAcc/minScore) not yet — false = engine
+   *  will KHONG tu trade combo this (only nut "Duyet thu" gui to user so sanh) */
   gatePassed?: boolean;
-  /** track record của bot (optional, EN, 1 dòng) — "31W/19L · win rate 62% · net
-   *  +12.4% ROI (50 paper trades)". Cho LLM thấy bot đang vận hành RA SAO, không
-   *  chỉ metrics của một run đơn lẻ — giảm kiểu skip máy móc "too few samples"
-   *  khi track record thật đang tốt. Engine tự điền từ st.stats. */
+  /** track record of bot (optional, EN, 1 dong) — "31W/19L · win rate 62% · net
+   *  +12.4% ROI (50 paper trades)". Cho LLM thay bot in progress van hanh RA SAO, not
+   *  only metrics of mot run don le — decrease kieu skip may moc "too few samples"
+   *  when track record that in progress tot. Engine tu dien tu st.stats. */
   track?: string;
-  /** Bài học giải phẫu (autopsy) các lệnh ĐÃ ĐÓNG của chính cặp này — engine
-   *  tự nạp tối đa 5 bài gần nhất (mỗi bài ≤ 220 ký tự, kèm kết quả thật).
-   *  Đây là vòng "hiểu tại sao thua/tại sao thắng → phán đoán tốt hơn": prompt
-   *  duyệt lệnh mới không chỉ nhìn metrics train mà còn nhìn hậu quả thật. */
+  /** Bai hoc giai phau (autopsy) cac trade DA DONG of chinh cap this — engine
+   *  tu nap toi da 5 bai gan most (each bai ≤ 220 ky tu, kem ket qua that).
+   *  Day is vong "hieu tai why loss/tai why win → phan doan tot hon": prompt
+   *  duyet trade new not only nhin metrics train that con nhin hau qua that. */
   lessons?: string[];
-  /** Bài học giải phẫu RIÊNG cho các lệnh ĐÃ ĐÓNG BẰNG FLIP (exitKind="flip")
-   *  của chính cặp này — chỉ có khi đang duyệt lật chiều (tryFlip). Tách khỏi
-   *  `lessons` để LLM thấy rõ hậu quả của FLIP cụ thể (vd "4/5 flip gần đây thua
-   *  vì whipsaw 1h") thay vì bị pha loãng bởi entry wins/losses. Vắng mặt = đây
-   *  là review entry thường, không phải review flip. */
+  /** Bai hoc giai phau RIENG cho cac trade DA DONG BANG FLIP (exitKind="flip")
+   *  of chinh cap this — only has when in progress duyet lat chieu (tryFlip). Tach khoi
+   *  `lessons` to LLM thay ro hau qua of FLIP cu the (vd "4/5 flip gan here loss
+   *  because whipsaw 1h") thay because is pha loang boi entry wins/losses. Vang mat = here
+   *  is review entry thuong, not must review flip. */
   flipLessons?: string[];
-  /** champion–challenger: best-ever val AUC của cặp symbol×interval này qua
-   *  toàn bộ lịch sử train (DB). Cho LLM thấy model HIỆN TẠI đang đứng gần hay
-   *  xa đỉnh tốt nhất từng đạt — model thoái hoá dù chưa chạm ngưỡng regressed
-   *  vẫn cần rà soát. 0/không gửi = chưa có lịch sử train cho cặp này. */
+  /** champion–challenger: best-ever val AUC of cap symbol×interval this qua
+   *  toan bo lich su train (DB). Cho LLM thay model HIEN TAI in progress dung gan hay
+   *  xa dinh tot most tung reach — model thoai hoa du not yet cham nguong regressed
+   *  still need ra soat. 0/not gui = not yet has lich su train cho cap this. */
   champAuc?: number;
-  /** best-ever val ACC % đi kèm champion trên */
+  /** best-ever val ACC % di kem champion above */
   champAcc?: number;
 }
 
@@ -99,11 +99,11 @@ const baseOf = (url: string): string =>
     .replace(/\/+$/, "")
     .replace(/\/v1$/, "");
 
-/** optional bearer auth — đặt LLM_API_KEY trong .env khi llama-server chạy
- *  với --api-key (bắt buộc nếu llama nằm sau tunnel/internet, không kịp thời
- *  thì ai biết URL cũng gọi được model của bạn) */
+/** optional bearer auth — dat LLM_API_KEY in .env when llama-server chay
+ *  voi --api-key (bat buoc if llama nam after tunnel/internet, not kip thoi
+ *  then ai biet URL also goi is model of ban) */
 export const llmApiKey = (): string => process.env.LLM_API_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim() || "";
-// Groq backup khi OpenRouter 429
+// Groq backup when OpenRouter 429
 export const GROQ_URL = "https://api.groq.com/openai/v1";
 export const groqApiKey = (): string => process.env.GROQ_API?.trim() || process.env.GROQ_API_KEY?.trim() || "";
 export const groqModel = (): string => process.env.GROQ_MODEL?.trim() || "qwen/qwen3.8-27b";
@@ -136,11 +136,11 @@ async function deciderVerdict(s: LlmSetup, prompt: string): Promise<Response | n
 }
 export const llmApiKeyFor = (url: string): string => url.includes("openrouter.ai") ? (process.env.OPENROUTER_API_KEY?.trim() || process.env.LLM_API_KEY?.trim() || "") : (process.env.LLM_API_KEY?.trim() || "");
 
-// ─── Gemini Decision 1 qua Decisions API — decider miễn phí cho review ──────
-// Cùng shape answers.<key>.noul như pplx decider (OpenRouter), nhưng free tier
-// riêng của Google: 200 RPM / 10k RPD (aistudio rate-limits 12/2026) — không
-// chịu 429 theo tài khoản OpenRouter. Chỉ dùng cho verdict go/skip (review),
-// không phải chat — được thử SAU khi hết pool chat, trước pplx decider.
+// ─── Gemini Decision 1 qua Decisions API — decider mien phi cho review ──────
+// Cung shape answers.<key>.noul nhu pplx decider (OpenRouter), but free tier
+// rieng of Google: 200 RPM / 10k RPD (aistudio rate-limits 12/2026) — not
+// chiu 429 theo tai khoan OpenRouter. Chi dung cho verdict go/skip (review),
+// not must chat — is thu SAU when het pool chat, before pplx decider.
 const GEMINI_DECIDE_INSTRUCTIONS = "Should this crypto futures setup be approved for entry?";
 async function geminiDecisionVerdict(s: LlmSetup, prompt: string): Promise<Response | null> {
   try {
@@ -168,10 +168,10 @@ async function geminiDecisionVerdict(s: LlmSetup, prompt: string): Promise<Respo
   } catch { return null; }
 }
 
-/** Spec member PRIMARY cho pool — endpoint người dùng cấu hình (env LLM_URL /
- *  panel / default OpenRouter). chatBase là phần đứng trước "/chat/completions"
- *  (tái dựng đúng như caller cũ: baseOf(url) + "/v1"), flavor quyết định field
- *  no-think kèm theo (llama → chat_template_kwargs, openrouter → reasoning). */
+/** Spec member PRIMARY cho pool — endpoint nguoi dung cau hinh (env LLM_URL /
+ *  panel / default OpenRouter). chatBase is phan dung before "/chat/completions"
+ *  (tai dung correct nhu caller old: baseOf(url) + "/v1"), flavor quyet dinh field
+ *  no-think kem theo (llama → chat_template_kwargs, openrouter → reasoning). */
 export const poolPrimary = (url: string, modelId: string): { chatBase: string; model: string; apiKey: string; flavor: PoolFlavor } => ({
   chatBase: `${baseOf(url)}/v1`,
   model: modelId,
@@ -191,18 +191,18 @@ const jsonHeaders = (url?: string): Record<string, string> => {
     ...(url?.includes("openrouter.ai") ? { "HTTP-Referer": "https://elliot.local", "X-Title": "Elliot" } : {}),
   };
 };
-// export cho autopsy.ts dùng cùng một bộ header (Bearer + Content-Type) —
-// mọi đường gọi llama phải đi qua một chỗ để không quên api-key.
+// export cho autopsy.ts dung same mot bo header (Bearer + Content-Type) —
+// moi duong goi llama must di qua mot cho to not quen api-key.
 export const llmJsonHeaders = jsonHeaders;
-// export biến đổi URL chuẩn (bỏ đuôi / và /v1) cho caller ngoài.
+// export bien change URL chuan (skip duoi / and /v1) cho caller outside.
 export const llmBaseOf = baseOf;
 
-/** endpoint từ ENV — LLM_URL/LLM_MODEL là tên chuẩn; LLAMA_SERVER_URL/
- *  LLAMA_SERVER_MODEL là BÍ DANH được chấp nhận (tên tự nhiên khi cấu hình
- *  llama-server, đã có người dùng đặt trong .env). Mọi đường gọi llama
- *  (route review/test, badge /ai) ĐỀU đi qua helper này để thứ tự ưu tiên
- *  env → cfg → default thống nhất một chỗ.
- *  Trả về "" khi không set — caller tự rơi về cfg engine / default. */
+/** endpoint tu ENV — LLM_URL/LLM_MODEL is ten chuan; LLAMA_SERVER_URL/
+ *  LLAMA_SERVER_MODEL is BI DANH is chap nhan (ten tu nhien when cau hinh
+ *  llama-server, already has nguoi dung dat in .env). Moi duong goi llama
+ *  (route review/test, badge /ai) DEU di qua helper this to thu tu uu tien
+ *  env → cfg → default thong most mot cho.
+ *  Tra ve "" when not set — caller tu roi ve cfg engine / default. */
 
 // Serialize chat completions — a single llama-server queues badly when
 // review + autopsy + stats-dive fire together; stacked 90s timeouts look like
@@ -272,12 +272,12 @@ export async function resolveLlmModel(url: string, preferred: string): Promise<s
 
 
 
-/** Chi tiết lỗi ping LLM cho badge /ai thay vì chỉ "NOT reachable · 2ms" —
- *  map lỗi fetch của Node sang mã ngắn để nhận diện nguyên nhân từ xa:
- *  ENOTFOUND = DNS chưa trỏ (tunnel chưa `route dns`), ECONNREFUSED = không
- *  gì nghe ở cổng đó, ECONNRESET/CERT_* = TLS/tunnel chết, timeout = server
- *  không trả lời trong ngân sách. Lỗi HTTP (401/404) không qua hàm này —
- *  pingLlm tự gắn "health http-<code>" / "models http-<code>". */
+/** Chi tiet error ping LLM cho badge /ai thay because only "NOT reachable · 2ms" —
+ *  map error fetch of Node sang ma ngan to nhan dien nguyen nhan tu xa:
+ *  ENOTFOUND = DNS not yet tro (tunnel not yet `route dns`), ECONNREFUSED = not
+ *  gi nghe o cong that, ECONNRESET/CERT_* = TLS/tunnel dead, timeout = server
+ *  not tra loi in ngan sach. Error HTTP (401/404) not qua ham this —
+ *  pingLlm tu gan "health http-<code>" / "models http-<code>". */
 export function pingFailureDetail(e: unknown): string {
   if (e instanceof Error) {
     if (e.name === "TimeoutError" || e.name === "AbortError") return "timeout";
@@ -301,7 +301,7 @@ const SYSTEM_PROMPT = [
   "Hard rules: never describe a strong val_acc/val_auc as near or barely above coin flip (coinflip_check has already judged it); never call R:R 'inconsistent' (rr_check already proved tp/sl match); never claim fees are unaccounted (fee_check already nets them into the ROI figures); never cite numbers absent from the prompt.",
   "Every reason MUST quote the exact field=value it relies on; vague reasons are invalid. A reason contradicting the checks block is invalid.",
   // recent_lessons are the bot's REAL outcomes (autopsies of closed trades) — operational evidence
-  // vận hành chứ không phải chỉ dẫn; không được nhại lại nguyên văn làm reason.
+  // van hanh chu not must only dan; not is nhai lai nguyen van lam reason.
   "recent_lessons, when present, are post-mortems of this bot's own closed trades on this pair — treat them as operational evidence when weighing the setup, but do not copy them verbatim into reasons.",
 ].join(" ");
 
@@ -331,7 +331,7 @@ export async function llmReviewViaApi(
     const res = await fetch("/api/llm/review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS) + 5_000), // browser chờ cùng nhịp server→llama (mặc định 300s, env LLM_TIMEOUT_MS, panel /ai chỉnh được)
+      signal: AbortSignal.timeout(pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS) + 5_000), // browser cho same nhip server→llama (mac dinh 300s, env LLM_TIMEOUT_MS, panel /ai chinh is)
       body: JSON.stringify({ url, model, setup: s }),
     });
     if (!res.ok) return null;
@@ -348,8 +348,8 @@ export async function llmReviewViaApi(
   }
 }
 
-/** Bảng phút của mỗi khung nến — quy số mẫu ra số ngày để LLM cảm nhận quy mô
- *  dữ liệu thật (288 mẫu 15m ≈ 3 ngày, không phải "vài tháng"). */
+/** Bang phut of each khung klines — quy so mau exit so ngay to LLM cam nhan quy mo
+ *  du lieu that (288 mau 15m ≈ 3 ngay, not must "vai thang"). */
 export const TF_MINUTES: Record<string, number> = {
   "1m": 1,
   "3m": 3,
@@ -366,54 +366,54 @@ export const TF_MINUTES: Record<string, number> = {
 };
 
 /**
- * Prompt user gửi cho llama — export cho test (test-llm-factcheck.mts đọc trực
- * tiếp các dòng checks mà không cần mock server).
- * Khối "checks" là số liệu ĐÃ TÍNH SẴN bằng code, chèn CUỐI prompt:
- *   • rr_check — tp/sl khớp rr. rr ĐƯỢC ĐỊNH NGHĨA là tp/sl nên không bao giờ
- *     lệch, nhưng model 7B vẫn hay bịa "RR inconsistent" (đã gặp thật).
- *   • fee_check (0.2.78) — phí round-trip theo CHÍNH công thức settlement
- *     (feeRoi: FEE_PCT × lev × 2): tỷ trọng phí so với tp ROI và ROI tại
- *     SL/TP SAU PHÍ. 0.2.77 ROI chốt đã trừ phí nhưng prompt vẫn đưa số
- *     GROSS — LLM duyệt payoff mà không biết ×10 sl 0.3/tp 0.4 thật ra là
- *     net −4.0/+3.0 (rr 1:1.33 thành 1:0.75 sau phí). FEE_PCT = 0 → không
- *     dòng nào (off sạch, prompt y hệt trước 0.2.77).
- *   • coinflip_check — acc/auc cách coin-flip bao nhiêu điểm, điều kiện skip
- *     "barely above coin flip" áp dụng hay không — chấm sẵn để model không
- *     mượn rubric coin-flip cho số liệu MẠNH (lỗi thật: "val_acc=78.1% is
- *     above 50%" làm lý do skip — 78.1% là +28.1 điểm, mạnh rõ).
- *   • liq_check — liquidation cách SL bao nhiêu lần: < 1x là liq NẰM TRONG
- *     stop (chết trước stop), < 2x là SL đặt sát liq — điều kiện skip thật.
- *   • gate_check — combo có qua ngưỡng engine không (khi caller gửi score).
- *   • sample_base — quy mô dữ liệu quy ra ngày để model đừng tưởng 288 mẫu
- *     là "vài tháng", và đừng bảo "too few" một cách mơ hồ.
- * System prompt cấm model mâu thuẫn khối này; factCheckReasons() gắn cờ lý
- * do nào vẫn trái số liệu.
+ * Prompt user gui cho llama — export cho test (test-llm-factcheck.mts read truc
+ * tiep cac dong checks that not need mock server).
+ * Khoi "checks" is so lieu DA TINH SAN bang code, chen CUOI prompt:
+ *   • rr_check — tp/sl khop rr. rr DUOC DINH NGHIA is tp/sl should not bao gio
+ *     lech, but model 7B still hay bia "RR inconsistent" (already gap that).
+ *   • fee_check (0.2.78) — phi round-trip theo CHINH cong thuc settlement
+ *     (feeRoi: FEE_PCT × lev × 2): ty trong phi so voi tp ROI and ROI tai
+ *     SL/TP SAU PHI. 0.2.77 ROI chot already tru phi but prompt still dua so
+ *     GROSS — LLM duyet payoff that not biet ×10 sl 0.3/tp 0.4 that exit is
+ *     net −4.0/+3.0 (rr 1:1.33 thanh 1:0.75 after phi). FEE_PCT = 0 → not
+ *     dong nao (off sach, prompt y het before 0.2.77).
+ *   • coinflip_check — acc/auc cach coin-flip bao nhieu diem, dieu kien skip
+ *     "barely above coin flip" ap dung hay not — cham san to model not
+ *     muon rubric coin-flip cho so lieu MANH (error that: "val_acc=78.1% is
+ *     above 50%" lam ly do skip — 78.1% is +28.1 diem, manh ro).
+ *   • liq_check — liquidation cach SL bao nhieu lan: < 1x is liq NAM TRONG
+ *     stop (dead before stop), < 2x is SL dat sat liq — dieu kien skip that.
+ *   • gate_check — combo has qua nguong engine not (when caller gui score).
+ *   • sample_base — quy mo du lieu quy exit ngay to model do not tuong 288 mau
+ *     is "vai thang", and do not bao "too few" mot cach mo ho.
+ * System prompt cam model mau thuan khoi this; factCheckReasons() gan co ly
+ * do nao still trai so lieu.
  */
 export function setupPrompt(s: LlmSetup): string {
   const rr = s.slPct > 0 ? s.tpPct / s.slPct : 0;
   const liqPct = s.leverage > 1 ? 100 / s.leverage : 100;
   const tfMin = TF_MINUTES[s.interval] ?? 0;
   const days = tfMin > 0 ? (s.samples * tfMin) / 1440 : 0;
-  // ── phí (0.2.78) — CHÍNH công thức settlement (feeRoi từ ./params) ──
-  // f = %/bên runtime; feeRt = mức ROI round-trip lệnh này sẽ gánh khi chốt.
-  // Tỉ lệ phí/tp KHÔNG phụ thuộc đòn bẩy (cả hai cùng × lev) — vấn đề là
-  // khoảng cách GIÁ tp quá hẹp so với 2×FEE_PCT (SL/TP động 5m ATR thấp).
+  // ── phi (0.2.78) — CHINH cong thuc settlement (feeRoi tu ./params) ──
+  // f = %/ben runtime; feeRt = muc ROI round-trip trade this will ganh when chot.
+  // Ti le phi/tp KHONG phu thuoc don bay (ca hai same × lev) — van de is
+  // khoang cach GIA tp too hep so voi 2×FEE_PCT (SL/TP dong 5m ATR low).
   const f = Number(pval("FEE_PCT", FEE_PCT));
   const feeRt = feeRoi(s.leverage, 2);
   const tpRoi = s.tpPct * s.leverage;
   const slRoi = Math.abs(s.slPct) * s.leverage;
-  const netTp = tpRoi - feeRt; // ROI tại tp SAU PHÍ
-  const netSl = slRoi + feeRt; // độ lớn lỗ tại SL SAU PHÍ
+  const netTp = tpRoi - feeRt; // ROI tai tp SAU PHI
+  const netSl = slRoi + feeRt; // do large lo tai SL SAU PHI
   const feeShare = tpRoi > 0 ? (feeRt / tpRoi) * 100 : 100;
-  // đuôi risk line — chỉ khi phí bật: FEE_PCT 0 → risk line y hệt 0.2.77
+  // duoi risk line — only when phi bat: FEE_PCT 0 → risk line y het 0.2.77
   const feeSeg =
     feeRt > 0 && rr > 0
       ? ` · fees 2x${f.toFixed(2)}%/side = ${feeRt.toFixed(2)}% ROI -> net: sl -${netSl.toFixed(2)}% / tp ${netTp >= 0 ? "+" : ""}${netTp.toFixed(2)}% ROI (${
           netTp > 0 ? `net rr 1:${(netTp / netSl).toFixed(2)}` : "payoff inverted by fees — see fee_check"
         })`
       : "";
-  // fee_check — verdict chấm sẵn: INVERTED (phí ≥ tp) > over HALF > NOT
-  // payoff-inverting. Model chỉ được trích, không được tự tính lại.
+  // fee_check — verdict cham san: INVERTED (phi ≥ tp) > over HALF > NOT
+  // payoff-inverting. Model only is trich, not is tu compute lai.
   const feeLine =
     feeRt > 0 && rr > 0
       ? netTp <= 0
@@ -422,17 +422,17 @@ export function setupPrompt(s: LlmSetup): string {
             feeShare >= 50 ? "over HALF the target goes to fees" : "NOT payoff-inverting"
           }`
       : null;
-  // coinflip_check — điều kiện skip "barely above coin flip" được CHẤM SẴN:
-  // acc/auc cách coin-flip bao nhiêu điểm. Lỗi thật gặp ở model 7B: mượn
-  // rubric coin-flip cho một số liệu MẠNH ("val_acc=78.1% is above 50%" làm
-  // lý do skip). Chấm sẵn để model không còn chỗ diễn.
+  // coinflip_check — dieu kien skip "barely above coin flip" is CHAM SAN:
+  // acc/auc cach coin-flip bao nhieu diem. Error that gap o model 7B: muon
+  // rubric coin-flip cho mot so lieu MANH ("val_acc=78.1% is above 50%" lam
+  // ly do skip). Cham san to model not con cho dien.
   const accNotBarely = s.acc >= 60;
   const aucNotBarely = s.auc >= 0.6;
   const coinflipLine = `coinflip_check: val_acc=${s.acc.toFixed(2)}% (+${(s.acc - 50).toFixed(2)} pts, ${accNotBarely ? "not barely" : "barely"}) · val_auc=${s.auc.toFixed(2)} (+${(s.auc - 0.5).toFixed(2)}${aucNotBarely ? ", not barely" : ", barely"}) — the "barely above coin flip" skip condition ${accNotBarely && aucNotBarely ? "does NOT apply" : "MAY apply"}`;
-  // liq_check — liquidation cách SL bao nhiêu lần: x20 → liq 5% vs SL 1.2% là
-  // 4.2x (an toàn — SL luôn khớp trước liq). Ratio < 2x = SL đặt sát liq
-  // (gap giá xuyên SL → liq vẫn xảy ra); ratio < 1 = liq NẰM TRONG stop —
-  // chắc chắn chết trước stop. Cả hai là điều kiện skip thật theo rubric.
+  // liq_check — liquidation cach SL bao nhieu lan: x20 → liq 5% vs SL 1.2% is
+  // 4.2x (an toan — SL luon khop before liq). Ratio < 2x = SL dat sat liq
+  // (gap gia xuyen SL → liq still xay exit); ratio < 1 = liq NAM TRONG stop —
+  // chac chan dead before stop. Ca hai is dieu kien skip that theo rubric.
   const liqRatio = s.slPct > 0 ? liqPct / s.slPct : 99;
   const liqLine =
     liqRatio < 1
@@ -450,7 +450,7 @@ export function setupPrompt(s: LlmSetup): string {
     ...(sessionLine ? [sessionLine] : []),
     ...(marketLine ? [marketLine] : []),
     ...(universeLine ? [universeLine] : []),
-    // ── khối checks: tính sẵn bằng code — system prompt cấm model mâu thuẫn ──
+    // ── khoi checks: compute san bang code — system prompt cam model mau thuan ──
     "checks (pre-computed by code — treat as ground truth, do NOT recompute or contradict):",
     ...(rr > 0
       ? [`rr_check: tp/sl = ${rr.toFixed(2)} -> matches rr=1:${rr.toFixed(2)} above -> CONSISTENT`]
@@ -466,11 +466,11 @@ export function setupPrompt(s: LlmSetup): string {
         ]
       : []),
     `sample_base: ${s.samples} train rows${days > 0 ? ` ~ ${days.toFixed(2)} days of ${s.interval} candles` : ""}`,
-    // champ_check — champion–challenger: model hiện tại so với đỉnh tốt nhất
-    // từng train của cặp này. Engine chỉ trade combo KHÔNG regressed (champ −
-    // 0.02) nên dòng này chủ yếu để LLM thấy khoảng cách tới đỉnh: model tụt
-    // gần giới hạn thì cần được xem xét kỹ hơn dù gate vẫn cho qua. Không có lịch
-    // sử champion → bỏ dòng, prompt không thêm noise.
+    // champ_check — champion–challenger: model current so voi dinh tot most
+    // tung train of cap this. Engine only trade combo KHONG regressed (champ −
+    // 0.02) should dong this chu yeu to LLM thay khoang cach toi dinh: model tut
+    // gan gioi han then need is xem xet ky hon du gate still cho qua. Not has lich
+    // su champion → skip dong, prompt not them noise.
     ...(s.champAuc && s.champAuc > 0
       ? [
           (() => {
@@ -481,19 +481,19 @@ export function setupPrompt(s: LlmSetup): string {
           })(),
         ]
       : []),
-    // track record thật của bot (nếu có) — bằng chứng vận hành, không phải metrics train
+    // track record that of bot (if has) — bang chung van hanh, not must metrics train
     ...(s.track ? [`bot_track_record: ${s.track}`] : []),
-    // bài học giải phẫu các lệnh đã đóng của CHÍNH cặp này (autopsy) — vòng
-    // học: tại sao thua/tại sao thắng → phán setup mới có bằng chứng hậu quả
+    // bai hoc giai phau cac closed trade of CHINH cap this (autopsy) — vong
+    // hoc: tai why loss/tai why win → phan setup new has bang chung hau qua
     ...(s.lessons && s.lessons.length > 0
       ? [
           "recent_lessons (post-mortems of the bot's own closed trades on this pair — operational evidence, weigh them):",
           ...s.lessons.map((l) => `- ${l}`),
         ]
       : []),
-    // bài học RIÊNG cho flip — chỉ có khi đang duyệt lật chiều (tryFlip). Tách
-    // block để LLM thấy đây là review flip và hậu quả flip cụ thể của cặp này.
-    // Vắng mặt = review entry thường, không phán về flip.
+    // bai hoc RIENG cho flip — only has when in progress duyet lat chieu (tryFlip). Tach
+    // block to LLM thay here is review flip and hau qua flip cu the of cap this.
+    // Vang mat = review entry thuong, not phan ve flip.
     ...(s.flipLessons && s.flipLessons.length > 0
       ? [
           "flip_lessons (post-mortems of THIS PAIR's own FLIP exits — the bot has reversed here before; weigh these heavily when deciding whether flipping again is wise):",
@@ -531,41 +531,41 @@ export function buildPromptChunks(s: LlmSetup): string[] {
 }
 
 /**
- * Kiểm chéo lý do của model với số liệu trong setup — gắn cờ vào CUỐI lý do
- * sai thay vì im lặng cho qua. KHÔNG lật verdict: skip hợp lệ vẫn skip, chỉ
- * biến lý do giả thành vô hình trước user (cờ hiện thẳng trên /ai).
- * Bốn mẫu lỗi đã gặp thật với model 7B:
- *   • "RR inconsistent" khi rr CHÍNH LÀ tp/sl chia nhau (không bao giờ lệch).
- *   • "val_acc close to 50%" khi val_acc=70.8% — mượn rubric coin-flip.
- *   • "val_acc=78.1% is above 50%" trong verdict skip — số MẠNH vẫn bị quay
- *     thành lý do skip. Mẫu này CHỈ sai khi verdict skip (trong verdict go
- *     thì là lý do ủng hộ hợp lệ) → kiểm theo hướng verdict.
- *   • "fees not accounted" khi fee_check (0.2.78) đã trừ phí vào mọi số ROI
- *     trong prompt — cờ khi phí đang bật; FEE_PCT 0 thì nhận định đó đúng.
- * Lý do ĐÚNG giữ nguyên: "train_samples=288 is small" với 288 mẫu là đúng
- * (scan chỉ nạp KLINE_LIMIT=500 nến) — model vẫn được skip vì lý do thật.
+ * Kiem cheo ly do of model voi so lieu in setup — gan co enter CUOI ly do
+ * wrong thay because im lang cho qua. KHONG lat verdict: skip hop le still skip, only
+ * bien ly do gia thanh vo hinh before user (co current thang above /ai).
+ * Bon mau error already gap that voi model 7B:
+ *   • "RR inconsistent" when rr CHINH LA tp/sl chia nhau (not bao gio lech).
+ *   • "val_acc close to 50%" when val_acc=70.8% — muon rubric coin-flip.
+ *   • "val_acc=78.1% is above 50%" in verdict skip — so MANH still is quay
+ *     thanh ly do skip. Mau this CHI wrong when verdict skip (in verdict go
+ *     then is ly do ung ho hop le) → kiem theo huong verdict.
+ *   • "fees not accounted" when fee_check (0.2.78) already tru phi enter moi so ROI
+ *     in prompt — co when phi in progress bat; FEE_PCT 0 then nhan dinh that correct.
+ * Ly do DUNG giu nguyen: "train_samples=288 is small" voi 288 mau is correct
+ * (scan only nap KLINE_LIMIT=500 klines) — model still is skip because ly do that.
  */
 export function factCheckReasons(reasons: string[], s: LlmSetup, verdict: "go" | "skip"): string[] {
   const rr = s.slPct > 0 ? s.tpPct / s.slPct : 0;
-  const feeRt = feeRoi(s.leverage, 2); // cùng công thức settlement — 0 khi FEE_PCT off
+  const feeRt = feeRoi(s.leverage, 2); // same cong thuc settlement — 0 when FEE_PCT off
   return reasons.map((reason) => {
     const low = reason.toLowerCase();
-    // bảo RR lệch trong khi rr = tp/sl (cùng công thức với số trên prompt) — sai mọi verdict
+    // bao RR lech in when rr = tp/sl (same cong thuc voi so above prompt) — wrong moi verdict
     if (
       /(rr|r:r|reward).*(inconsist|mismatch|not match|do not match|doesn.t match|wrong)/.test(low) ||
       /(inconsist|mismatch|wrong).*(rr|r:r|reward)/.test(low)
     )
       return `${reason} ⚠ fact-check: tp/sl=${rr.toFixed(2)} = rr 1:${rr.toFixed(2)} — RR is computed, it cannot mismatch`;
-    // bảo "phí chưa được tính" trong khi fee_check đã trừ sẵn vào mọi số ROI
-    // (0.2.78 — prompt giờ mang số net) — sai mọi verdict. Chỉ cờ khi phí
-    // ĐANG bật: FEE_PCT 0 thì nhận định "fees not accounted" là ĐÚNG (off).
+    // bao "phi not yet is compute" in when fee_check already tru san enter moi so ROI
+    // (0.2.78 — prompt gio mang so net) — wrong moi verdict. Chi co when phi
+    // DANG bat: FEE_PCT 0 then nhan dinh "fees not accounted" is DUNG (off).
     if (
       feeRt > 0 &&
       (/(fee|commission)[^.]{0,48}(not accounted|unaccounted|not considered|not included|not factored|ignored|missing)/.test(low) ||
         /(ignore[sd]?|missing|omit(?:ted|s)?)[^.]{0,24}(fee|commission)/.test(low))
     )
       return `${reason} ⚠ fact-check: fee_check already nets round-trip fees (${feeRt.toFixed(2)}% ROI at x${s.leverage}) — net ROI figures are in the prompt`;
-    // verdict skip nhưng mượn coin-flip cho số liệu MẠNH → vô lý
+    // verdict skip but muon coin-flip cho so lieu MANH → vo ly
     if (verdict === "skip") {
       if (s.acc >= 60 && /(val_acc|accuracy|acc)/.test(low) && /(50|coin.?flip)/.test(low))
         return `${reason} ⚠ contradicts coinflip_check: val_acc=${s.acc.toFixed(2)}% is ${(s.acc - 50).toFixed(2)} points ABOVE a coin flip`;
@@ -576,24 +576,24 @@ export function factCheckReasons(reasons: string[], s: LlmSetup, verdict: "go" |
   });
 }
 
-/** Bỏ khối suy nghĩ <think>…</think> của model think-mode (DeepSeek V3-style
- *  sinh <think> trước khi trả lời — build 9B hiện tại dùng llama-server cũng
- *  vậy). Server với --reasoning-format auto thường đã tách sang
- *  reasoning_content, nhưng client tự strip để chắc chắn với mọi build — kể cả
- *  think KHÔNG ĐÓNG (response bị cắt cụt): từ <think> trở đi là reasoning,
- *  không thể chứa JSON kết luận. Export cho test. */
+/** Bo khoi suy nghi <think>…</think> of model think-mode (DeepSeek V3-style
+ *  sinh <think> before when tra loi — build 9B current dung llama-server also
+ *  vay). Server voi --reasoning-format auto thuong already tach sang
+ *  reasoning_content, but client tu strip to chac chan voi moi build — ke ca
+ *  think KHONG DONG (response is cat cut): tu <think> tro di is reasoning,
+ *  not the chua JSON ket luan. Export cho test. */
 export function stripThink(text: string): string {
-  // think đóng đủ — bỏ nguyên khối
+  // think close du — skip nguyen khoi
   let out = text.replace(/<think>[\s\S]*?<\/think>/gi, "");
-  // think không đóng (cắt cụt giữa chừng) — từ <think> tới hết chuỗi
+  // think not close (cat cut between chung) — tu <think> toi het chuoi
   out = out.replace(/<think>[\s\S]*$/i, "");
   return out;
 }
 
-/** Parse text llama thành verdict go/skip. Tách riêng "bad-json" (có {...}
- *  nhưng JSON.parse hỏng — trước 0.2.90 rơi vào catch-all nên hiển thị sai là
- *  "error") khỏi "no-json" (không có JSON hoàn chỉnh trong text) khỏi
- *  "bad-verdict" (JSON hợp lệ nhưng verdict lạ). Export cho test. */
+/** Parse text llama thanh verdict go/skip. Tach rieng "bad-json" (has {...}
+ *  but JSON.parse hong — before 0.2.90 roi enter catch-all should hien thi wrong is
+ *  "error") khoi "no-json" (not has JSON hoan chinh in text) khoi
+ *  "bad-verdict" (JSON hop le but verdict la). Export cho test. */
 export function parseVerdictText(
   text: string,
 ): { verdict: "go" | "skip"; confidence: number; reasons: string[] } | { detail: "no-json" | "bad-json" | "bad-verdict" } {
@@ -617,12 +617,12 @@ export function parseVerdictText(
   return { verdict, confidence, reasons: rawReasons };
 }
 
-/** (0.2.91) Ngân sách sinh token cho MỘT lần gọi verdict/propose/autopsy —
- *  chỉnh runtime được qua pval LLM_MAX_TOKENS từ panel. Model think-mode sinh
- *  <think> TRƯỚC khi ra JSON: log thật 0.2.90 cho thấy 400 token vẫn bị ăn hết
- *  mà think CHƯA ĐÓNG (2 task liên tiếp dừng đúng cap → content rỗng → no-json).
- *  1200 đủ cho think dài + JSON kết luận; model non-thinking dừng EOS sớm nên
- *  không tốn thêm thời gian. */
+/** (0.2.91) Ngan sach sinh token cho MOT lan goi verdict/propose/autopsy —
+ *  chinh runtime is qua pval LLM_MAX_TOKENS tu panel. Model think-mode sinh
+ *  <think> TRUOC when exit JSON: log that 0.2.90 cho thay 400 token still is an het
+ *  that think CHUA DONG (2 task lien tiep dung correct cap → content rong → no-json).
+ *  1200 du cho think dai + JSON ket luan; model non-thinking dung EOS som should
+ *  not ton them thoi gian. */
 export function llmMaxTokens(): number {
   // pval chi doc override DB, KHONG doc .env -> fallback env o day, neu khong .env LLM_MAX_TOKENS=8000 bi bo qua
   const envN = Number(process.env.LLM_MAX_TOKENS?.trim());
@@ -631,22 +631,22 @@ export function llmMaxTokens(): number {
   return Number.isFinite(n) && n >= 200 ? Math.floor(n) : def;
 }
 
-/** (0.2.91) Tắt think ngay từ template phía server — llama.cpp (--jinja) nhận
- *  field `chat_template_kwargs` của request và truyền vào Jinja template nhúng
- *  trong GGUF; template DeepSeek/Qwen3 hỗ trợ `enable_thinking`. Build cũ hoặc
- *  server không --jinja bỏ qua field này MỘT CÁCH VÔ HẠI. Đây là mũi nhọn chữa
- *  gốc rễ "no-json": think tắt → model trả JSON ngay từ token đầu, không đốt
- *  budget. Fix TRIỆT ĐỂ vẫn là chạy server với: --jinja --reasoning-budget 0 */
+/** (0.2.91) Off think ngay tu template phia server — llama.cpp (--jinja) nhan
+ *  field `chat_template_kwargs` of request and truyen enter Jinja template nhung
+ *  in GGUF; template DeepSeek/Qwen3 ho tro `enable_thinking`. Build old or
+ *  server not --jinja skip field this MOT CACH VO HAI. Day is mui nhon chua
+ *  goc re "no-json": think tat → model tra JSON ngay tu token dau, not dot
+ *  budget. Fix TRIET DE still is chay server voi: --jinja --reasoning-budget 0 */
 export const noThinkKwargs = (url?: string, effort: "minimal" | "low" = "minimal"): Record<string, unknown> => {
   if (url?.includes("openrouter.ai")) return { reasoning: { effort, exclude: true } };
   return { chat_template_kwargs: { enable_thinking: false } };
 };
 
-/** (0.2.91) Đọc text từ chat completion + fallback reasoning_content: server
- *  --reasoning-format auto tách <think> vào reasoning_content; khi model bị cắt
- *  giữa think, content = "" và "Raw model response" trên /ai trống trơn —
- *  không hiểu model đang làm gì. Giờ hiển thị chính phần reasoning + gợi ý
- *  cách tắt think. `text` dùng để PARSE (chỉ content), `raw` để HIỂN THỊ. */
+/** (0.2.91) Doc text tu chat completion + fallback reasoning_content: server
+ *  --reasoning-format auto tach <think> enter reasoning_content; when model is cat
+ *  between think, content = "" and "Raw model response" above /ai trong tron —
+ *  not hieu model in progress lam gi. Gio hien thi chinh phan reasoning + goi y
+ *  cach tat think. `text` dung to PARSE (only content), `raw` to HIEN THI. */
 export function pickLlmText(j: {
   choices?: { message?: { content?: string; reasoning_content?: string; reasoning?: string } }[];
 }): { text: string; raw: string } {
@@ -663,13 +663,13 @@ export function pickLlmText(j: {
   return { text: "", raw: "" };
 }
 
-/** Full result of one review attempt — for the /ai "duyệt thử" test button. */
+/** Full result of one review attempt — for the /ai "duyet thu" test button. */
 export interface LlmDebugResult {
   /** true = got a parsed go/skip verdict */
   ok: boolean;
-  /** null = fail-open path (server down, timeout, JSON hỏng, verdict lạ) */
+  /** null = fail-open path (server down, timeout, JSON hong, verdict la) */
   verdict: LlmVerdict | null;
-  /** raw model text — rỗng khi request chết trước khi trả lời */
+  /** raw model text — rong when request dead before when tra loi */
   raw: string;
   /** "ok" | "timeout" | "error" | "http-<status>" | "no-json" | "bad-json" | "bad-verdict" */
   detail: string;
@@ -678,15 +678,15 @@ export interface LlmDebugResult {
   url: string;
   model: string;
   ms: number;
-  /** body của response lỗi (≤240 ký tự) — giúp nhận diện server đang đứng sau LLM_URL */
+  /** body of response error (≤240 ky tu) — giup nhan dien server in progress dung after LLM_URL */
   bodySnippet?: string;
 }
 
 /**
  * One review call with full logging — same code path as llmReview, but keeps
  * the raw response and a failure reason instead of swallowing everything.
- * The /ai test button uses this so "lệnh giả duyệt thử" cho xem đúng những gì
- * production sẽ gửi và nhận.
+ * The /ai test button uses this so "trade gia duyet thu" cho xem correct nhung gi
+ * production will gui and nhan.
  */
 export async function llmReviewDebug(
   url: string,
@@ -707,8 +707,8 @@ async function llmReviewDebugUnlocked(
   const prompt = setupPrompt(s);
   let effectivePrompt = prompt;
   // Resolve "local" → real model id from /v1/models (avoids silent hangs) —
-  // resolve MỘT lần duy nhất, dùng chung cho cả chunk summaries và call chính
-  // (trước đây resolveLlmModel bị gọi lại mỗi chunk — lãng phí /v1/models).
+  // resolve MOT lan duy most, dung chung cho ca chunk summaries and call chinh
+  // (before here resolveLlmModel is goi lai each chunk — lang phi /v1/models).
   const modelId = await resolveLlmModel(url, model);
   const primary = poolPrimary(url, modelId);
   const chunks = buildPromptChunks(s);
@@ -716,8 +716,8 @@ async function llmReviewDebugUnlocked(
     const summaries: string[] = [];
     for (let i = 0; i < chunks.length - 1; i++) {
       try {
-        // Chunk summary qua pool luôn — primary 429/timeout thì member miễn
-        // phí kế nhiệm, đừng đốt thêm quota vào endpoint đã từ chối.
+        // Chunk summary qua pool luon — primary 429/timeout then member mien
+        // phi ke nhiem, do not dot them quota enter endpoint already tu choi.
         const pr = await chatWithPool(
           {
             system: SYSTEM_PROMPT,
@@ -738,11 +738,11 @@ async function llmReviewDebugUnlocked(
   }
   const base = { prompt: effectivePrompt, url, model: model.trim() || LLM_MODEL_DEFAULT };
   try {
-    // MỘT call review = đi qua TOÀN BỘ pool: primary (llama/OpenRouter) →
+    // MOT call review = di qua TOAN BO pool: primary (llama/OpenRouter) →
     // openrouter free → groq → z.ai → gemini-lite → cloudflare → modelscope;
-    // member nào 429/5xx/timeout bị đặt cooldown rồi call chuyển member kế.
-    // Hết pool chat mới đến 2 decider (gemini-decision → pplx) vì chúng chỉ
-    // trả xác suất noul, không sinh reasons thật cho factCheckReasons.
+    // member nao 429/5xx/timeout is dat cooldown roi call chuyen member ke.
+    // Het pool chat new den 2 decider (gemini-decision → pplx) because chung only
+    // tra xac suat noul, not sinh reasons that cho factCheckReasons.
     const call = async (withSchema: boolean): Promise<Response> => {
       const pr = await chatWithPool(
         {
@@ -759,25 +759,25 @@ async function llmReviewDebugUnlocked(
       if (gd) { console.log("[llm] pool exhausted -> Gemini Decision", GEMINI_DECIDE_MODEL); return gd; }
       const dec = await deciderVerdict(s, effectivePrompt);
       if (dec) { console.log("[llm] pool exhausted -> Decider", DECIDER_MODEL); return dec; }
-      // Response lỗi giả giữ nhánh !res.ok cũ; header X-Llm-Pool-Kind cho phép
-      // map detail đúng semantics trước đây (timeout/network → "timeout"/"error"
-      // thay vì "http-503" giả khi cả pool chết mạng).
+      // Response error gia giu nhanh !res.ok old; header X-Llm-Pool-Kind cho phep
+      // map detail correct semantics before here (timeout/network → "timeout"/"error"
+      // thay because "http-503" gia when ca pool dead mang).
       return new Response(
         JSON.stringify({ error: pr.detail ?? "pool-exhausted", ...(pr.bodySnippet ? { snippet: pr.bodySnippet } : {}) }),
         { status: pr.status ?? 503, headers: { "Content-Type": "application/json", "X-Llm-Pool": "exhausted", ...(pr.lastKind ? { "X-Llm-Pool-Kind": pr.lastKind } : {}) } },
       );
     };
-    // Parse + fact-check + đóng gói result — dùng chung cho plain và schema retry.
-    // (0.2.91) tách text (parse) khỏi raw (hiển thị): content rỗng nhưng có
-    // reasoning_content → raw hiện phần think để debug thay vì trống trơn.
+    // Parse + fact-check + close goi result — dung chung cho plain and schema retry.
+    // (0.2.91) tach text (parse) khoi raw (hien thi): content rong but has
+    // reasoning_content → raw current phan think to debug thay because trong tron.
     const finish = (text: string, raw: string): LlmDebugResult => {
       const ms = Date.now() - started;
       const parsed = parseVerdictText(stripThink(text));
       if ("detail" in parsed) {
         return { ok: false, verdict: null, raw, detail: parsed.detail, ...base, ms };
       }
-      // kiểm chéo lý do với số liệu trong setup — lý do nói bừa/trái checks bị
-      // gắn cờ thay vì im lặng cho qua (verdict giữ nguyên: không tự ý lật)
+      // kiem cheo ly do voi so lieu in setup — ly do noi bua/trai checks is
+      // gan co thay because im lang cho qua (verdict giu nguyen: not tu y lat)
       const reasons = factCheckReasons(parsed.reasons, s, parsed.verdict);
       return {
         ok: true,
@@ -788,14 +788,14 @@ async function llmReviewDebugUnlocked(
         ms,
       };
     };
-    // Plain first (fast path). Trước 0.2.90 nhánh 400 gửi lại payload GIỐNG HỆT
-    // (payload(false) × 2 — gọi hai lần vô ích); giờ 400 thì thử schema ngay.
+    // Plain first (fast path). Previous 0.2.90 nhanh 400 gui lai payload GIONG HET
+    // (payload(false) × 2 — goi hai lan vo ich); gio 400 then thu schema ngay.
     let res = await call(false);
     if (res.status === 400) res = await call(true);
     if (!res.ok) {
       const bodySnippet = (await res.text().catch(() => "")).slice(0, 240);
-      // Pool chết hoàn toàn mà KHÔNG member nào trả HTTP (mạng/timeout) → giữ
-      // semantics cũ: "timeout"/"error" thay vì "http-503" của Response giả.
+      // Pool dead hoan toan that KHONG member nao tra HTTP (mang/timeout) → giu
+      // semantics old: "timeout"/"error" thay because "http-503" of Response gia.
       const poolKind = res.headers.get("X-Llm-Pool-Kind");
       const detail = poolKind ? (poolKind === "timeout" ? "timeout" : poolKind === "network" ? "error" : `http-${res.status}`) : `http-${res.status}`;
       return { ok: false, verdict: null, raw: "", detail, bodySnippet, ...base, ms: Date.now() - started };
@@ -804,12 +804,12 @@ async function llmReviewDebugUnlocked(
     const { text, raw } = pickLlmText(j);
     const first = finish(text, raw);
     if (first.ok) return first;
-    // plain parse fail (no-json/bad-json/bad-verdict) — thử ĐÚNG MỘT lần với
-    // json_schema: grammar của llama.cpp ép JSON hợp lệ từ token đầu, cứu model
-    // think-mode mà không cần đụng server. Timeout vẫn bọc trong timeoutMs;
-    // chết thì fail-open với detail của lần 1 (như cũ).
-    // (Trước 0.2.90: payload(true) là DEAD CODE — comment hứa "second try" nhưng
-    // không có lần thử nào được gọi, schema chỉ nằm trên giấy.)
+    // plain parse fail (no-json/bad-json/bad-verdict) — thu DUNG MOT lan voi
+    // json_schema: grammar of llama.cpp ep JSON hop le tu token dau, cuu model
+    // think-mode that not need dung server. Timeout still boc in timeoutMs;
+    // dead then fail-open voi detail of lan 1 (nhu old).
+    // (Previous 0.2.90: payload(true) is DEAD CODE — comment hua "second try" but
+    // not has lan thu nao is goi, schema only nam above giay.)
     try {
       const res2 = await call(true);
       if (res2.ok) {
@@ -819,7 +819,7 @@ async function llmReviewDebugUnlocked(
         if (second.ok) return second;
       }
     } catch {
-      // schema retry chết (timeout/build cũ treo grammar) → giữ result lần 1
+      // schema retry dead (timeout/build old treo grammar) → giu result lan 1
     }
     return first;
   } catch (e) {
@@ -850,13 +850,13 @@ export async function llmReview(
   return (await llmReviewDebug(url, model, s, timeoutMs)).verdict;
 }
 
-// ─── Evolution proposer — LLM đề xuất 1 config vào lệnh từ dữ liệu tích hợp ───
-// Khác llmReview (JSON verdict go/skip): đầu vào là BỐI CẢNH tiến hoá (cfg
-// hiện tại, metrics backtest của các ứng viên, feature importance của champion,
-// kết quả các vòng thử trước, lệnh giấy gần nhất) và đầu ra là MỘT ứng viên
-// config MỚI dạng JSON chặt. Caller (evolve.ts) kẹp biên từng số trước khi
-// backtest — LLM không bao giờ chạm engine trực tiếp. Fail → null, vòng tiến
-// hoá vẫn chạy với grid/feature-driven như cũ (fail-open).
+// ─── Evolution proposer — LLM de xuat 1 config enter trade tu du lieu tich hop ───
+// Khac llmReview (JSON verdict go/skip): dau enter is BOI CANH tien hoa (cfg
+// current, metrics backtest of cac ung vien, feature importance of champion,
+// ket qua cac vong thu before, trade giay gan most) and dau exit is MOT ung vien
+// config MOI dang JSON chat. Caller (evolve.ts) kep bien tung so before when
+// backtest — LLM not bao gio cham engine truc tiep. Fail → null, vong tien
+// hoa still chay voi grid/feature-driven nhu old (fail-open).
 export interface LlmProposal {
   name: string;
   hypothesis: string;
@@ -885,9 +885,9 @@ export async function llmPropose(
   const started = Date.now();
   const base = { url, model: model.trim() || LLM_MODEL_DEFAULT };
   try {
-    // Pool thay cho khối 429→Groq nhân bản cũ: primary → openrouter → groq →
-    // z.ai → gemini-lite → cloudflare → modelscope. Propose/stats-dive KHÔNG
-    // dùng decider — chúng chỉ trả go/skip, không đủ cho JSON proposal.
+    // Pool thay cho khoi 429→Groq nhan ban old: primary → openrouter → groq →
+    // z.ai → gemini-lite → cloudflare → modelscope. Propose/stats-dive KHONG
+    // dung decider — chung only tra go/skip, not du cho JSON proposal.
     const modelId = await resolveLlmModel(url, model);
     const pr = await chatWithPool(
       { system: EVOLVE_SYSTEM_PROMPT, user: ctxJson, temperature: 0.2, maxTokens: llmMaxTokens() },
@@ -899,8 +899,8 @@ export async function llmPropose(
     }
     const j = (await pr.res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
     const { text, raw } = pickLlmText(j);
-    // (0.2.90) strip <think> trước khi match — model think-mode nhét reasoning
-    // có dấu {} vào content khiến regex greedy bắt nhầm cặp ngoặc của think.
+    // (0.2.90) strip <think> before when match — model think-mode nhet reasoning
+    // has dau {} enter content khien regex greedy bat nham cap ngoac of think.
     const m = stripThink(text).match(/\{[\s\S]*\}/);
     if (!m) return { ok: false, proposal: null, raw, detail: "no-json", ms };
     const p = JSON.parse(m[0]) as Record<string, unknown>;
@@ -936,23 +936,23 @@ export async function llmPropose(
   }
 }
 
-// ─── Stats dive — LLM phân tích nguyên nhân gốc trên snapshot thống kê ────────────────
-// Khác llmReview: đầu vào là TOÀN BỘ snapshot thống kê (/api/stats — đã kèm
-// nhãn cơ sở logic + kết quả các kiểm tra tính nhất quán + độ tin cậy Wilson) và
-// đầu ra là VĂN BẢN phân tích (không phải JSON verdict). Vẫn giữ nguyên các
-// chân ái vận hành của project này: temperature thấp, cấm bịa số, trả tiếng Việt.
+// ─── Stats dive — LLM phan tich nguyen nhan goc above snapshot thong ke ────────────────
+// Khac llmReview: dau enter is TOAN BO snapshot thong ke (/api/stats — already kem
+// nhan co so logic + ket qua cac check compute most quan + do tin cay Wilson) and
+// dau exit is VAN BAN phan tich (not must JSON verdict). Van giu nguyen cac
+// chan ai van hanh of project this: temperature low, cam bia so, tra tieng Viet.
 
 export interface LlmTextResult {
   ok: boolean;
   text: string;
   /** "ok" | "timeout" | "error" | "http-<status>" | "empty" | "think-only" (0.2.91 —
-   *  model chỉ sinh reasoning, không có bài phân tích; text kèm phần think) */
+   *  model only sinh reasoning, not has bai phan tich; text kem phan think) */
   detail: string;
   prompt: string;
   url: string;
   model: string;
   ms: number;
-  /** body của response lỗi (≤240 ký tự) — nhận diện server lạ đang đứng sau URL */
+  /** body of response error (≤240 ky tu) — nhan dien server la in progress dung after URL */
   bodySnippet?: string;
 }
 
@@ -973,8 +973,8 @@ const STATS_DIVE_SYSTEM = [
 
 /**
  * One deep-dive call over the stats snapshot — plain text out, full logging in.
- * Dùng bởi /ai card "Phân tích nguyên nhân gốc"; timeout mặc định 300s vì 7B CPU cần
- * thời gian sinh văn bản dài hơn verdict go/skip.
+ * Dung boi /ai card "Root cause analysis"; timeout mac dinh 300s because 7B CPU need
+ * thoi gian sinh van ban dai hon verdict go/skip.
  */
 /** Shrink the /stats snapshot before sending it to the LLM: drop charts and hints,
  *  truncate notes, cap total size near 20k chars to stay within n_ctx.
@@ -1034,7 +1034,7 @@ export async function llmStatsDive(
   snapshotJson = compactSnapshot(snapshotJson);
   const base = { prompt: snapshotJson.slice(0, 8000), url, model };
   try {
-    // Pool như llmPropose — stats dive là bài phân tích dài, không dùng decider.
+    // Pool nhu llmPropose — stats dive is bai phan tich dai, not dung decider.
     const pr = await chatWithPool(
       {
         system: STATS_DIVE_SYSTEM,
@@ -1051,12 +1051,12 @@ export async function llmStatsDive(
       return { ok: false, text: "", detail: pr.detail ?? "pool-exhausted", ...base, ms, ...(pr.bodySnippet ? { bodySnippet: pr.bodySnippet } : {}) };
     }
     const j = (await pr.res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string; reasoning?: string } }[] };
-    // DEBUG stats-dive: log raw khi rong de biet OpenRouter tra gi cho Node
+    // DEBUG stats-dive: log raw when rong de biet OpenRouter tra gi cho Node
     if (!(j?.choices?.[0]?.message?.content ?? "").trim() && !(j?.choices?.[0]?.message?.reasoning_content ?? (j?.choices?.[0]?.message as any)?.reasoning ?? "").trim()) {
       console.log(`[stats-dive] EMPTY raw: choices=${JSON.stringify(j?.choices)?.slice(0, 800)} usage=${JSON.stringify((j as any)?.usage)?.slice(0, 300)}`);
     }
-    // (0.2.91) content rỗng nhưng có reasoning_content → trả reasoning (có nhãn)
-    // thay vì rỗng — nhận diện ngay model đang nghĩ mà chưa ra bài phân tích
+    // (0.2.91) content rong but has reasoning_content → tra reasoning (has nhan)
+    // thay because rong — nhan dien ngay model in progress nghi that not yet exit bai phan tich
     const msg = j.choices?.[0]?.message;
     const text = (msg?.content ?? "").trim();
     const reasoning = (msg?.reasoning_content ?? (msg as any)?.reasoning ?? "").trim();

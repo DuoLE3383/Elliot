@@ -1,15 +1,15 @@
 "use client";
 
-// ─── FlowMap — sơ đồ suy diễn đầu trang /stats + /ai (0.2.84) ────────────────
-// Yêu cầu user: "làm những line sáng đó chạy về các modal hay chức năng liên
-// kết liên quan và sáng lên ở những nơi đang suy diễn xử lý".
-// Cấu trúc: hàng node pill nối nhau bằng connector SVG có xung điện chạy liên
-// tục (CSS thuần — cùng ngôn ngữ "dòng điện" với nền circuit 0.2.83).
-//  - Node ĐANG XỬ LÝ (active): viền + glow màu tone, chấm ping nhấp nháy,
-//    line VÀO nó chuyển sang xung nhanh (flow-line-hot) → điện đang đổ về đó.
-//  - Bấm node → onNodeClick(id): trang cuộn tới nhóm liên quan + nhóm phát
-//    vòng sáng (chapter-flash); id đặc biệt có thể mở modal / nhảy trang khác.
-// Không dùng Math.random, không measure DOM → SSR/client render giống hệt nhau.
+// ─── FlowMap — so do suy dien dau trang /stats + /ai (0.2.84) ────────────────
+// Yeu cau user: "lam nhung line sang that chay ve cac modal hay chuc nang lien
+// ket lien quan and sang up o nhung noi in progress suy dien xu ly".
+// Cau truc: hang node pill noi nhau bang connector SVG has xung dien chay lien
+// tuc (CSS thuan — same ngon ngu "dong dien" voi nen circuit 0.2.83).
+//  - Node DANG XU LY (active): vien + glow mau tone, cham ping nhap nhay,
+//    line VAO no chuyen sang xung fast (flow-line-hot) → dien in progress do ve that.
+//  - Bam node → onNodeClick(id): trang cuon toi nhom lien quan + nhom phat
+//    vong sang (chapter-flash); id dac biet has the open modal / nhay trang different.
+// Not dung Math.random, not measure DOM → SSR/client render giong het nhau.
 
 export type FlowTone =
   | "cyan"
@@ -26,14 +26,14 @@ export type FlowTone =
   | "zinc";
 
 export interface FlowNodeDef {
-  /** id mục tiêu khi bấm (element id / hành động đặc biệt) */
+  /** id muc tieu when bam (element id / hanh dong dac biet) */
   id: string;
   label: string;
   sub?: string;
   tone: FlowTone;
-  /** đang suy diễn/xử lý → node sáng + ping + line vào nó xung nhanh */
+  /** in progress suy dien/xu ly → node sang + ping + line enter no xung fast */
   active?: boolean;
-  /** chưa có dữ liệu → mờ đi */
+  /** not yet has du lieu → mo di */
   dim?: boolean;
 }
 
@@ -70,7 +70,7 @@ export function FlowMap({
             <span key={`${n.id}-${i}`} className="inline-flex items-center">
               {i > 0 && (
                 <svg className="h-2.5 w-5 shrink-0 sm:w-7" aria-hidden>
-                  {/* xung điện chạy liên tục; line vào node busy xung nhanh + sáng */}
+                  {/* xung dien chay lien tuc; line enter node busy xung fast + sang */}
                   <line
                     x1="0"
                     y1="50%"

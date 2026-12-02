@@ -1,17 +1,17 @@
-// ─── live-stream — lõi giá realtime kiểu sàn cho /api/stream ─────────────────
-// Server bám websocket kline của Binance futures (wss://fstream.binance.com) và
-// đẩy phần ĐUÔI dãy nến (2 nến cuối) về client qua SSE ~1 lần/giây. Node cũ
-// không có WebSocket global (18/20 trước 21) thì tự rơi về REST poll.
+// ─── live-stream — loi gia realtime kieu san cho /api/stream ─────────────────
+// Server bam websocket kline of Binance futures (wss://fstream.binance.com) and
+// day phan DUOI day klines (2 klines cuoi) ve client qua SSE ~1 lan/giay. Node old
+// not has WebSocket global (18/20 before 21) then tu roi ve REST poll.
 //
-// Dependency-free on purpose (chỉ ./types + ./params + ./klines-direct — bản
-// thân klines-direct đã dependency-free để esbuild bundle được) nên file này:
-//   • import được từ route SSE, từ test script (.mts) lẫn từ CLIENT
-//     (page.tsx chỉ lấy mergeTail — hàm thuần, không đụng node API nào).
+// Dependency-free on purpose (only ./types + ./params + ./klines-direct — ban
+// than klines-direct already dependency-free to esbuild bundle is) should file this:
+//   • import is tu route SSE, tu test script (.mts) lan tu CLIENT
+//     (page.tsx only fetch mergeTail — ham thuan, not dung node API nao).
 //
-// Dữ liệu đẩy đi luôn là TailEvent { symbol, interval, src, tail, tk, ts }:
-//   • tail — 1-2 nến cuối (nến đang chạy + nến vừa đóng khi lăn nến);
-//   • tk   — ticker 24h tươi cho header (refresh LIVE_TICKER_MS, có thể undefined);
-//   • src  — "ws" khi đang bám websocket, "poll" khi đang REST poll.
+// Du lieu day di luon is TailEvent { symbol, interval, src, tail, tk, ts }:
+//   • tail — 1-2 klines cuoi (klines in progress chay + klines vua close when lan klines);
+//   • tk   — ticker 24h tuoi cho header (refresh LIVE_TICKER_MS, has the undefined);
+//   • src  — "ws" when in progress bam websocket, "poll" when in progress REST poll.
 
 import type { Kline } from "./types";
 import { LIVE_FLUSH_MS, LIVE_POLL_MS, LIVE_TICKER_MS, LIVE_WS_PROBE_MS, LIVE_WS_STALE_MS } from "./params";
@@ -33,19 +33,19 @@ export interface TailEvent {
   symbol: string;
   interval: string;
   src: LiveSrc;
-  /** 1-2 nến cuối để client vá đuôi dãy klines của nó */
+  /** 1-2 klines cuoi to client va duoi day klines of no */
   tail: Kline[];
-  /** ticker 24h tươi (header chart) — có thể không có */
+  /** ticker 24h tuoi (header chart) — has the not has */
   tk?: Pick<TickerRow, "price" | "changePct" | "high" | "low" | "quoteVolume">;
   ts: number;
 }
 
 /**
- * Vá đuôi dãy klines bằng tail từ luồng live — THUẦN, client lẫn test đều dùng:
- *   • cùng open time  → thay nến cuối (nến đang chạy nhảy từng tick);
- *   • open time mới   → nối nến mới, trượt cửa book (giữ nguyên chiều dài maxLen);
- *   • open time cũ hơn → bỏ qua (tin đến trễ sau khi client đã nạp đè toàn bộ).
- * prev rỗng → trả nguyên prev (đợi full load đầu tiên định hình lịch sử).
+ * Va duoi day klines bang tail tu luong live — THUAN, client lan test deu dung:
+ *   • same open time  → thay klines cuoi (klines in progress chay nhay tung tick);
+ *   • open time new   → noi klines new, truot cua book (giu nguyen chieu dai maxLen);
+ *   • open time old hon → skip (tin den tre after when client already nap de toan bo).
+ * prev rong → tra nguyen prev (doi full load dau tien dinh hinh lich su).
  */
 export function mergeTail(prev: Kline[], tail: Kline[], maxLen: number): Kline[] {
   if (!prev.length || !tail.length) return prev;
@@ -62,7 +62,7 @@ export function mergeTail(prev: Kline[], tail: Kline[], maxLen: number): Kline[]
     }
   }
   if (next.length > maxLen) next = next.slice(next.length - maxLen);
-  // fresh chỉ toàn nến giống hệt nến cuối cũ → giữ nguyên object để React bỏ qua re-render
+  // fresh only toan klines giong het klines cuoi old → giu nguyen object to React skip re-render
   return next === prev || next[next.length - 1] === prev[prev.length - 1] ? prev : next;
 }
 
@@ -86,10 +86,10 @@ const wsKToKline = (k: {
 });
 
 /**
- * Bắt đầu luồng live cho 1 cặp/khung đã resolve (alias 1000PEPE… phải resolve
- * TRƯỚC khi gọi — route dùng fetchKlinesDirectResolved để 400/502 đúng nghĩa).
- * Gọi `onEvent` mỗi lần flush (chỉ khi đuôi đổi) hoặc khi ticker 24h refresh.
- * Trả hàm dọn dẹp; mọi timer/websocket đều được thu hồi, an toàn khi gọi 2 lần.
+ * Start luong live cho 1 cap/khung already resolve (alias 1000PEPE… must resolve
+ * TRUOC when goi — route dung fetchKlinesDirectResolved to 400/502 correct nghia).
+ * Goi `onEvent` each lan flush (only when duoi change) or when ticker 24h refresh.
+ * Tra ham don dep; moi timer/websocket deu is thu hoi, an toan when goi 2 lan.
  */
 export function startLiveStream(
   symbol: string,
@@ -99,13 +99,13 @@ export function startLiveStream(
   let stopped = false;
   let mode: LiveSrc = typeof WebSocket === "function" ? "ws" : "poll";
   let lastTwo: Kline[] = [];
-  let lastSig = ""; // chữ ký đuôi đã gửi → không spam khi thị trường câm
+  let lastSig = ""; // chu ky duoi already gui → not spam when thi truong cam
   let tk: TailEvent["tk"] | undefined;
   let wsTries = 0;
   let ws: WebSocket | null = null;
   let wsStaleAt = 0;
   let wsOpenedAt = 0;
-  let wsMsgs = 0; // số message kline đã nhận — probe lúc mới nối dựa vào đây
+  let wsMsgs = 0; // so message kline already nhan — probe luc new noi dua enter here
 
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const later = (ms: number, fn: () => void) => {
@@ -121,7 +121,7 @@ export function startLiveStream(
     try {
       ws?.close();
     } catch {
-      // đã đóng
+      // already close
     }
     for (const id of timers) clearTimeout(id);
     timers.clear();
@@ -148,7 +148,7 @@ export function startLiveStream(
     push(lastTwo, true);
   };
 
-  /** websocket kline → buffer 2 nến cuối (thay cùng t / nối t mới) */
+  /** websocket kline → buffer 2 klines cuoi (thay same t / noi t new) */
   const feed = (k: Kline) => {
     const last = lastTwo[lastTwo.length - 1];
     if (!last || k.t > last.t) lastTwo = [...lastTwo.slice(-1), k];
@@ -161,8 +161,8 @@ export function startLiveStream(
   const downgradeToPoll = () => {
     if (stopped || mode === "poll") return;
     mode = "poll";
-    // KHÔNG reset lastSig: nếu đuôi poll về y hệt lần gửi cuối (đóng băng bởi
-    // proxy chẳng hạn) thì im — client đã có data đó rồi, gửi lại là spam.
+    // KHONG reset lastSig: if duoi poll ve y het lan gui cuoi (close bang boi
+    // proxy chang han) then im — client already has data that roi, gui lai is spam.
     void pollOnce();
   };
 
@@ -183,7 +183,7 @@ export function startLiveStream(
         };
         if (j?.k && j.k.i === interval) feed(wsKToKline(j.k));
       } catch {
-        // frame bẩn → bỏ qua
+        // frame ban → skip
       }
     };
     sock.onopen = () => {
@@ -202,12 +202,12 @@ export function startLiveStream(
       try {
         sock.close();
       } catch {
-        // onclose sẽ xử lý tiếp
+        // onclose will xu ly tiep
       }
     };
   };
 
-  /** REST poll — vòng setTimeout tránh chồng vòng khi fetch chậm */
+  /** REST poll — vong setTimeout tranh chong vong when fetch slow */
   const pollOnce = async () => {
     if (stopped || mode !== "poll") return;
     try {
@@ -216,39 +216,39 @@ export function startLiveStream(
       if (klines.length) lastTwo = klines.slice(-2);
       sendIfChanged();
     } catch {
-      // Binance lapsed → thử lại sau với chu kỳ dài hơn nhờ ack qua `later`
+      // Binance lapsed → thu lai after voi chu ky dai hon nho ack qua `later`
     }
     if (stopped || mode !== "poll") return;
     later(LIVE_POLL_MS, () => void pollOnce());
   };
 
-  // watchdog websocket: (a) probe lúc mới nối — LIVE_WS_PROBE_MS chưa thấy
-  // message nào là mạng/proxy cho handshake nhưng chặn frame dữ liệu → hạ poll
-  // NGAY (không qua vòng reconnect), đừng để chart im cả phút đầu; (b) đã thấy
-  // dữ liệu rồi nhưng câm quá LIVE_WS_STALE_MS → đóng để reconnect, hết 2 lần
-  // thử thì hạ hẳn xuống poll — client vẫn live, chỉ chậm hơn (REST 2.5s).
+  // watchdog websocket: (a) probe luc new noi — LIVE_WS_PROBE_MS not yet thay
+  // message nao is mang/proxy cho handshake but block frame du lieu → ha poll
+  // NGAY (not qua vong reconnect), do not to chart im ca phut dau; (b) already thay
+  // du lieu roi but cam too LIVE_WS_STALE_MS → close to reconnect, het 2 lan
+  // thu then ha han down poll — client still live, only slow hon (REST 2.5s).
   const wsWatchdog = setInterval(() => {
     if (stopped || mode !== "ws") return;
     const silentFor = Date.now() - (wsMsgs ? wsStaleAt : wsOpenedAt || Date.now());
     if (wsMsgs === 0 ? silentFor > LIVE_WS_PROBE_MS : silentFor > LIVE_WS_STALE_MS) {
       if (wsMsgs === 0) {
-        downgradeToPoll(); // chặn frame dữ liệu — poll đáp ứng tốt hơn ngay lập tức
+        downgradeToPoll(); // block frame du lieu — poll dap ung tot hon ngay lap tuc
         try {
           ws?.close();
         } catch {
-          // mode đã "poll" → onclose bỏ qua
+          // mode already "poll" → onclose skip
         }
       } else {
         try {
           ws?.close();
         } catch {
-          // onclose xử lý
+          // onclose xu ly
         }
       }
     }
   }, 5_000);
 
-  // ticker 24h — refresh định kỳ và đẩy NGAY cả khi đuôi không đổi (header cần)
+  // ticker 24h — refresh dinh ky and day NGAY ca when duoi not change (header need)
   const tickerLoop = async () => {
     if (stopped) return;
     const row = await fetchTicker24Direct(symbol);
@@ -266,10 +266,10 @@ export function startLiveStream(
     if (!stopped) later(LIVE_TICKER_MS, () => void tickerLoop());
   };
 
-  // flush 1s — chỉ đẩy khi đuôi đổi (tin kèm ticker mới vẫn ép gửi qua force)
+  // flush 1s — only day when duoi change (tin kem ticker new still ep gui qua force)
   const flush = setInterval(() => sendIfChanged(), LIVE_FLUSH_MS);
 
-  // starting: seed đuôi bằng REST (chắc có dữ liệu ngay) rồi nối websocket
+  // starting: seed duoi bang REST (chac has du lieu ngay) roi noi websocket
   void (async () => {
     try {
       const { klines } = await fetchKlinesDirectResolved(symbol, interval, 2);
@@ -277,7 +277,7 @@ export function startLiveStream(
       if (klines.length) lastTwo = klines.slice(-2);
       sendIfChanged(true);
     } catch {
-      // route đã resolve thành công trước đó → hụt lần này thì ws/poll sẽ lấp
+      // route already resolve thanh cong before that → hut lan this then ws/poll will lap
     }
     if (mode === "ws") openWs();
     void tickerLoop();

@@ -1,9 +1,9 @@
 "use client";
 
 // ─── BinanceApiCard — setting Binance API cho auto trade (0.2.96) ─────────────
-// Nằm trên trang /auto. Lưu key/secret qua /api/binance-keys (server-side JSON
-// chmod 600 trong $DATA_DIR). Test kết nối = GET /fapi/v2/account signed —
-// chỉ ĐỌC, không đặt lệnh. Secret không bao giờ được trả về/hiển thị lại.
+// Nam above trang /auto. Save key/secret qua /api/binance-keys (server-side JSON
+// chmod 600 in $DATA_DIR). Test ket noi = GET /fapi/v2/account signed —
+// only DOC, not dat trade. Secret not bao gio is tra ve/hien thi lai.
 
 import { useCallback, useEffect, useState } from "react";
 import { KeyRound, Loader2, PlugZap, ShieldCheck, Trash2 } from "lucide-react";
@@ -31,7 +31,7 @@ export function BinanceApiCard({ lang }: { lang: Lang }) {
       const res = await fetch("/api/binance-keys", { cache: "no-store" });
       if (res.ok) setStatus((await res.json()) as Status);
     } catch {
-      /* giữ trạng thái cũ */
+      /* giu trang thai old */
     }
   }, []);
 

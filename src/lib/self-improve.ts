@@ -29,10 +29,10 @@ const MIN_N_MEASURE = 10;
 const MIN_N_PROMOTE = 20;
 const MIN_N_TIGHTEN = 15;
 const MIN_N_FLIP = 8; // need ≥8 closed flips before judging flip-expectancy
-/** Cửa book fallback — N lệnh đóng GẦN NHẤT (mọi methodId, theo exitTime).
- *  30 ≈ đúng bán kính regime: đủ dài để không phản ứng sớm, đủ ngắn để số
- *  mùa cũ không nói thay mùa hiện tại. Ngưỡng bật nằm ở AGENT_FALLBACK_N
- *  (params.ts §4d, chỉnh runtime /ai). */
+/** Cua book fallback — N closed trade GAN NHAT (moi methodId, theo exitTime).
+ *  30 ≈ correct ban kinh regime: du dai to not phan ung som, du ngan to so
+ *  mua old not noi thay mua current. Nguong bat nam o AGENT_FALLBACK_N
+ *  (params.ts §4d, chinh runtime /ai). */
 const AGENT_RECENT_WINDOW = 30;
 
 export interface MethodStats {
@@ -165,8 +165,8 @@ export async function measureFlips(): Promise<MethodStats | null> {
   };
 }
 
-/** Tổng hợp một chuỗi pnlPct (lệnh đóng) thành MethodStats — hàm THUẦN để
- *  test đối chiếu tay; measureRecent dùng đúng hàm này. */
+/** Tong hop mot chuoi pnlPct (closed trade) thanh MethodStats — ham THUAN to
+ *  test doi chieu tay; measureRecent dung correct ham this. */
 export function aggStats(methodId: string, pnls: number[]): MethodStats {
   let wins = 0;
   let net = 0;
@@ -194,11 +194,11 @@ export function aggStats(methodId: string, pnls: number[]): MethodStats {
   };
 }
 
-/** CỬA SỔ GẦN — stats trên N lệnh đóng mới nhất qua MỌI methodId (theo
- *  exitTime desc). Đây là cử tri fallback khi method active còn non (xem §4d
- *  params.ts): chính sách có thể đổi mỗi ngày, nhưng 28 lệnh đóng gần nhất
- *  mất −1.4%/lệnh là sự thật của CÙNG thị trường mà method mới sắp bước vào.
- *  Null khi chưa có lệnh đóng nào. */
+/** CUA SO GAN — stats above N closed trade new most qua MOI methodId (theo
+ *  exitTime desc). Day is cu tri fallback when method active con non (xem §4d
+ *  params.ts): chinh sach has the change each ngay, but 28 closed trade gan most
+ *  mat −1.4%/trade is su that of CUNG thi truong that method new sap buoc enter.
+ *  Null when not yet has closed trade nao. */
 export async function measureRecent(take = AGENT_RECENT_WINDOW): Promise<MethodStats | null> {
   const rows = await db.autoTrade.findMany({
     where: { status: "closed", exitTime: { not: null } },

@@ -6,9 +6,9 @@
 // TP 3.2% / 1× / gate off) — but over its OWN window: JOURNAL_KLINES = 200 candles
 // (0.2.52, was the shared 500) so the card reflects the recent regime without
 // touching the engine's train/scan window. The browser only renders.
-// 0.2.80: payload cũng trả `papers` — danh sách lệnh giấy đầy đủ của CHÍNH cửa book
-// 200 nến đó, để /stats render bảng journal tương tác (filter + CSV) cùng một
-// nguồn sự thật với các ô KPI phía trên (KPI và bảng khớp 1:1 theo cấu trúc).
+// 0.2.80: payload also tra `papers` — danh sach trade giay day du of CHINH cua book
+// 200 klines that, to /stats render bang journal tuong tac (filter + CSV) same mot
+// nguon su that voi cac o KPI phia above (KPI and bang khop 1:1 theo cau truc).
 // "All pairs" = the standard SYMBOLS list (staples). Custom watchlist pairs are
 // intentionally excluded so numbers stay stable and comparable across views.
 // ALL results are cached in-memory for 60 s (11× papersFrom on every call would be wasteful);
@@ -30,30 +30,30 @@ export const dynamic = "force-dynamic";
 export interface JournalPerPair {
   symbol: string;
   kpi: KpiStats;
-  /** số tín hiệu UT trong khung 200 nến (0.2.52) của cặp này (cột "basis") */
+  /** so tin hieu UT in khung 200 klines (0.2.52) of cap this (cot "basis") */
   signals: number;
 }
 
 export interface JournalPayload {
   at: number;
-  /** "ALL" hoặc symbol đơn */
+  /** "ALL" or symbol don */
   symbol: string;
   interval: string;
   kpi: KpiStats;
-  /** tổng số tín hiệu trong khung — khớp "basis" của card journal */
+  /** tong so tin hieu in khung — khop "basis" of card journal */
   basis: number;
-  /** bảng con theo cặp — chỉ khác null khi symbol === "ALL" */
+  /** bang con theo cap — only different null when symbol === "ALL" */
   per: JournalPerPair[] | null;
-  /** cặp tính lỗi (nến lỗi/mạng) — bị loại khỏi tổng hợp */
+  /** cap compute error (klines error/mang) — is loai khoi tong hop */
   failed: string[];
-  /** 0.2.80 — danh sách lệnh giấy của cửa book (ALL = nối liền mọi cặp, mỗi paper
-   *  tự mang symbol) — nguồn cho bảng journal tương tác trên /stats */
+  /** 0.2.80 — danh sach trade giay of cua book (ALL = noi lien moi cap, each paper
+   *  tu mang symbol) — nguon cho bang journal tuong tac above /stats */
   papers: Paper[];
 }
 
-/** Journal MỘT cặp — cùng engine papersFrom với /api/view, nhưng cửa book RIÊNG
- *  200 nến (JOURNAL_KLINES, 0.2.52) — khác 500 nến của view.
- *  0.2.80: trả cả papers để /stats render bảng tương tác cùng nguồn với KPI. */
+/** Journal MOT cap — same engine papersFrom voi /api/view, but cua book RIENG
+ *  200 klines (JOURNAL_KLINES, 0.2.52) — different 500 klines of view.
+ *  0.2.80: tra ca papers to /stats render bang tuong tac same nguon voi KPI. */
 async function journalOne(
   symbol: string,
   interval: string,
@@ -85,8 +85,8 @@ async function journalOne(
   }
 }
 
-/** 11 cặp bắn song song dễ chạm rate-limit/đứt gói (mạng VPS từng thấy
- * "Unexpected end of JSON input") — thử lại MỘT lần sau 500ms trước khi bỏ. */
+/** 11 cap ban song song de cham rate-limit/dut goi (mang VPS tung thay
+ * "Unexpected end of JSON input") — thu lai MOT lan after 500ms before when skip. */
 async function journalOneRetry(
   symbol: string,
   interval: string,
@@ -106,7 +106,7 @@ export async function GET(req: NextRequest) {
   const interval = (sp.get("interval") ?? "15m").slice(0, 8);
   const symbol = (sp.get("symbol") ?? "BTCUSDT").toUpperCase().slice(0, 20);
 
-  // ── ALL — gộp 11 cặp tiêu chuẩn + bảng con ─────────────────────────────────
+  // ── ALL — gop 11 cap tieu chuan + bang con ─────────────────────────────────
   if (symbol === "ALL") {
     if (allCache && allCache.interval === interval && Date.now() - allCache.at < ALL_TTL_MS) {
       return NextResponse.json(allCache.payload, { headers: { "Cache-Control": "no-store" } });
@@ -117,11 +117,11 @@ export async function GET(req: NextRequest) {
         return r ? { symbol: sym, kpi: r.kpi, signals: r.basis, papers: r.papers } : null;
       }),
     );
-    // per giữ nguyên type mở rộng (kèm papers) — dùng cho flatMap bảng tương tác
+    // per giu nguyen type open rong (kem papers) — dung cho flatMap bang tuong tac
     const per = rows.filter((x): x is JournalPerPair & { papers: Paper[] } => x != null);
     const failed = SYMBOLS.filter((sym) => !per.some((p) => p.symbol === sym));
-    // gộp: cộng từng trường cộng được rồi tính lại winRate trên tổng lệnh đóng
-    // (cách gộp này khớp kpiFrom trên mảng papers nối liền của mọi cặp)
+    // gop: cong tung truong cong is roi compute lai winRate above tong closed trade
+    // (cach gop this khop kpiFrom above mang papers noi lien of moi cap)
     const sum = (f: (k: KpiStats) => number) => per.reduce((acc, p) => acc + f(p.kpi), 0);
     const closed = sum((k) => k.closed);
     const wins = sum((k) => k.wins);
@@ -140,10 +140,10 @@ export async function GET(req: NextRequest) {
       flipNetPnl: sum((k) => k.flipNetPnl),
       netPnl: sum((k) => k.netPnl),
     };
-    // bảng con: nhiều lệnh đóng trước, rồi net ROI giảm dần
+    // bang con: many closed trade before, roi net ROI decrease dan
     per.sort((a, b) => b.kpi.closed - a.kpi.closed || b.kpi.netPnl - a.kpi.netPnl);
-    // 0.2.80 — bảng tương tác trên /stats: nối liền papers mọi cặp (mỗi paper tự
-    // mang symbol); sort để bảng /stats và CSV ổn định bất kể thứ tự Promise.all
+    // 0.2.80 — bang tuong tac above /stats: noi lien papers moi cap (each paper tu
+    // mang symbol); sort to bang /stats and CSV on dinh bat ke thu tu Promise.all
     const papers = per
       .flatMap((p) => p.papers)
       .sort((a, b) => (b.exitTime ?? b.entryTime) - (a.exitTime ?? a.entryTime));
@@ -152,7 +152,7 @@ export async function GET(req: NextRequest) {
       symbol: "ALL",
       interval,
       kpi,
-      basis: per.reduce((acc, p) => acc + p.signals, 0), // tổng tín hiệu mọi cặp
+      basis: per.reduce((acc, p) => acc + p.signals, 0), // tong tin hieu moi cap
       per,
       failed,
       papers,
@@ -161,9 +161,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
   }
 
-  // ── 1 cặp ──────────────────────────────────────────────────────────────────
-  // 0.2.52: dùng chung journalOneRetry với đường ALL — mạng VPS từng đứt gói
-  // Binance ("Unexpected end of JSON input"), 1 lần thử duy nhất dễ trả 502 oan.
+  // ── 1 cap ──────────────────────────────────────────────────────────────────
+  // 0.2.52: dung chung journalOneRetry voi duong ALL — mang VPS tung dut goi
+  // Binance ("Unexpected end of JSON input"), 1 lan thu duy most de tra 502 oan.
   const r = await journalOneRetry(symbol, interval);
   if (!r) {
     return NextResponse.json({ error: "no klines", symbol }, { status: 502 });

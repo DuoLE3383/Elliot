@@ -1,23 +1,23 @@
 "use client";
 
-// ─── Biểu đồ SVG cho trang /stats — 0.2.68, nâng cấp hover 0.2.91 ────────────
-// KHÔNG thêm chart library: line/bars vẽ SVG tay, stack/timeline dùng div %.
-// Mọi chart bọc trong ChartBox có tooltip hover (giống field) giải thích cách
-// đọc — đúng yêu cầu "rê chuột vào hiện hint". Màu theo cùng quy ước tone của
-// trang: emerald = tốt/lãi, rose = xấu/lỗ, amber = chú ý, zinc = trung tính.
+// ─── Bieu do SVG cho trang /stats — 0.2.68, nang cap hover 0.2.91 ────────────
+// KHONG them chart library: line/bars ve SVG tay, stack/timeline dung div %.
+// Moi chart boc in ChartBox has tooltip hover (giong field) giai thich cach
+// read — correct yeu cau "re chuot enter current hint". Mau theo same quy uoc tone of
+// trang: emerald = tot/lai, rose = xau/lo, amber = chu y, zinc = trung compute.
 //
-// 0.2.91 — "rê chuột để xem chi tiết": MỖI cột/điểm/đoạn có tooltip riêng
-// (React state — chạy cả cảm ứng qua tap) hiện label + giá trị + các dòng
-// `sub` do server tính sẵn (số lệnh, net ROI, phía, kiểu đóng, thời điểm…).
-// Tooltip đặt BÊN TRONG khung chart (top) nên không đè lên hint của ChartBox
-// (hint vẫn nằm phía trên khung).
+// 0.2.91 — "re chuot to xem chi tiet": MOI cot/diem/doan has tooltip rieng
+// (React state — chay ca cam ung qua tap) current label + gia tri + cac dong
+// `sub` do server compute san (so trade, net ROI, phia, kieu close, thoi diem…).
+// Tooltip dat BEN TRONG khung chart (top) should not de up hint of ChartBox
+// (hint still nam phia above khung).
 
 import type { Lang } from "@/lib/i18n";
 import { SESSIONS } from "@/lib/market";
 import type { StatChart } from "@/lib/stats";
 import { Fragment, useEffect, useState } from "react";
 
-/** màu cố định cho từng nhãn stack — khớp quy ước LONG xanh / SHORT đỏ của app */
+/** mau co dinh cho tung nhan stack — khop quy uoc LONG xanh / SHORT do of app */
 const STACK_HUE: Record<string, string> = {
   win: "#34d399", tp: "#34d399", long: "#34d399",
   loss: "#fb7185", sl: "#fb7185", short: "#fb7185",
@@ -33,9 +33,9 @@ const SESSION_LABEL: Record<string, string> = {
   sydney: "Sydney", tokyo: "Tokyo", london: "London", newyork: "New York",
 };
 
-/** khung tooltip — hiện bằng REACT STATE (mouseenter/mouseleave + tap), KHÔNG
- *  dùng CSS :hover: Tailwind 4 bọc group-hover trong @media (hover:hover) nên
- *  trên thiết bị cảm ứng/headless variant bị tắt — state thì chạy mọi nơi. */
+/** khung tooltip — current bang REACT STATE (mouseenter/mouseleave + tap), KHONG
+ *  dung CSS :hover: Tailwind 4 boc group-hover in @media (hover:hover) should
+ *  above thiet is cam ung/headless variant is tat — state then chay moi noi. */
 function TipBox({ text }: { text: string }) {
   return (
     <div className="pointer-events-none absolute bottom-full left-0 z-50 mb-1 w-64 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[10px] leading-snug text-zinc-300 shadow-xl">
@@ -44,8 +44,8 @@ function TipBox({ text }: { text: string }) {
   );
 }
 
-/** (0.2.91) tooltip chi tiết TỪNG phần tử chart — nằm trong khung, định vị
- *  theo % chiều ngang của phần tử đang hover, kẹp biên để không tràn khung. */
+/** (0.2.91) tooltip chi tiet TUNG phan tu chart — nam in khung, dinh vi
+ *  theo % chieu ngang of phan tu in progress hover, kep bien to not tran khung. */
 function ItemTip({
   label,
   value,
@@ -133,7 +133,7 @@ export function ChartBox({ chart }: { chart: StatChart; lang: Lang }) {
       className="relative min-w-0 rounded-md border border-zinc-800/80 bg-zinc-950/50 p-2.5 sm:col-span-2"
       onMouseEnter={() => setShow(true)}
       onMouseLeave={() => setShow(false)}
-      onClick={() => setShow((v) => !v)} // cảm ứng: bấm bật/tắt hint
+      onClick={() => setShow((v) => !v)} // cam ung: bam bat/tat hint
     >
       {chart.kind === "line" && <LineChart chart={chart} />}
       {chart.kind === "bars" && <BarsChart chart={chart} />}
@@ -145,7 +145,7 @@ export function ChartBox({ chart }: { chart: StatChart; lang: Lang }) {
   );
 }
 
-// ─── 1. Đường vốn (equity curve) ─────────────────────────────────────────────
+// ─── 1. Duong von (equity curve) ─────────────────────────────────────────────
 function LineChart({ chart }: { chart: Extract<StatChart, { kind: "line" }> }) {
   const [hov, setHov] = useState<number | null>(null);
   const pts = chart.points;
@@ -154,7 +154,7 @@ function LineChart({ chart }: { chart: Extract<StatChart, { kind: "line" }> }) {
   const H = 132;
   const padX = 8;
   const padT = 10;
-  const padB = 16; // chừa chỗ nhãn thời gian
+  const padB = 16; // chua cho nhan thoi gian
   const t0 = pts[0].t;
   const t1 = pts[pts.length - 1].t;
   const vs = pts.map((p) => p.v);
@@ -172,8 +172,8 @@ function LineChart({ chart }: { chart: Extract<StatChart, { kind: "line" }> }) {
   return (
     <div className="relative">
       <svg viewBox={`0 0 ${W} ${H}`} className="h-32 w-full" preserveAspectRatio="xMidYMid meet" role="img">
-        {/* lưới min/max mờ + nhãn giá trị — nhãn min/max nằm TRÁI để khỏi đè
-            nhãn giá trị hiện tại ở góc phải (dính chùm khi curve kết thúc gần đỉnh) */}
+        {/* luoi min/max mo + nhan gia tri — nhan min/max nam TRAI to khoi de
+            nhan gia tri current o goc must (dinh chum when curve ket thuc gan dinh) */}
         <line x1={padX} y1={y(vmin)} x2={W - padX} y2={y(vmin)} stroke="#3f3f46" strokeDasharray="3 4" strokeWidth="1" />
         <line x1={padX} y1={y(vmax)} x2={W - padX} y2={y(vmax)} stroke="#3f3f46" strokeDasharray="3 4" strokeWidth="1" />
         <text x={padX} y={y(vmax) - 3} fontSize="9" fill="#a1a1aa">${vmax.toFixed(2)}</text>
@@ -182,7 +182,7 @@ function LineChart({ chart }: { chart: Extract<StatChart, { kind: "line" }> }) {
         {pts.map((p, i) => (
           <circle key={i} cx={x(p.t)} cy={y(p.v)} r={i === pts.length - 1 ? 3.5 : 2} fill={color} opacity={i === pts.length - 1 ? 1 : 0.75} />
         ))}
-        {/* vùng bắt hover rộng (0.2.91) — chấm nhỏ khó rê chuột */}
+        {/* vung bat hover rong (0.2.91) — cham small kho re chuot */}
         {pts.map((p, i) => (
           <circle
             key={`h${i}`}
@@ -196,7 +196,7 @@ function LineChart({ chart }: { chart: Extract<StatChart, { kind: "line" }> }) {
         ))}
         <text x={padX} y={H - 4} fontSize="8" fill="#71717a">{fmtT(t0)}</text>
         <text x={W - padX} y={H - 4} textAnchor="end" fontSize="8" fill="#71717a">{fmtT(t1)}</text>
-        {/* giá trị hiện tại — kẹp trong khung, lệch trái 26px khi chạm mép phải */}
+        {/* gia tri current — kep in khung, lech trai 26px when cham mep must */}
         <text
           x={Math.min(x(last.t), W - padX - 26)}
           y={y(last.v) - 7}
@@ -224,7 +224,7 @@ function LineChart({ chart }: { chart: Extract<StatChart, { kind: "line" }> }) {
   );
 }
 
-// ─── 2. Cột (PnL từng lệnh / win rate / score) ──────────────────────────────
+// ─── 2. Cot (PnL tung trade / win rate / score) ──────────────────────────────
 function BarsChart({ chart }: { chart: Extract<StatChart, { kind: "bars" }> }) {
   const [hov, setHov] = useState<number | null>(null);
   const items = chart.items;
@@ -296,12 +296,12 @@ function BarsChart({ chart }: { chart: Extract<StatChart, { kind: "bars" }> }) {
   );
 }
 
-// ─── 3. Thanh xếp lớp + chú giải ────────────────────────────────────────────
+// ─── 3. Thanh xep lop + chu giai ────────────────────────────────────────────
 function StackChart({ chart }: { chart: Extract<StatChart, { kind: "stack" }> }) {
   const [hov, setHov] = useState<string | null>(null);
   const total = chart.items.reduce((a, b) => a + b.n, 0);
   if (total === 0) return <p className="text-[10px] text-zinc-600">— no data yet</p>;
-  // vị trí tâm % của từng đoạn (0.2.91) — để tooltip hiện đúng chỗ đang hover
+  // vi tri tam % of tung doan (0.2.91) — to tooltip current correct cho in progress hover
   let acc = 0;
   const centers = chart.items.map((i) => {
     const c = ((acc + i.n / 2) / total) * 100;
@@ -354,9 +354,9 @@ function StackChart({ chart }: { chart: Extract<StatChart, { kind: "stack" }> })
   );
 }
 
-// ─── 4. Timeline 24h của 4 phiên UTC + mốc "now" ────────────────────────────
+// ─── 4. Timeline 24h of 4 phien UTC + moc "now" ────────────────────────────
 function SessionTimeline() {
-  // lazy init + interval — mount xong mới có snap nên không lo hydration mismatch
+  // lazy init + interval — mount xong new has snap should not lo hydration mismatch
   const [now, setNow] = useState<number>(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -369,7 +369,7 @@ function SessionTimeline() {
   return (
     <div className="space-y-1">
       {SESSIONS.map((s) => {
-        // Sydney wraps midnight (21→06) → tách 2 đoạn 21–24 và 00–06
+        // Sydney wraps midnight (21→06) → tach 2 doan 21–24 and 00–06
         const segs = s.from < s.to ? [{ a: s.from, b: s.to }] : [{ a: s.from, b: 24 }, { a: 0, b: s.to }];
         const label = `${SESSION_LABEL[s.key]} ${String(s.from).padStart(2, "0")}–${String(s.to).padStart(2, "0")}h UTC`;
         return (

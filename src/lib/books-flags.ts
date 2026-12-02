@@ -1,14 +1,14 @@
-// ─── books-flags — cờ BẬT/TẮT từng book chiến lược (0.2.97) ────────────────────
-// Chia sẻ giữa engine.ts (viết, persist engine.json) ↔ vulcan-engine.ts /
-// wyckoff-engine.ts (đọc trong tick). Module nhỏ độc lập để không tạo vòng
-// import. Mặc định: A và C đều BẬT (book B đi theo cfg.on như cũ).
+// ─── books-flags — co BAT/TAT tung book chien luoc (0.2.97) ────────────────────
+// Chia se between engine.ts (viet, persist engine.json) ↔ vulcan-engine.ts /
+// wyckoff-engine.ts (read in tick). Module small doc lap to not tao vong
+// import. Mac dinh: A and C deu BAT (book B di theo cfg.on nhu old).
 //
-// Tắt book chỉ NGĂN LỆNH MỚI — vị thế đang mở vẫn được quản lý exit bình thường
-// (không "tắt máy bỏ rơi" lệnh giữa chừng). Bật lại → tick kế tiếp quét entry.
+// Off book only NGAN LENH MOI — vi the in progress open still is quan ly exit binh thuong
+// (not "tat may skip roi" trade between chung). On lai → tick ke tiep quet entry.
 
 interface BooksFlags {
   a: boolean; // book A — Vulcan/Donchian
-  c: boolean; // book C — Wyckoff gốc
+  c: boolean; // book C — Wyckoff goc
 }
 
 const g = globalThis as { __elliotBooks?: BooksFlags };
@@ -28,12 +28,12 @@ export function getBooksFlags(): BooksFlags {
   return { ...ensure() };
 }
 
-/** Sổ A đang bật không — false = tick chỉ quản lý exit, không mở mới. */
+/** So A in progress bat not — false = tick only quan ly exit, not open new. */
 export function bookAOn(): boolean {
   return ensure().a;
 }
 
-/** Sổ C đang bật không — false = tick chỉ quản lý exit, không quét entry. */
+/** So C in progress bat not — false = tick only quan ly exit, not quet entry. */
 export function bookCOn(): boolean {
   return ensure().c;
 }

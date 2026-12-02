@@ -1,14 +1,14 @@
-// ─── /api/evolve — vòng tự tiến hoá chiến lược (0.2.54) ──────────────────────
-// GET                    → EvolveInfo: trạng thái vòng, bản áp đang theo dõi
-//                          (tiến độ n/N lệnh), 20 quyết định gần nhất.
-// POST {action:"run"}    → chạy MỘT vòng ngay (đề xuất → backtest → áp nếu
-//                          vượt mốc). Giữ nguyên mọi guardrail (cooldown…).
-// POST {action:"watch"}  → quét theo dõi ngay (tự hoàn tác nếu tệ hơn mốc).
+// ─── /api/evolve — vong tu tien hoa chien luoc (0.2.54) ──────────────────────
+// GET                    → EvolveInfo: trang thai vong, ban ap in progress theo doi
+//                          (tien do n/N trade), 20 quyet dinh gan most.
+// POST {action:"run"}    → chay MOT vong ngay (de xuat → backtest → ap if
+//                          exceed moc). Giu nguyen moi guardrail (cooldown…).
+// POST {action:"watch"}  → quet theo doi ngay (tu hoan tac if te hon moc).
 //
-// Vòng đầy đủ: Strategy Lab sinh ứng viên từ dữ liệu đang tích hợp (feature
-// importance champion + grid quanh cfg) → LLM đề xuất thêm 1 ứng viên ngoài
-// lưới (fail-open) → backtest ĐÚNG thuật toán engine trên nến thật → áp kẻ
-// thắng vào settings → theo dõi lệnh giấy thật → tự hoàn tác. Chi tiết:
+// Vong day du: Strategy Lab sinh ung vien tu du lieu in progress tich hop (feature
+// importance champion + grid quanh cfg) → LLM de xuat them 1 ung vien outside
+// luoi (fail-open) → backtest DUNG thuat toan engine above klines that → ap ke
+// win enter settings → theo doi trade giay that → tu hoan tac. Chi tiet:
 // src/lib/evolve.ts.
 
 import { NextRequest, NextResponse } from "next/server";

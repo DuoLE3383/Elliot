@@ -1,31 +1,31 @@
 import { fetchBinance } from "@/lib/bfetch";
 // ─── Session forecast v2 — composite multi-factor verdict (SERVER) ───────────
-// 0.2.60 — "cần scan và lọc mạnh hơn để tìm ra phán đoán hướng đi của phiên
-// rõ ràng hơn".
+// 0.2.60 — "need scan and loc manh hon to tim exit phan doan huong di of phien
+// ro rang hon".
 //
-// Bản cũ (0.2.35–0.2.59): MỘT quy tắc Bull<40%/>60% trên nến 1h của phiên →
-// phần lớn thời gian trả NEUTRAL vì mỗi tín hiệu đứng một mình, cửa book 1h
-// ngắn (~40 ngày) và không có yếu tố ngữ cảnh nào khác.
+// Ban old (0.2.35–0.2.59): MOT quy tac Bull<40%/>60% above klines 1h of phien →
+// phan large thoi gian tra NEUTRAL because each tin hieu dung mot minh, cua book 1h
+// ngan (~40 ngay) and not has yeu to ngu canh nao different.
 //
-// v2 gộp 10 phiếu bầu có trọng số thành MỘT điểm composite −100..+100:
-//   1. sessionBull  (w=2.0) — Bull% phiên tới, tin cậy theo n mẫu
-//   2. sessionDrift (w=1.0) — drift trung bình mỗi nến của phiên
-//   3. regime       (w=2.0) — giá vs SMA200 khung đang xem (lọc hướng TT)
-//   4. momentum24h  (w=1.0) — % đổi 24h (tính theo THỜI GIAN, đúng mọi TF)
-//   5. weekday      (w=1.5) — tần suất thứ đó đóng tăng (nến ngày ~5,5 năm)
-//   6. calendar     (w=0.5) — đầu/cuối tháng, cuối quý (bucket riêng)
-//   7. whale        (w=1.5) — taker delta 20 nến / tổng volume cửa book
-//   8. fearGreed    (w=1.0) — contrarian tại cực trị (mua sợ / bán tham)
-//   9. derivatives  (w=1.0) — funding cao + long chật chội → lean ngược
-//  10. liquidation  (w=SESS_LIQ_WEIGHT, mặc định 2.5 — 0.2.69) — radar
-//      squeeze (OI + L/S + taker + funding): dump → lean âm, short-squeeze
-//      → lean dương. Trước 0.2.69 radar chỉ là dòng ⛓ thông báo (weight 0
-//      trong verdict); giờ là phiếu đơn lớn nhất, chỉnh được trên panel /ai.
+// v2 gop 10 phieu bau has trong so thanh MOT diem composite −100..+100:
+//   1. sessionBull  (w=2.0) — Bull% phien toi, tin cay theo n mau
+//   2. sessionDrift (w=1.0) — drift trung binh each klines of phien
+//   3. regime       (w=2.0) — gia vs SMA200 khung in progress xem (loc huong TT)
+//   4. momentum24h  (w=1.0) — % change 24h (compute theo THOI GIAN, correct moi TF)
+//   5. weekday      (w=1.5) — tan suat thu that close increase (klines ngay ~5,5 nam)
+//   6. calendar     (w=0.5) — dau/cuoi thang, cuoi quy (bucket rieng)
+//   7. whale        (w=1.5) — taker delta 20 klines / tong volume cua book
+//   8. fearGreed    (w=1.0) — contrarian tai cuc tri (mua so / ban tham)
+//   9. derivatives  (w=1.0) — funding high + long chat choi → lean nguoc
+//  10. liquidation  (w=SESS_LIQ_WEIGHT, mac dinh 2.5 — 0.2.69) — radar
+//      squeeze (OI + L/S + taker + funding): dump → lean am, short-squeeze
+//      → lean duong. Previous 0.2.69 radar only is dong ⛓ thong bao (weight 0
+//      in verdict); gio is phieu don large most, chinh is above panel /ai.
 //
-// Mỗi phiếu có "reliability" theo số mẫu: mẫu mỏng tự mờ đi (n/đủ). Mọi phiếu
-// kèm chữ giải thích trả về trong payload → panel liệt kê từng yếu tố, hết
-// hộp đen. NGUYÊN TẮC: thống kê/chu kỳ = BỐI CẢNH phán đoán, KHÔNG trực tiếp
-// mở lệnh — engine vào lệnh vẫn đi qua XGBoost + Risk Officer như cũ.
+// Moi phieu has "reliability" theo so mau: mau mong tu mo di (n/du). Moi phieu
+// kem chu giai thich tra ve in payload → panel liet ke tung yeu to, het
+// hop den. NGUYEN TAC: thong ke/chu ky = BOI CANH phan doan, KHONG truc tiep
+// open trade — engine enter trade still di qua XGBoost + Risk Officer nhu old.
 
 import { binanceHosts, binanceJson } from "./klines-direct";
 import type { Kline } from "./types";
@@ -38,24 +38,24 @@ import { pval, CYCLE_DAYS, SESS_CALL_BAND, SESS_LIQ_WEIGHT } from "./params";
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
 const clamp1 = (x: number): number => Math.max(-1, Math.min(1, x));
-/** reliability 0..1 — mẫu mỏng thì phiếu mờ đi (n=đủ mẫu → 1). */
+/** reliability 0..1 — mau mong then phieu mo di (n=du mau → 1). */
 const rel = (n: number, full: number): number => Math.max(0.05, Math.min(1, n / full));
 
 const DOW_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAY_MS = 86_400_000;
 
-// ─── deep daily fetch — phân trang ngược endTime (fetchKlinesDirect cap 1000) ─
+// ─── deep daily fetch — phan trang nguoc endTime (fetchKlinesDirect cap 1000) ─
 
-/** mapRow giống klines-direct.ts (không export ở đó — giữ bản local). */
+/** mapRow giong klines-direct.ts (not export o that — giu ban local). */
 const row = (r: unknown): Kline => {
   const a = r as [number, string, string, string, string, string, number, string, number, string];
   return { t: a[0], o: Number(a[1]), h: Number(a[2]), l: Number(a[3]), c: Number(a[4]), v: Number(a[5]), tb: Number(a[9]) || 0 };
 };
 
 /**
- * Nạp tối đa `days` nến 1d Binance futures bằng cách đi LÙI theo endTime
- * (mỗi chunk ≤1000). Dùng cho thống kê chu kỳ lịch — 2000 ngày ≈ 5,5 năm,
- * vượt xa cửa book 1000 ngày (2,7 năm) cũ → ~256 mẫu/thứ thay vì ~142.
+ * Nap toi da `days` klines 1d Binance futures bang cach di LUI theo endTime
+ * (each chunk ≤1000). Dung cho thong ke chu ky lich — 2000 ngay ≈ 5,5 nam,
+ * exceed xa cua book 1000 ngay (2,7 nam) old → ~256 mau/thu thay because ~142.
  */
 async function fetchDailyDeep(symbol: string, days: number): Promise<Kline[]> {
   const host = binanceHosts()[0] ?? "https://fapi.binance.com";
@@ -70,12 +70,12 @@ async function fetchDailyDeep(symbol: string, days: number): Promise<Kline[]> {
     if (!raw.length) break;
     out.unshift(...raw);
     endTime = raw[0].t - 1;
-    if (raw.length < lim) break; // hết lịch sử (cặp mới listing)
+    if (raw.length < lim) break; // het lich su (cap new listing)
   }
   return out;
 }
 
-// cache 30 phút — nến ngày mới có giá trị 1 lần/ngày
+// cache 30 phut — klines ngay new has gia tri 1 lan/ngay
 let deepCache: { at: number; klines: Kline[] } | null = null;
 const DEEP_TTL_MS = 30 * 60_000;
 
@@ -89,7 +89,7 @@ export async function deepDaily(symbol = "BTCUSDT"): Promise<Kline[]> {
       return klines;
     }
   } catch {
-    // mạng/API hỏng → dùng cache cũ nếu có
+    // mang/API hong → dung cache old if has
   }
   return deepCache?.klines ?? [];
 }
@@ -98,20 +98,20 @@ export async function deepDaily(symbol = "BTCUSDT"): Promise<Kline[]> {
 
 export interface VerdictFactor {
   key: string;
-  /** giải thích ngắn (EN — ngôn ngữ chính của app) */
+  /** giai thich ngan (EN — ngon ngu chinh of app) */
   text: string;
-  /** lean −1..+1 (null = không đủ dữ liệu) */
+  /** lean −1..+1 (null = not du du lieu) */
   lean: number | null;
   weight: number;
 }
 
 export interface SessionVerdict {
-  /** điểm composite −100..+100 */
+  /** diem composite −100..+100 */
   score: number;
   call: "BULL" | "BEAR" | "NEUTRAL";
   /** 0..100 = |score| */
   confidence: number;
-  /** ngưỡng BULL/BEAR đã dùng (SESS_CALL_BAND) */
+  /** nguong BULL/BEAR already dung (SESS_CALL_BAND) */
   band: number;
   factors: VerdictFactor[];
   targetSession: SessionKey | null;
@@ -126,13 +126,13 @@ export interface VerdictInputs {
   whale: WhaleDelta | null;
   daily: Kline[];
   pulse: MarketPulse | null;
-  /** radar squeeze (OI + L/S + taker + funding) — null/undefined = chưa có
-   *  → phiếu liquidation hiện dòng "unavailable" (lean null, như mọi phiếu
-   *  thiếu dữ liệu). Caller đã fetch sẵn (session-bcast) thì truyền lại. */
+  /** radar squeeze (OI + L/S + taker + funding) — null/undefined = not yet has
+   *  → phieu liquidation current dong "unavailable" (lean null, nhu moi phieu
+   *  thieu du lieu). Caller already fetch san (session-bcast) then truyen lai. */
   squeeze?: SqueezeReport | null;
 }
 
-/** HÀM THUẦN — mọi phiếu tính từ đầu vào; test được với dữ liệu tổng hợp. */
+/** HAM THUAN — moi phieu compute tu dau enter; test is voi du lieu tong hop. */
 export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
   const { klines, sessStats, whale, daily, pulse } = inp;
   const now = inp.now;
@@ -144,7 +144,7 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     factors.push({ key, weight, lean, text });
   };
 
-  // 1 + 2 — phiên tới trên cửa book 1h/TF đang xem
+  // 1 + 2 — phien toi above cua book 1h/TF in progress xem
   const st = nx ? sessStats.find((s) => s.key === nx.key) : undefined;
   if (st?.bullPct != null) {
     const r = rel(st.candles, 150);
@@ -158,7 +158,7 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     push("drift", 1, null, "no drift stat");
   }
 
-  // 3 — regime: giá vs SMA200 khung đang xem (cửa book ≥100 nến mới có ý nghĩa)
+  // 3 — regime: gia vs SMA200 khung in progress xem (cua book ≥100 klines new has y nghia)
   if (lastClose != null && lastClosed >= 99) {
     const w = Math.min(200, lastClosed);
     let sum = 0;
@@ -170,7 +170,7 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     push("regime", 2, null, "not enough candles for SMA200");
   }
 
-  // 4 — momentum 24h theo thời gian (đúng mọi TF)
+  // 4 — momentum 24h theo thoi gian (correct moi TF)
   if (lastClose != null) {
     const cutoff = now - DAY_MS;
     let base: number | null = null;
@@ -188,7 +188,7 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     }
   }
 
-  // 5 + 6 — chu kỳ lịch từ nến ngày (BTC — hiệu ứng lịch là của cả thị trường)
+  // 5 + 6 — chu ky lich tu klines ngay (BTC — hieu ung lich is of ca thi truong)
   const cs: CycleStats | null = daily.length >= 60 ? cycleStats(daily) : null;
   if (cs && nx) {
     const target = now + nx.inMin * 60_000;
@@ -215,7 +215,7 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     push("calendar", 0.5, null, "no daily history");
   }
 
-  // 7 — taker delta so với tổng volume cửa book
+  // 7 — taker delta so voi tong volume cua book
   if (whale && whale.n > 0 && lastClosed >= 0) {
     const from = Math.max(0, lastClosed - whale.n + 1);
     let vol = 0;
@@ -230,7 +230,7 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     push("whale", 1.5, null, "no taker data");
   }
 
-  // 8 — Fear & Greed: contrarian tại cực trị
+  // 8 — Fear & Greed: contrarian tai cuc tri
   const fg = pulse?.fearGreed?.now.value ?? null;
   if (fg != null) {
     const lean = fg <= 20 ? 1 : fg <= 32 ? 0.5 : fg >= 80 ? -1 : fg >= 68 ? -0.5 : 0;
@@ -239,7 +239,7 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     push("feargreed", 1, null, "F&G unavailable");
   }
 
-  // 9 — derivatives: funding cao + long chật chội → rủi ro xả
+  // 9 — derivatives: funding high + long chat choi → rui ro xa
   const d = pulse?.derivatives ?? null;
   if (d) {
     let l = 0;
@@ -257,12 +257,12 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     push("derivs", 1, null, "derivatives unavailable");
   }
 
-  // 10 — liquidation cascade (0.2.69): radar squeeze lên thành phiếu bầu.
-  // DUMP → lean âm (đám đông long kẹt, cascade bán ép), PUMP → lean dương
-  // (short squeeze đốt shorts đẩy giá lên), CALM → lean 0 (có dữ liệu, không
-  // có nhiên liệu — pha loãng phiếu còn lại về neutral là đúng nghĩa).
-  // Trọng số SESS_LIQ_WEIGHT (mặc định 2.5 = phiếu đơn lớn nhất) đọc pval
-  // mỗi lần tính → chỉnh trên panel /ai có hiệu lực tin session kế tiếp.
+  // 10 — liquidation cascade (0.2.69): radar squeeze up thanh phieu bau.
+  // DUMP → lean am (dam dong long ket, cascade ban ep), PUMP → lean duong
+  // (short squeeze dot shorts day gia up), CALM → lean 0 (has du lieu, not
+  // has nhien lieu — pha loang phieu con lai ve neutral is correct nghia).
+  // Trong so SESS_LIQ_WEIGHT (mac dinh 2.5 = phieu don large most) read pval
+  // each lan compute → chinh above panel /ai has hieu luc tin session ke tiep.
   const sqz = inp.squeeze ?? null;
   const liqW = pval("SESS_LIQ_WEIGHT", SESS_LIQ_WEIGHT);
   if (sqz) {
@@ -284,7 +284,7 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
     push("liquidation", liqW, null, "squeeze radar unavailable");
   }
 
-  // ── tổng phiếu ──
+  // ── tong phieu ──
   let ws = 0;
   let acc = 0;
   for (const f of factors) {
@@ -306,16 +306,16 @@ export function sessionVerdict(inp: VerdictInputs): SessionVerdict {
   };
 }
 
-/** Bề mặt cho /api/view + session-broadcast: tự nạp daily sâu + market pulse
- *  + radar squeeze (khi caller chưa truyền). Mọi nguồn fail-soft riêng. */
+/** Be mat cho /api/view + session-broadcast: tu nap daily sau + market pulse
+ *  + radar squeeze (when caller not yet truyen). Moi nguon fail-soft rieng. */
 export async function buildSessionVerdict(inp: {
   symbol: string;
   klines: Kline[];
   sessStats: SessionStat[];
   whale: WhaleDelta | null;
   daily?: Kline[] | null;
-  /** caller đã fetch radar (session-bcast dùng chung cho dòng ⛓) — không
-   *  truyền thì tự fetch theo inp.symbol (cache 3 phút của squeeze.ts). */
+  /** caller already fetch radar (session-bcast dung chung cho dong ⛓) — not
+   *  truyen then tu fetch theo inp.symbol (cache 3 phut of squeeze.ts). */
   squeeze?: SqueezeReport | null;
 }): Promise<SessionVerdict | null> {
   try {
@@ -326,11 +326,11 @@ export async function buildSessionVerdict(inp: {
     ]);
     return sessionVerdict({ now: Date.now(), klines: inp.klines, sessStats: inp.sessStats, whale: inp.whale, daily, pulse, squeeze: sq });
   } catch {
-    return null; // fail-soft — panel vẫn hiển thị thống kê đơn như cũ
+    return null; // fail-soft — panel still hien thi thong ke don nhu old
   }
 }
 
-/** 4 phiếu mạnh nhất theo |lean×w| — dùng cho tin Telegram gọn. */
+/** 4 phieu manh most theo |lean×w| — dung cho tin Telegram gon. */
 export function topFactorLine(v: SessionVerdict): string {
   const arr = v.factors.filter((f) => f.lean != null && Math.abs(f.lean) >= 0.1);
   arr.sort((a, b) => Math.abs(b.lean! * b.weight) - Math.abs(a.lean! * a.weight));

@@ -4,14 +4,14 @@ import { startLiveStream } from "@/lib/live-stream";
 import { LIVE_HEARTBEAT_MS, LIVE_MAX_AGE_MS } from "@/lib/params";
 
 /**
- * GET /api/stream?symbol=&interval= — GIÁ REALTIME KIỂU SÀN (SSE).
+ * GET /api/stream?symbol=&interval= — GIA REALTIME KIEU SAN (SSE).
  *
- * Mỗi tab browser mở MỘT luồng; server bám websocket kline của Binance futures
- * (fstream) và đẩy phần đuôi nến ~1 lần/giây (src/lib/live-stream.ts). Node cũ
- * không có WebSocket thì lib tự rơi về REST poll — luồng vẫn live, chỉ chậm hơn.
+ * Moi tab browser open MOT luong; server bam websocket kline of Binance futures
+ * (fstream) and day phan duoi klines ~1 lan/giay (src/lib/live-stream.ts). Node old
+ * not has WebSocket then lib tu roi ve REST poll — luong still live, only slow hon.
  *
- * Kết nối tự đóng sau LIVE_MAX_AGE_MS — EventSource của browser tự nối lại,
- * nên pm2 restart hay cloudflared flip cũng không làm chart "chết" vĩnh viễn.
+ * Ket noi tu close after LIVE_MAX_AGE_MS — EventSource of browser tu noi lai,
+ * should pm2 restart hay cloudflared flip also not lam chart "dead" vinh vien.
  */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,10 +28,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "invalid symbol", symbol }, { status: 400 });
   }
 
-  // Resolve alias NGAY TỪ ĐẦU (PEPEUSDT → 1000PEPEUSDT) để:
-  //   • 400 "invalid symbol" / 502 "binance_unreachable" có nghĩa như /api/klines
-  //     (EventSource nhận HTTP lỗi → onerror, không treo luồng rác);
-  //   • websocket đăng ký đúng stream của perp symbol thật.
+  // Resolve alias NGAY TU DAU (PEPEUSDT → 1000PEPEUSDT) to:
+  //   • 400 "invalid symbol" / 502 "binance_unreachable" has nghia nhu /api/klines
+  //     (EventSource nhan HTTP error → onerror, not treo luong rac);
+  //   • websocket dang ky correct stream of perp symbol that.
   let resolved: string;
   try {
     resolved = (await fetchKlinesDirectResolved(symbol, interval, 2)).symbol;
@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
         try {
           controller.enqueue(encoder.encode(chunk));
         } catch {
-          closed = true; // client đã ngắt — teardown sẽ dọn
+          closed = true; // client already ngat — teardown will don
         }
       };
 
@@ -74,12 +74,12 @@ export async function GET(req: NextRequest) {
         try {
           controller.close();
         } catch {
-          // đã đóng rồi
+          // already close roi
         }
       };
       teardown = kill;
       req.signal.addEventListener("abort", kill);
-      // tuổi thọ tối đa — browser EventSource tự reconnect, luồng không bị zombie
+      // tuoi tho toi da — browser EventSource tu reconnect, luong not is zombie
       const maxAge = setTimeout(kill, LIVE_MAX_AGE_MS);
       if (typeof maxAge.unref === "function") maxAge.unref();
     },

@@ -50,8 +50,8 @@ function loadDotenv(): void {
 
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  // 0. Timestamp EVERY server console line (user request 0.2.68: "thêm thời
-  //    gian vào backend log"). pm2 without `--time` shows raw output, so the
+  // 0. Timestamp EVERY server console line (user request 0.2.68: "them thoi
+  //    gian enter backend log"). pm2 without `--time` shows raw output, so the
   //    app prefixes its own logs: [YYYY-MM-DD HH:MM:SS] in Asia/Ho_Chi_Minh
   //    (UTC+7) — fixed TZ so log lines stay comparable across VPS relocations.
   //    Next internal logs and worker-thread output still flow through the same
@@ -91,7 +91,7 @@ export async function register(): Promise<void> {
   }
   if (process.env.NEXT_PHASE === "phase-production-build") return;
   // 3. Session-open broadcast scheduler — server-side timer that sends the
-  //    "đầu phiên" Telegram messages (Sydney/Tokyo/London/New York opens)
+  //    "dau phien" Telegram messages (Sydney/Tokyo/London/New York opens)
   //    with no browser open. Dynamic import keeps the edge bundle clean;
   //    a failure here must never take the app down.
   try {

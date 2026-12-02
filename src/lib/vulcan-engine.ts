@@ -1,18 +1,18 @@
-// ─── VULCAN ENGINE (0.2.93) — book dry-run CHIẾN LƯỢC A, tách biệt hoàn toàn ───
-// Sổ A (DonchianBreakout port — ./vulcan) sống trong bảng VulcanBook RIÊNG,
-// KHÔNG đụng bảng AutoTrade (book B — Elliott) và engine.ts. Lý do tách bảng:
-// một lỗi logic bên A không bao giờ làm vỡ chuỗi vốn của B, và /arena đọc
-// được cả hai book để so head-to-head.
+// ─── VULCAN ENGINE (0.2.93) — book dry-run CHIEN LUOC A, tach biet hoan toan ───
+// So A (DonchianBreakout port — ./vulcan) live in bang VulcanBook RIENG,
+// KHONG dung bang AutoTrade (book B — Elliott) and engine.ts. Ly do tach bang:
+// mot error logic ben A not bao gio lam vo chuoi von of B, and /arena read
+// is ca hai book to so head-to-head.
 //
-// Luồng vốn book A: chuỗi tuyến tính như book B (capitalAfter kế thừa) — một vị
-// thế mở TOÀN CỤC tại mỗi thời điểm (đơn giản, rà book được bằng audit-book).
-// Vốn xuất phát = vốn ví DryRunState sau lần reset gần nhất (cùng mốc với B
-// để so sánh công bằng), fallback 1000.
+// Luong von book A: chuoi tuyen compute nhu book B (capitalAfter ke thua) — mot vi
+// the open TOAN CUC tai each thoi diem (don gian, ra book is bang audit-book).
+// Capital xuat phat = von vi DryRunState after lan reset gan most (same moc voi B
+// to so sanh cong bang), fallback 1000.
 //
-// Nhịp: bám mốc nến 15m đóng (mốc :00/:15/:30/:45 + 15s cho kline chốt),
-// quét lần lượt VULCAN_SYMBOLS; mở/tköng một vị thế theo decideVulcanLive().
-// pm2 restart an toàn: stop/peak/trailArmed lưu trong dòng DB, tick kế tiếp
-// tự nhận lại vị thế dở từ nến mới.
+// Nhip: bam moc klines 15m close (moc :00/:15/:30/:45 + 15s cho kline chot),
+// quet lan luot VULCAN_SYMBOLS; open/tkong mot vi the theo decideVulcanLive().
+// pm2 restart an toan: stop/peak/trailArmed luu in dong DB, tick ke tiep
+// tu nhan lai vi the do tu klines new.
 
 import { db } from "./db";
 import { tgSendMessage } from "./telegram-store";
@@ -33,19 +33,19 @@ import {
   type VulcanParams,
 } from "./vulcan";
 
-// Pair lấy từ pair scan / Universe — KHÔNG hardcode, KHÔNG fallback.
-// startVulcanEngine(symbols: string[]) nhận symbols từ scheduler, scan fail -> STANDBY.
+// Pair fetch tu pair scan / Universe — KHONG hardcode, KHONG fallback.
+// startVulcanEngine(symbols: string[]) nhan symbols tu scheduler, scan fail -> STANDBY.
 export function vulcanSymbolsFromUniverse(universe: string[], topN = 5): string[] {
   return universe.slice(0, topN);
 }
-export const VULCAN_STAKE_PCT = 10; // mỗi lệnh dùng 10% equity book A
-export const VULCAN_LEV = VULCAN_DEFAULTS.leverage; // 5 — đúng chiến lược gốc
+export const VULCAN_STAKE_PCT = 10; // each trade dung 10% equity book A
+export const VULCAN_LEV = VULCAN_DEFAULTS.leverage; // 5 — correct chien luoc goc
 
-/** 0.3.0 — tham số book A đọc runtime (tune-2 "nâng cấp cấp 2"): đúng 2 núm RR
- *  (atrStopMult — độ rộng stop) + quality floor (volFactor — sàn dòng tiền);
- *  phần còn lại giữ VULCAN_DEFAULTS nguyên vẹn như chiến lược gốc. Override
- *  runtime qua setOverride → hiệu lực NẾN 15m KẾ TIẾP (stop mới áp cho lệnh
- *  mới — lệnh đang mở giữ stop lúc mở, đúng nghĩa "không đổi thân phận"). */
+/** 0.3.0 — tham so book A read runtime (tune-2 "nang cap cap 2"): correct 2 num RR
+ *  (atrStopMult — do rong stop) + quality floor (volFactor — san dong tien);
+ *  phan con lai giu VULCAN_DEFAULTS nguyen ven nhu chien luoc goc. Override
+ *  runtime qua setOverride → hieu luc NEN 15m KE TIEP (stop new ap cho trade
+ *  new — trade in progress open giu stop luc open, correct nghia "not change than phan"). */
 function vulcanLiveParams(): VulcanParams {
   return {
     ...VULCAN_DEFAULTS,
@@ -60,8 +60,8 @@ function vulcanLiveParams(): VulcanParams {
 export interface VulcanOpenState {
   side: "LONG" | "SHORT";
   entry: number;
-  entryTime: number; // ms — entryTime của dòng DB
-  barsHeld: number; // số nến 15m đã trôi qua kể từ nến vào lệnh
+  entryTime: number; // ms — entryTime of dong DB
+  barsHeld: number; // so klines 15m already troi qua ke tu klines enter trade
   stopPrice: number;
   peak: number;
   trailArmed: boolean;
@@ -72,7 +72,7 @@ export type VulcanAction =
   | { kind: "open"; side: "LONG" | "SHORT"; entry: number; stopPrice: number; atr: number }
   | { kind: "close"; price: number; exitKind: string };
 
-/** Trailing có thể siết stop/đỉnh — trả kèm để engine ghi DB cho tick sau. */
+/** Trailing has the siet stop/dinh — tra kem to engine write DB cho tick after. */
 export interface VulcanLiveState {
   stopPrice: number;
   peak: number;
@@ -85,10 +85,10 @@ export interface VulcanDecision {
 }
 
 /**
- * Quyết định cho MỘT symbol tại nến đóng cuối cùng (nowIdx = cuối mảng).
- * Thứ tự thoát khớp backtest: 1) stop chạm (gap → khớp open), 2) trailing
- * siết stop, 3) ROI ladder theo phút nắm giữ, 4) tín hiệu thoát mid/RSI
- * (chỉ sau minHoldBars nến). Không có vị thế → xem tín hiệu vào (nến cuối).
+ * Quyet dinh cho MOT symbol tai klines close cuoi same (nowIdx = cuoi mang).
+ * Thu tu thoat khop backtest: 1) stop cham (gap → khop open), 2) trailing
+ * siet stop, 3) ROI ladder theo phut nam giu, 4) tin hieu thoat mid/RSI
+ * (only after minHoldBars klines). Not has vi the → xem tin hieu enter (klines cuoi).
  */
 export function decideVulcanLive(candles: Candle[], open: VulcanOpenState | null, p: VulcanParams): VulcanDecision {
   const ind = computeIndicators(candles, p);
@@ -98,7 +98,7 @@ export function decideVulcanLive(candles: Candle[], open: VulcanOpenState | null
 
   if (open) {
     const state: VulcanLiveState = { stopPrice: open.stopPrice, peak: open.peak, trailArmed: open.trailArmed };
-    // 1) stop theo giá (stop đã được trailing siết từ các tick trước)
+    // 1) stop theo gia (stop already is trailing siet tu cac tick before)
     if (open.side === "LONG" && bar.l <= state.stopPrice)
       { const isTrailL = state.stopPrice > (open?.entry ?? 0); return { action: { kind: "close", price: Math.min(bar.o, state.stopPrice), exitKind: isTrailL ? "trail" : "sl" }, state }; }
     if (open.side === "SHORT" && bar.h >= state.stopPrice)
@@ -107,7 +107,7 @@ export function decideVulcanLive(candles: Candle[], open: VulcanOpenState | null
     const movePct = open.side === "LONG" ? ((bar.c - open.entry) / open.entry) * 100 : ((open.entry - bar.c) / open.entry) * 100;
     const heldMin = (bar.t - open.entryTime) / 60000;
 
-    // 2) trailing — cập nhật đỉnh bằng nến hiện tại, siết stop cho các tick sau
+    // 2) trailing — cap nhat dinh bang klines current, siet stop cho cac tick after
     if (open.side === "LONG" && bar.h > state.peak) state.peak = bar.h;
     if (open.side === "SHORT" && (state.peak === 0 || bar.l < state.peak)) state.peak = bar.l;
     // TRAIL PARAMS - khong de so cung: arm / gap / lock lay tu p (Panel / env)
@@ -115,7 +115,7 @@ export function decideVulcanLive(candles: Candle[], open: VulcanOpenState | null
       ? ((state.peak - open.entry) / open.entry) * 100
       : ((open.entry - state.peak) / open.entry) * 100;
     const peakRoi = peakMovePct * VULCAN_LEV;
-    // UNIFIED TRAIL ROI duy nhất: ROI>=4 => stop = ROI-1 (sổ A tp1Roi=null => luôn -1, bám tới TP)
+    // UNIFIED TRAIL ROI duy most: ROI>=4 => stop = ROI-1 (so A tp1Roi=null => luon -1, bam toi TP)
     if (!state.trailArmed && peakRoi >= 4) state.trailArmed = true;
     if (state.trailArmed) {
       const stopRoi = peakRoi - 1;
@@ -127,13 +127,13 @@ export function decideVulcanLive(candles: Candle[], open: VulcanOpenState | null
       if (open.side === "SHORT" && ts < state.stopPrice) state.stopPrice = ts;
     }
 
-    // 3) ROI ladder theo % giá + phút nắm giữ
+    // 3) ROI ladder theo % gia + phut nam giu
     for (let k = p.roiLadder.length - 1; k >= 0; k--) {
       if (heldMin >= p.roiLadder[k].afterMin && movePct >= p.roiLadder[k].movePct)
         return { action: { kind: "close", price: bar.c, exitKind: `roi_${p.roiLadder[k].movePct}pct` }, state };
     }
 
-    // 4) tín hiệu thoát (mid/RSI) — sau minHoldBars nến
+    // 4) tin hieu thoat (mid/RSI) — after minHoldBars klines
     if (open.barsHeld >= p.minHoldBars) {
       if (open.side === "LONG" && (bar.c < ind.donMid[i] || ind.rsi[i] > p.rsiOverbought))
         return { action: { kind: "close", price: bar.c, exitKind: ind.rsi[i] > p.rsiOverbought ? "rsi_exit" : "mid_exit" }, state };
@@ -155,22 +155,22 @@ export function decideVulcanLive(candles: Candle[], open: VulcanOpenState | null
   return { action: { kind: "open", side: sig, entry, stopPrice, atr } };
 }
 
-// ── Sổ & chuỗi vốn ───────────────────────────────────────────────────────────
+// ── So & chuoi von ───────────────────────────────────────────────────────────
 
 // SINGLE LEDGER: von dau cho lenh moi = wallet-settled (so cai duy nhat), khong dung chuoi capitalAfter rieng cua A nua.
-// capitalBefore chi de ra so, von that luon lay tu wallet-settled - lockedMargin o engine B / getLockedMargin.
+// capitalBefore chi de exit so, von that luon lay tu wallet-settled - lockedMargin o engine B / getLockedMargin.
 async function vulcanChainHead(): Promise<number> {
   return await getWallet();
 }
 
 async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>): Promise<void> {
   const kl = await fetchKlinesDirect(symbol, "15m", 130);
-  if (kl.length < 40) return; // chưa đủ nến cho Donchian 20 + startup
+  if (kl.length < 40) return; // not yet du klines cho Donchian 20 + startup
   const lastT = kl[kl.length - 1].t;
-  if (lastCandleT.get(symbol) === lastT) return; // nến đã xử lý rồi
+  if (lastCandleT.get(symbol) === lastT) return; // klines already xu ly roi
   lastCandleT.set(symbol, lastT);
 
-  const openRow = await db.vulcanBook.findFirst({ where: { status: "open" } }); // một vị thế toàn cục book A
+  const openRow = await db.vulcanBook.findFirst({ where: { status: "open" } }); // mot vi the toan cuc book A
   const isOpenForSymbol = openRow?.symbol === symbol;
   const now = Date.now();
 
@@ -194,23 +194,23 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
     const raw =
       open.side === "LONG" ? (action.price - open.entry) / open.entry : (open.entry - action.price) / open.entry;
     const movePct = Math.round(raw * 100 * 100) / 100;
-    // L4 fix — clamp -100% thanh lý giống book B: movePct đã đánh dấu chiều, gap giá
-    // vượt 100/lev là thanh lý, ROI không thể sâu hơn -100%.
+    // L4 fix — clamp -100% thanh ly giong book B: movePct already danh dau chieu, gap gia
+    // exceed 100/lev is thanh ly, ROI not the sau hon -100%.
     const rawRoe = Math.round((movePct * VULCAN_LEV - feeRoi(VULCAN_LEV)) * 100) / 100;
     const liq = liquidationClampPnl(open.side === "SHORT" ? "SHORT" : "LONG", movePct, VULCAN_LEV);
     const roePct = liq !== null ? liq : Math.max(-100, rawRoe);
     const stakeAmt = (openRow as any).stakeAmt ?? 0;
-    // H2/M2 — claim-first: UPDATE WHERE status="open" chạm trước, path nào đổi
-    // được status mới được settle (chống đóng trùng giữa watcher và cycle).
+    // H2/M2 — claim-first: UPDATE WHERE status="open" cham before, path nao change
+    // is status new is settle (chong close trung between watcher and cycle).
     const claim = await db.vulcanBook.updateMany({
       where: { id: openRow.id, status: "open" },
       data: { status: "closed", exitPrice: action.price, exitTime: new Date(now), exitKind: action.exitKind, movePct, roePct, stakeAmt },
     });
-    if (claim.count === 0) return; // đã đóng ở nhịp khác — không settle lần hai
+    if (claim.count === 0) return; // already close o nhip different — not settle lan hai
     const after = await settleToWallet(stakeAmt, roePct).catch((e) => { console.error(`[vulcan] SETTLE FAIL ${symbol} id=${openRow.id}: ${e instanceof Error ? e.message : e}`); return 0; });
     // settle qua staking.ts
     console.log(`[vulcan] CLOSE ${open.side} ${symbol} @ ${action.price} (${action.exitKind}) move ${movePct}% ROI ${roePct}% stake S=${stakeAmt} → B=${after}`);
-    // D4 — Telegram CLOSE book A (fire-and-forget — lỗi mạng không chặn settlement)
+    // D4 — Telegram CLOSE book A (fire-and-forget — error mang not block settlement)
     void tgSendMessage(
       [
         `CLOSE A - ${open.side} ${symbol}`,
@@ -225,10 +225,10 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
   }
 
   if (action.kind === "open" && !openRow) {
-    // cờ book A tắt → chỉ quản lý exit, không mở lệnh mới (toggle chiến lược /auto)
+    // co book A tat → only quan ly exit, not open trade new (toggle chien luoc /auto)
     if (!bookAOn()) return;
     // SINGLE LEDGER: tru stake THAT truoc create - chainHead cu bo
-    // H2 — create fail thì hoàn stake (settleClose với PnL 0)
+    // H2 — create fail then hoan stake (settleClose voi PnL 0)
     const head = await getWallet().catch(() => 0);
     const S = await stakeFromWallet(VULCAN_STAKE_PCT);
     let created: any;
@@ -250,7 +250,7 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
       await settleToWallet(S, 0).catch((re) => console.error(`[vulcan] REFUND FAIL ${symbol} S=${S}: ${re instanceof Error ? re.message : re}`));
       throw e;
     }
-    console.log(`[vulcan] OPEN ${action.side} ${symbol} @ ${action.entry} stop ${action.stopPrice.toFixed(2)} (ATR×${vulcanLiveParams().atrStopMult}) vốn ${head} id=${created.id}`);
+    console.log(`[vulcan] OPEN ${action.side} ${symbol} @ ${action.entry} stop ${action.stopPrice.toFixed(2)} (ATR×${vulcanLiveParams().atrStopMult}) von ${head} id=${created.id}`);
     const unifiedBalA = await readUnifiedSettled().then((u) => u.balance).catch(() => undefined);
     void tgSendMessage(
       [
@@ -268,7 +268,7 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
     return;
   }
 
-  // hold — nhưng nếu trailing vừa siết stop thì cập nhật DB cho tick sau
+  // hold — but if trailing vua siet stop then cap nhat DB cho tick after
   if (openRow && isOpenForSymbol && open && decision.state && decision.state.stopPrice !== open.stopPrice) {
     await db.vulcanBook.update({
       where: { id: openRow.id },
@@ -279,7 +279,7 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
 
 let started = false;
 
-/** Khởi động nhịp book A — gọi MỘT lần lúc boot (engine.ts). VULCAN_A=0 để tắt. */
+/** Khoi dong nhip book A — goi MOT lan luc boot (engine.ts). VULCAN_A=0 to tat. */
 export function startVulcanEngine(symbols: string[] = []): void {
   if (!symbols.length) { console.warn('[vulcan] Universe empty — STANDBY, no hardcoded pair fallback'); return; }
   const VULCAN_SYMBOLS = symbols;
@@ -295,7 +295,7 @@ export function startVulcanEngine(symbols: string[] = []): void {
       }
     }
   };
-  // boot: sau 40s chạy một lượt (nhận lại vị thế dở sau restart), rồi bám mốc 15m
+  // boot: after 40s chay mot luot (nhan lai vi the do after restart), roi bam moc 15m
   const boot = setTimeout(() => {
     void tickAll();
     const arm = (): void => {

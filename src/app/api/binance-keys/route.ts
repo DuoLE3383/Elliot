@@ -1,10 +1,10 @@
 // ─── /api/binance-keys — key Binance API cho auto trade (0.2.96) ─────────────
-// GET            → trạng thái (masked key, nguồn store/env, lastTest)
-// POST save      → {apiKey, apiSecret} lưu server-side (db/binance-keys.json 600)
-// POST test      → gọi /fapi/v2/account signed — chỉ ĐỌC, không đặt lệnh nào
-// POST clear     → xoá key khỏi store
-// Secret không bao giờ trả về client. Lệnh dry-run KHÔNG đổi — key chỉ nằm
-// chờ cho live mode sau này (bật bằng flag riêng, không phải bản này).
+// GET            → trang thai (masked key, nguon store/env, lastTest)
+// POST save      → {apiKey, apiSecret} luu server-side (db/binance-keys.json 600)
+// POST test      → goi /fapi/v2/account signed — only DOC, not dat trade nao
+// POST clear     → xoa key khoi store
+// Secret not bao gio tra ve client. Trade dry-run KHONG change — key only nam
+// cho cho live mode after this (bat bang flag rieng, not must ban this).
 
 import { NextRequest, NextResponse } from "next/server";
 import { binanceStatus, clearBinanceKeys, saveBinanceKeys, testBinanceKeys } from "@/lib/binance-keys";

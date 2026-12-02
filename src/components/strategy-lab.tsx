@@ -1,10 +1,10 @@
 "use client";
 
-// ─── Strategy Lab — bảng xếp hạng ứng viên chiến lược A/B (0.2.36) ────────────
-// Server sinh ứng viên (baseline cfg đang chạy + grid SL/TP·UT·SMA + biến thể
-// theo feature gain của champion model), backtest TẤT CẢ bằng đúng engine giấy
-// rồi lưu; component này chỉ render bảng xếp hạng + 1 nút áp dụng. Compute đã
-// dọn về server (0.2.35) — browser không tính gì thêm ngoài vẽ bảng.
+// ─── Strategy Lab — bang xep hang ung vien chien luoc A/B (0.2.36) ────────────
+// Server sinh ung vien (baseline cfg in progress chay + grid SL/TP·UT·SMA + bien the
+// theo feature gain of champion model), backtest TAT CA bang correct engine giay
+// roi luu; component this only render bang xep hang + 1 nut ap dung. Compute already
+// don ve server (0.2.35) — browser not compute gi them outside ve bang.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -21,11 +21,11 @@ interface Props {
   interval: string;
   /** bumped by the parent after save / apply / train mutations */
   refreshKey: number;
-  /** nạp config của biến thể vào settings engine (caller quản lý toast + sync) */
+  /** nap config of bien the enter settings engine (caller quan ly toast + sync) */
   onApply: (v: VariantRow) => void;
 }
 
-/** Scored variants theo expectancy desc — chưa chấm/chưa có metrics đẩy cuối. */
+/** Scored variants theo expectancy desc — not yet cham/not yet has metrics day cuoi. */
 const rankOf = (rows: VariantRow[]): VariantRow[] => {
   const scored = rows.filter((r) => r.metrics && r.config.slPct > 0);
   const rest = rows.filter((r) => !(r.metrics && r.config.slPct > 0));

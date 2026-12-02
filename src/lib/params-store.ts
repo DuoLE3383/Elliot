@@ -1,22 +1,22 @@
-// ─── params-store — override runtime cho tham số params.ts (SERVER-ONLY) ─────
-// "hãy mở setting ở panel trong hình 2" — trang "System parameters" vốn
-// read-only (chỉnh = sửa params.ts + deploy). File này cho phép chỉnh MỘT TẬP
-// AN TOÀN ngay panel /ai, không cần build lại:
+// ─── params-store — override runtime cho tham so params.ts (SERVER-ONLY) ─────
+// "hay open setting o panel in hinh 2" — trang "System parameters" von
+// read-only (chinh = sua params.ts + deploy). File this cho phep chinh MOT TAP
+// AN TOAN ngay panel /ai, not need build lai:
 //
-//   • Nguồn chân lý: db/params-override.json (DATA_DIR, cùng nơi telegram.json)
-//     — chỉ chứa key nằm trong EDITABLE bên dưới, còn lại bị bỏ qua.
-//   • hydrateParams() nạp file vào globalThis.__elliotParams (boot + mỗi lần
-//     lưu); mọi nơi dùng pval(key, def) của params.ts nên có hiệu lực NGAY
-//     tick kế tiếp của engine, không cần restart.
-//   • Client KHÔNG được import file này (fs!) — client thấy catalog qua
-//     GET /api/params. File nằm ngoài client graph nên không dính lỗi
-//     "Can't resolve 'fs'" kiểu 0.2.55.
+//   • Nguon chan ly: db/params-override.json (DATA_DIR, same noi telegram.json)
+//     — only chua key nam in EDITABLE ben below, con lai is skip.
+//   • hydrateParams() nap file enter globalThis.__elliotParams (boot + each lan
+//     luu); moi noi dung pval(key, def) of params.ts should has hieu luc NGAY
+//     tick ke tiep of engine, not need restart.
+//   • Client KHONG is import file this (fs!) — client thay catalog qua
+//     GET /api/params. File nam outside client graph should not dinh error
+//     "Can't resolve 'fs'" kieu 0.2.55.
 //
-// KhÔNG đưa vào danh sách chỉnh-runtime: LIVE_* (nhịp SSE/poll — client graph
-// build-time) và LLM_URL/MODEL (cfg.llmUrl/llmModel Auto panel + env đã phủ,
-// đưa vào panel sẽ hai chỗ chỉnh một giá trị). UNIVERSE_TOP/SESS_SYMBOL từng
-// bị coi là "đọc một lúc boot" — thực tế rankUniverse() và session-broadcast
-// đọc tại chỗ gọi (0.2.59 pval-ify), nên chỉnh runtime được.
+// KhONG dua enter danh sach chinh-runtime: LIVE_* (nhip SSE/poll — client graph
+// build-time) and LLM_URL/MODEL (cfg.llmUrl/llmModel Auto panel + env already phu,
+// dua enter panel will hai cho chinh mot gia tri). UNIVERSE_TOP/SESS_SYMBOL tung
+// is coi is "read mot luc boot" — thuc te rankUniverse() and session-broadcast
+// read tai cho goi (0.2.59 pval-ify), should chinh runtime is.
 
 import { readFileSync, writeFileSync, mkdirSync } from "fs";
 import { DATA_DIR, dataFile } from "./data-dir";
@@ -94,7 +94,7 @@ import {
 
 export interface ParamMeta {
   key: string;
-  /** nhóm hiển thị trên panel (cùng nhóm với thẻ knobs cũ) */
+  /** nhom hien thi above panel (same nhom voi the knobs old) */
   group:
     | "Quality gate"
     | "5-minute broadcast"
@@ -111,25 +111,25 @@ export interface ParamMeta {
   def: number | boolean | string;
   min?: number;
   max?: number;
-  /** bước nhập (number) */
+  /** buoc nhap (number) */
   step?: number;
-  /** số nguyên bắt buộc (number) */
+  /** so nguyen bat buoc (number) */
   int?: boolean;
-  /** giá trị nhập/hiển thị = raw / scale (BCAST_VOL_MIN theo triệu $, REPEAT theo giờ, LLM_TIMEOUT theo giây) */
+  /** gia tri nhap/hien thi = raw / scale (BCAST_VOL_MIN theo trieu $, REPEAT theo gio, LLM_TIMEOUT theo giay) */
   scale?: number;
-  /** đơn vị hiển thị cạnh giá trị */
+  /** don vi hien thi canh gia tri */
   unit?: string;
-  /** (string) chiều dài tối đa sau trim */
+  /** (string) chieu dai toi da after trim */
   maxLen?: number;
-  /** (string) regex nguồn mà giá trị phải khớp — không khớp từ chối lưu */
+  /** (string) regex nguon that gia tri must khop — not khop tu choi luu */
   pattern?: string;
-  /** chú thích ngắn dưới input — tiếng Anh (ngôn ngữ chính của app) */
+  /** chu thich ngan below input — tieng Anh (ngon ngu chinh of app) */
   note: string;
 }
 
 export const EDITABLE: ParamMeta[] = [
-  // Quality gate — cổng chất lượng fallback cho broadcast (engine có thể truyền
-  // setpoint riêng từ Auto panel — cfg.minScore/minAuc/minAcc vẫn ưu tiên).
+  // Quality gate — cong chat luong fallback cho broadcast (engine has the truyen
+  // setpoint rieng tu Auto panel — cfg.minScore/minAuc/minAcc still uu tien).
   { key: "BCAST_SCORE_MIN", group: "Quality gate", type: "number", def: BCAST_SCORE_MIN, min: 0, max: 95, step: 1, int: true, note: "Min score for a combo to pass the quality gate (broadcast fallback — Auto panel cfg overrides per-run)." },
   { key: "BCAST_AUC_MIN", group: "Quality gate", type: "number", def: BCAST_AUC_MIN, min: 0.5, max: 0.95, step: 0.01, note: "Min out-of-sample AUC. 0.8 = model must rank clearly better than a coin flip." },
   { key: "BCAST_ACC_MIN", group: "Quality gate", type: "number", def: BCAST_ACC_MIN, min: 50, max: 90, step: 1, int: true, unit: "%", note: "Min validation accuracy. Lower = more signals, noisier channel." },
@@ -140,7 +140,7 @@ export const EDITABLE: ParamMeta[] = [
   { key: "BCAST_REPEAT_MS", group: "5-minute broadcast", type: "number", def: BCAST_REPEAT_MS, min: 0, max: 24, step: 0.5, scale: 3_600_000, unit: "h", note: "Anti-repeat: one symbol can only be broadcast again after this long. 0 = off." },
   { key: "PRESSURE_FLOOR_LONG", group: "5-minute broadcast", type: "number", def: PRESSURE_FLOOR_LONG, min: 0, max: 49, step: 1, int: true, unit: "%", note: "Block BUY when taker buy-pressure ≤ this — never trade into the overwhelming side." },
   { key: "PRESSURE_CAP_SHORT", group: "5-minute broadcast", type: "number", def: PRESSURE_CAP_SHORT, min: 51, max: 100, step: 1, int: true, unit: "%", note: "Block SELL when taker buy-pressure ≥ this." },
-  // Scan digest (tin QUÉT LỆNH 8h/lần)
+  // Scan digest (tin QUET LENH 8h/lan)
   { key: "SCAN_DIGEST_TOP_N", group: "Scan digest", type: "number", def: SCAN_DIGEST_TOP_N, min: 3, max: 20, step: 1, int: true, note: "Rows in the 8-hour scan digest message." },
   { key: "SCAN_DIGEST_EVERY_MS", group: "Scan digest", type: "number", def: SCAN_DIGEST_EVERY_MS, min: 1, max: 24, step: 1, scale: 3_600_000, unit: "h", note: "Scan digest cadence in hours (phase-shifted to avoid stacking with other long messages)." },
   // Train / Prob
@@ -153,8 +153,8 @@ export const EDITABLE: ParamMeta[] = [
   { key: "SIBLING_DISCOUNT", group: "Champion–challenger", type: "number", def: SIBLING_DISCOUNT, min: 0, max: 1, step: 0.05, note: "Vote weight of other timeframes. Higher = stronger consensus boost, more double-counting risk." },
   { key: "CONF_W", group: "Champion–challenger", type: "number", def: CONF_W, min: 0, max: 30, step: 1, int: true, note: "Weight of the confidence term in scoreOf. Lower it if Prob looks inflated." },
   { key: "REGRESS_EPS", group: "Champion–challenger", type: "number", def: REGRESS_EPS, min: 0, max: 0.1, step: 0.01, note: "AUC drop vs the combo champion that marks a retrain as a regression." },
-  // 0.2.86 — champion ROLLING theo cửa book + memory cổ combo đang chảy máu +
-  // stake theo tin cậy: ba vòng phản hồi làm train/xgb TÁC DỤNG vào lệnh kế.
+  // 0.2.86 — champion ROLLING theo cua book + memory co combo in progress chay mau +
+  // stake theo tin cay: ba vong phan hoi lam train/xgb TAC DUNG enter trade ke.
   { key: "CHAMP_WINDOW", group: "Champion–challenger", type: "number", def: CHAMP_WINDOW, min: 0, max: 100, step: 1, int: true, unit: "runs", note: "Rolling champion: the gate compares a fresh scan against the best difficulty-0 run of the LAST N runs of that combo (scan-vs-scan, same measuring scale). A lucky old train can no longer lock a combo forever. 0 = legacy all-time champion." },
   { key: "MEM_LOSE_STREAK", group: "Champion–challenger", type: "number", def: MEM_LOSE_STREAK, min: 0, max: 15, step: 1, int: true, unit: "losses", note: "Combo memory: skip combos whose newest consecutive dry-run losses ≥ this — a combo losing 4 in a row is out of regime, do not feed it another trade. 0 = off." },
   { key: "MEM_NET_FLOOR", group: "Champion–challenger", type: "number", def: MEM_NET_FLOOR, min: -50, max: 0, step: 1, unit: "%", note: "Combo memory net floor: skip combos whose net ROI over the last MEM_LOOKBACK closed trades ≤ this (catches choppy bleed even without a clean streak). Needs ≥ 3 closed trades in the window. 0 = off." },
@@ -162,8 +162,8 @@ export const EDITABLE: ParamMeta[] = [
   { key: "RISK_TIER_SCORE", group: "Champion–challenger", type: "number", def: RISK_TIER_SCORE, min: 0, max: 40, step: 1, int: true, note: "Conviction sizing: score ≥ minScore + this earns the full Auto-panel stake; below it, stake drops to RISK_TIER_MIN. 0 = off (flat stake)." },
   { key: "RISK_TIER_MIN", group: "Champion–challenger", type: "number", def: 5, min: 5, max: 10, step: 0.5, unit: "%", note: "Stake floor for just-passed-gate entries (% of equity). Stake range 5-10% per trade." },
   // XGB booster hyper — override runtime cho XGB_BASE (params.ts xgbBase()).
-  // Hiệu lực ở lần RETRAIN kế tiếp (champion–challenger tự chạy định kỳ);
-  // grid ứng viên vẫn patch đè lên base nên "base" mới là mốc bị đổi.
+  // Hieu luc o lan RETRAIN ke tiep (champion–challenger tu chay dinh ky);
+  // grid ung vien still patch de up base should "base" new is moc is change.
   { key: "TUNE_GRID", group: "Champion–challenger", type: "bool", def: TUNE_GRID, note: "Champion–challenger grid: on = every retrain races the candidate hyper set; off = train the base set only (faster, no exploration)." },
   { key: "XGB_TREES", group: "Champion–challenger", type: "number", def: XGB_BASE.trees, min: 40, max: 600, step: 10, int: true, note: "Boosting rounds of the base model. More = smoother prob, slower train; too many overfit the short history." },
   { key: "XGB_LR", group: "Champion–challenger", type: "number", def: XGB_BASE.lr, min: 0.005, max: 0.5, step: 0.005, note: "Shrinkage per tree. Lower = calmer prob that needs more trees; higher = jumpy." },
@@ -173,51 +173,51 @@ export const EDITABLE: ParamMeta[] = [
   { key: "XGB_COLSUB", group: "Champion–challenger", type: "number", def: XGB_BASE.colSub, min: 0.3, max: 1, step: 0.05, note: "Column (feature) subsample per tree." },
   { key: "XGB_MINCHILD", group: "Champion–challenger", type: "number", def: XGB_BASE.minChild, min: 1, max: 64, step: 1, int: true, note: "Min samples per leaf. Higher = fewer, safer leaves." },
   { key: "XGB_BINS", group: "Champion–challenger", type: "number", def: XGB_BASE.bins, min: 8, max: 256, step: 8, int: true, note: "Histogram bins for feature quantisation. 32 is fine — touch only with a reason." },
-  // Self-improve fallback (0.2.75) — cùng nhóm champion–challenger ở tầng CHÍNH SÁCH:
-  // measure methods → promote/rollback config, đúng triết lý nhóm này.
+  // Self-improve fallback (0.2.75) — same nhom champion–challenger o tang CHINH SACH:
+  // measure methods → promote/rollback config, correct triet ly nhom this.
   { key: "AGENT_FALLBACK_N", group: "Champion–challenger", type: "number", def: AGENT_FALLBACK_N, min: 0, max: 30, step: 1, int: true, unit: "trades", note: "Self-improve fallback: when the active methodId is too young to vote (every knob change mints a new id and restarts its sample), the last-30-closed-trades window (any method) may tighten gates/cut risk if it holds ≥ this many trades with negative expectancy. Tighten-only — it NEVER restores risk. 0 = method-pure only (pre-0.2.75 behavior)." },
-  // LLM Risk Officer — AUTOPSY_ON + LLM_TIMEOUT_MS là runtime-được: timeout
-  // được đọc pval tại MỌI chỗ gọi (autopsy, review/test/stats-dive route,
-  // llm.ts default args). Fail-closed sống trong cfg.llmFailClosed (Auto
-  // panel); endpoint/model là cfg.llmUrl/llmModel (Auto panel) + env — ba lớp
-  // đó thắng giá trị mặc định nên không đưa vào panel để tránh hai chỗ chỉnh
-  // một giá trị.
+  // LLM Risk Officer — AUTOPSY_ON + LLM_TIMEOUT_MS is runtime-is: timeout
+  // is read pval tai MOI cho goi (autopsy, review/test/stats-dive route,
+  // llm.ts default args). Fail-closed live in cfg.llmFailClosed (Auto
+  // panel); endpoint/model is cfg.llmUrl/llmModel (Auto panel) + env — ba lop
+  // that win gia tri mac dinh should not dua enter panel to tranh hai cho chinh
+  // mot gia tri.
   { key: "AUTOPSY_ON", group: "LLM Risk Officer", type: "bool", def: AUTOPSY_ON, note: "Trade autopsy — LLM dissects every closed trade and stores the lesson for future reviews." },
   { key: "LLM_TIMEOUT_MS", group: "LLM Risk Officer", type: "number", def: LLM_TIMEOUT_MS, min: 10, max: 600, step: 5, scale: 1000, unit: "s", note: "Budget for ONE LLM call (verdict / autopsy / stats-dive), default 300s. The engine risk-review uses the Auto panel llmTimeoutSec instead. Env LLM_TIMEOUT_MS still works as a fallback." },
-  // Universe / sessions — trước đây bị khóa vì tưởng đọc một lúc boot; thật ra
-  // rankUniverse và session-broadcast đều đọc tại chỗ gọi nên runtime được.
+  // Universe / sessions — before here is khoa because tuong read mot luc boot; that exit
+  // rankUniverse and session-broadcast deu read tai cho goi should runtime is.
   { key: "UNIVERSE_TOP", group: "Universe / sessions", type: "number", def: UNIVERSE_TOP, min: 5, max: 100, step: 1, int: true, note: "Top N trending pairs the universe scan publishes (UI card + Telegram + fallback watchlist)." },
   { key: "SESS_SYMBOL", group: "Universe / sessions", type: "string", def: SESS_SYMBOL, maxLen: 20, pattern: "^[A-Z0-9]{5,20}$", note: "Reference symbol for session-open stats (Bull%/drift) and the squeeze radar — a Binance USDT-M futures symbol like BTCUSDT / ETHUSDT." },
-  // Session forecast v2 (0.2.60) — composite verdict + chu kỳ lịch
+  // Session forecast v2 (0.2.60) — composite verdict + chu ky lich
   { key: "SESS_BULL_LONG_MIN", group: "Universe / sessions", type: "number", def: SESS_BULL_LONG_MIN, min: 51, max: 90, step: 1, int: true, unit: "%", note: "Telegram session bias: Bull% ≥ this → LONG. Legacy single-rule threshold, composite verdict uses SESS_CALL_BAND instead." },
   { key: "SESS_BULL_SHORT_MAX", group: "Universe / sessions", type: "number", def: SESS_BULL_SHORT_MAX, min: 10, max: 49, step: 1, int: true, unit: "%", note: "Telegram session bias: Bull% ≤ this → SHORT." },
   { key: "SESS_CALL_BAND", group: "Universe / sessions", type: "number", def: SESS_CALL_BAND, min: 10, max: 45, step: 1, int: true, note: "Composite session verdict: |score| ≥ band → BULL/BEAR, else NEUTRAL. Lower = more decisive calls (and more noise)." },
   { key: "SESS_LIQ_WEIGHT", group: "Universe / sessions", type: "number", def: SESS_LIQ_WEIGHT, min: 0, max: 4, step: 0.1, note: "Weight of the liquidation-cascade ballot (squeeze radar: OI + L/S + taker + funding) in the composite session verdict. Default 2.5 = the largest single ballot. 0 = disable (the ⛓ Telegram line still shows); 4 ≈ 25% of the total vote." },
   { key: "CYCLE_DAYS", group: "Universe / sessions", type: "number", def: CYCLE_DAYS, min: 100, max: 2000, step: 50, int: true, unit: "d", note: "Daily candles fetched for calendar-cycle stats (weekday / month / quarter). 2000 ≈ 5.5 years; Binance futures history starts ~Sep 2019." },
-  // Telegram notify (0.2.71) — 3 tầng: ALERT (streak/drawdown, không tắt được)
-  // + DIGEST (hourly/daily đã gộp) + MUTE (tin rờm theo loại ở TG_MUTE).
+  // Telegram notify (0.2.71) — 3 tang: ALERT (streak/drawdown, not tat is)
+  // + DIGEST (hourly/daily already gop) + MUTE (tin rom theo loai o TG_MUTE).
   { key: "TG_MUTE", group: "Telegram notify", type: "string", def: TG_MUTE, maxLen: 40, pattern: "^(near|veto|autopsy|scan|close)?(,(near|veto|autopsy|scan|close))*$", note: "Silence noisy Telegram categories (comma-separated): near, veto, autopsy, scan, close. Empty = everything on. Alerts (loss streak / drawdown) are NEVER muted. Results still roll into the hourly/daily digest." },
   { key: "TG_STREAK_ALERT", group: "Telegram notify", type: "number", def: TG_STREAK_ALERT, min: 0, max: 10, step: 1, int: true, unit: "losses", note: "🔴 Alert after every N consecutive losses (fires at N, 2N, 3N…; a win resets). Streak = regime mismatch — review gates or pause auto. 0 = off." },
   { key: "TG_DD_ALERT", group: "Telegram notify", type: "number", def: TG_DD_ALERT, min: 0, max: 50, step: 0.5, unit: "%", note: "🔴 Alert the moment equity crosses below (24h peak × (1 − x%)). Fires once per crossing. 0 = off." },
-  // Flip / SL-TP (0.2.72) — flip bất đối xứng + SL/TP độc lập đòn bẩy
+  // Flip / SL-TP (0.2.72) — flip bat doi xung + SL/TP doc lap don bay
   { key: "FLIP_PROB_MIN", group: "Flip / SL-TP", type: "number", def: FLIP_PROB_MIN, min: 0.5, max: 0.9, step: 0.01, note: "Asymmetric flip gate: prob toward the NEW side must be ≥ this to flip an open position (entry only needs the noise band). 0.5 = off. Data 0.2.71: 75 flips net −105% ROI while TP:SL was 16:6 — flips needed a higher bar." },
   { key: "SHORT_PROB_MIN", group: "Flip / SL-TP", type: "number", def: SHORT_PROB_MIN, min: 0.5, max: 0.9, step: 0.01, note: "0.2.87 SHORT selectivity: a FRESH short entry needs confidence-toward-short (1 − prob) ≥ this (0.60 = prob ≤ 0.40) — longs keep the plain noise band. Book evidence: shorts entered just past the gate are the biggest loss bucket; the market drifts up. Only fresh entries — flips already have FLIP_PROB_MIN. ≤ 0.5 = off (symmetric)." },
   { key: "FLIP_SCORE_EXTRA", group: "Flip / SL-TP", type: "number", def: FLIP_SCORE_EXTRA, min: 0, max: 40, step: 1, int: true, note: "Flip also needs score ≥ entry floor (Auto panel minScore) + this. 0 = off (same floor as entry)." },
   { key: "TP_LEV_MODE", group: "Flip / SL-TP", type: "string", def: TP_LEV_MODE, maxLen: 4, pattern: "^(off|sqrt|lin)$", note: "Leverage-independent SL/TP: shrink price distance as leverage grows so ROI-at-SL stops scaling with lev. off = legacy · sqrt = √(ref/lev) (matches trailing 0.2.63) · lin = ref/lev (fully independent). Only shrinks when lev > ref. Manual tpMode skips the scale (still liq-capped)." },
   { key: "TP_LEV_REF", group: "Flip / SL-TP", type: "number", def: TP_LEV_REF, min: 1, max: 50, step: 1, int: true, unit: "×", note: "Reference leverage where the scale = 1 (set to the leverage you actually run). lin at lev 20 / ref 10 → SL/TP × 0.5." },
   { key: "TP_LIQ_SAFE", group: "Flip / SL-TP", type: "number", def: TP_LIQ_SAFE, min: 10, max: 90, step: 5, int: true, unit: "%", note: "Liquidation safety roof: SL never sits further than this % of the way to the liquidation price (100/lev %). Applies to EVERY tpMode incl. manual; TP follows to keep R:R." },
-  // Phí giao dịch trong ROI (0.2.77) — cùng nhóm position-math vì nó chỉnh
-  // mức ROI realised của MỌI lệnh chốt, cùng tầng với SL/TP × leverage.
-  // 0.2.78: cùng tham số này cũng cấp số liệu cho prompt LLM (fee_check +
-  // ROI tại SL/TP sau phí) — một nguồn, đổi một chỗ ăn cả settlement lẫn review.
+  // Phi giao dich in ROI (0.2.77) — same nhom position-math because no chinh
+  // muc ROI realised of MOI trade chot, same tang voi SL/TP × leverage.
+  // 0.2.78: same tham so this also cap so lieu cho prompt LLM (fee_check +
+  // ROI tai SL/TP after phi) — mot nguon, change mot cho an ca settlement lan review.
   { key: "FEE_PCT", group: "Flip / SL-TP", type: "number", def: FEE_PCT, min: 0, max: 0.5, step: 0.01, unit: "%/side", note: "Trading fee per side, % of notional (Binance USDT-M taker = 0.05, maker 0.02). Every settled trade subtracts a round trip: fee drag = 2 × FEE_PCT × leverage in ROI % — at ×10 that is −1.0% per trade even if price never moves. Realized ROI / net ROI / WR / equity chain are all net of fees, and the LLM Risk Officer prompt carries the same drag (fee_check + fee-net ROI at SL/TP). 0 = off (gross, pre-0.2.77)." },
-  // Risk envelope (0.2.79) — cùng nhóm position-math: hai trần này kẹp exposure
-  // của MỘT vị thế (engine đơn vị thể) bất kể Auto panel đặt gì.
+  // Risk envelope (0.2.79) — same nhom position-math: hai tran this kep exposure
+  // of MOT vi the (engine don vi the) bat ke Auto panel dat gi.
   { key: "RISK_MAX_LEV", group: "Flip / SL-TP", type: "number", def: RISK_MAX_LEV, min: 0, max: 125, step: 1, int: true, unit: "×", note: "Leverage ceiling: the engine clamps its effective leverage to this at load and on every browser sync (audit 04/11 recommended ×3-5 — at ×10 a 4% adverse move is −40% ROI and round-trip taker fees eat ~1% per trade). Open positions keep the leverage they were opened with. 0 = off." },
   { key: "RR_TP_RATIO", group: "Flip / SL-TP", type: "number", def: RR_TP_RATIO, min: 1, max: 2.5, step: 0.1, unit: ":1", note: "Book-B dyn TP = SL × this (was hardcoded 1.4 before 0.3.0). Raise = winners sized bigger vs risk (needs WR to hold); lower = take profits sooner. Tune-2 level-2 proposals write this same key." },
   { key: "RISK_MAX_STAKE", group: "Flip / SL-TP", type: "number", def: RISK_MAX_STAKE, min: 10, max: 50, step: 0.5, unit: "%", note: "Total-stake ceiling for the single open position: entries are clamped to this share of equity, and DCA adds that would push the committed stake past the roof are rejected (averaging down at full size is martingale). Audit 04/11: stake 10% × lev 10 × dcaMax 2 ≈ 300% notional — now stake ≤ 3% by default means liquidation costs at most 3% of equity. 0 = off." },
-  // Wyckoff gate (0.2.96) — cổng cấu trúc LONG book B, port ĐÚNG ngưỡng đã
-  // walk-forward verify trên nến ngày crypto (scripts/verify-wyckoff-crypto.py):
+  // Wyckoff gate (0.2.96) — cong cau truc LONG book B, port DUNG nguong already
+  // walk-forward verify above klines ngay crypto (scripts/verify-wyckoff-crypto.py):
   // gate Spring|SOS + breadth≥50 = +3.87%/58.7% vs baseline −0.14%/45.6%.
   { key: "WYCKOFF_GATE", group: "Wyckoff gate", type: "bool", def: WYCKOFF_GATE, note: "Structural Wyckoff gate for BOOK-B LONG entries: a LONG only opens inside a valid 90-day trading range with a Spring/SOS trigger on the last closed daily candle and market breadth ≥ WY_BREADTH_MIN. Shorts are untouched. Fail-open on data errors. Off = 0.2.95 behavior." },
   { key: "WY_RANGE_LOOKBACK", group: "Wyckoff gate", type: "number", def: WY_RANGE_LOOKBACK, min: 40, max: 200, step: 5, int: true, unit: "d", note: "Daily candles in the accumulation-zone window used to build the trading range (verified value 90)." },
@@ -230,10 +230,10 @@ export const EDITABLE: ParamMeta[] = [
   { key: "WY_BREADTH_MIN", group: "Wyckoff gate", type: "number", def: WY_BREADTH_MIN, min: 0, max: 100, step: 5, int: true, unit: "%", note: "Regime gate: % of universe symbols with daily close ≥ MA20 must be ≥ this for LONG (verified 50 — below it SOS made −1.77% vs +7.10% above)." },
   { key: "WY_UPTHRUST_VETO", group: "Wyckoff gate", type: "bool", def: WY_UPTHRUST_VETO, note: "L5 veto: the last daily pierced above range resistance and closed back under it (failed breakout) — block LONGs that would chase it." },
   { key: "WY_BREADTH_TTL_MS", group: "Wyckoff gate", type: "number", def: WY_BREADTH_TTL_MS, min: 5, max: 240, step: 5, int: true, scale: 60_000, unit: "min", note: "Breadth cache TTL — each refresh fetches 1d×25 candles per universe symbol (≤40 symbols)." },
-  // Tune-2 "nâng cấp cấp 2" (0.3.0) — đúng 2 nhóm núm RR + quality floor của book
-  // A (Vulcan) và book C (Wyckoff gốc); book B dùng RR_TP_RATIO (nhóm Flip / SL-TP)
-  // và bộ ba minScore/minAuc/minAcc của Auto panel. Đề xuất tự động sinh từ số
-  // thật của từng book (GET /api/tune2) — áp một núm ở đây cũng chính là áp đề xuất.
+  // Tune-2 "nang cap cap 2" (0.3.0) — correct 2 nhom num RR + quality floor of book
+  // A (Vulcan) and book C (Wyckoff goc); book B dung RR_TP_RATIO (nhom Flip / SL-TP)
+  // and bo ba minScore/minAuc/minAcc of Auto panel. De xuat tu dong sinh tu so
+  // that of tung book (GET /api/tune2) — ap mot num o here also chinh is ap de xuat.
   { key: "VUL_ATR_STOP_MULT", group: "Books A/C · RR & floor", type: "number", def: VUL_ATR_STOP_MULT, min: 1.2, max: 3, step: 0.1, unit: "×ATR", note: "Book A (Vulcan) stop distance: stop = entry ∓ mult × ATR. Smaller = tighter stop = higher effective R:R but more stop-outs. Applies to NEW trades only — an open position keeps the stop it was opened with." },
   { key: "VUL_VOL_FACTOR", group: "Books A/C · RR & floor", type: "number", def: VUL_VOL_FACTOR, min: 1, max: 3, step: 0.1, unit: "×volMA20", note: "Book A quality floor: breakout volume must be ≥ volMA20 × this. Higher = fewer but stronger breakouts (filters no-liquidity pushes)." },
   { key: "WYC_EXIT_SL_PCT", group: "Books A/C · RR & floor", type: "number", def: WYC_EXIT_SL_PCT, min: 3, max: 12, step: 0.5, unit: "%", note: "Book C (Wyckoff) structural stop: accumulation-low − this %. Smaller = tighter structural stop = higher R:R but earlier stop-outs. Applies to newly armed stops." },
@@ -262,21 +262,21 @@ const readOverrides = (): Overrides => {
         out[meta.key] = v;
       } else if (meta.type === "string" && typeof v === "string") {
         const s = sanitizeStr(meta, v);
-        if (s !== null) out[meta.key] = s; // hỏng pattern/maxLen → bỏ, dùng mặc định
+        if (s !== null) out[meta.key] = s; // hong pattern/maxLen → skip, dung mac dinh
       }
     }
     return out;
   } catch {
-    return {}; // chưa có file / JSON hỏng → dùng toàn bộ mặc định
+    return {}; // not yet has file / JSON hong → dung toan bo mac dinh
   }
 };
 
-/** (string) trim + khống chế maxLen/pattern — null = từ chối. */
+/** (string) trim + khong che maxLen/pattern — null = tu choi. */
 const sanitizeStr = (meta: ParamMeta, raw: string): string | null => {
   const s = raw.trim();
   if (!s) {
-    // rỗng = giá trị HỢP LỆ chỉ khi pattern chủ đích cho phép (TG_MUTE=""
-    // nghĩa là "bật lại tất cả"); param mặc định non-empty vẫn bị chặn như cũ.
+    // rong = gia tri HOP LE only when pattern chu dich cho phep (TG_MUTE=""
+    // nghia is "bat lai all"); param mac dinh non-empty still is block nhu old.
     if (meta.pattern) {
       try {
         return new RegExp(meta.pattern).test("") ? "" : null;
@@ -291,20 +291,20 @@ const sanitizeStr = (meta: ParamMeta, raw: string): string | null => {
     try {
       if (!new RegExp(meta.pattern).test(s)) return null;
     } catch {
-      return null; // pattern hỏng (lỗi dev) → an toàn hơn là chấp nhận
+      return null; // pattern hong (error dev) → an toan hon is chap nhan
     }
   }
   return s;
 };
 
 const clampNum = (meta: ParamMeta, raw: number): number => {
-  // min/max/step của meta theo ĐƠN VỊ HIỂN THỊ (view) — raw lưu trong file là
-  // giá trị đã × scale (VD: nhập 5 M USDT → raw 5e6). Quy về view để kẹp biên.
+  // min/max/step of meta theo DON VI HIEN THI (view) — raw luu in file is
+  // gia tri already × scale (VD: nhap 5 M USDT → raw 5e6). Quy ve view to kep bien.
   let n = meta.scale ? raw / meta.scale : raw;
   if (meta.min != null) n = Math.max(meta.min, n);
   if (meta.max != null) n = Math.min(meta.max, n);
   if (meta.int) n = Math.round(n);
-  // tránh số thực bẩn kiểu 0.060000000000000005 sau nhân scale
+  // tranh so thuc ban kieu 0.060000000000000005 after nhan scale
   return Math.round(n * (meta.scale ?? 1) * 1e9) / 1e9;
 };
 
@@ -313,21 +313,21 @@ const writeOverrides = (ov: Overrides): void => {
     mkdirSync(DATA_DIR, { recursive: true });
     writeFileSync(dataFile(OVERRIDE_FILE), `${JSON.stringify(ov, null, 2)}\n`, "utf8");
   } catch {
-    // read-only FS — override chỉ sống trong bộ nhớ của phiên này
+    // read-only FS — override only live in bo nho of phien this
   }
 };
 
-/** Nạp override vào globalThis — gọi lúc boot (engine) và sau MỌI lần lưu. */
+/** Nap override enter globalThis — goi luc boot (engine) and after MOI lan luu. */
 export function hydrateParams(): void {
   (globalThis as { __elliotParams?: Record<string, unknown> }).__elliotParams = readOverrides();
 }
 
-/** Override đang lưu (rỗng = toàn bộ mặc định). */
+/** Override in progress luu (rong = toan bo mac dinh). */
 export function getOverrides(): Overrides {
   return readOverrides();
 }
 
-/** Giá trị ĐANG HIỆU LỰC của một tham số (override ?? mặc định) — cho UI. */
+/** Gia tri DANG HIEU LUC of mot tham so (override ?? mac dinh) — cho UI. */
 export function effectiveValue(meta: ParamMeta): number | boolean | string {
   return pval(meta.key, meta.def);
 }
@@ -338,7 +338,7 @@ export interface SetResult {
   overrides: Overrides;
 }
 
-/** Đặt / xoá một override. value = null → trả về mặc định. Lưu xong hydrate ngay. */
+/** Dat / xoa mot override. value = null → tra ve mac dinh. Save xong hydrate ngay. */
 export function setOverride(key: string, value: number | boolean | string | null): SetResult {
   const meta = EDITABLE.find((m) => m.key === key);
   if (!meta) return { ok: false, error: `Unknown parameter: ${key}`, overrides: getOverrides() };
@@ -372,11 +372,11 @@ export interface ParamGroupOut {
   items: {
     key: string;
     type: ParamMeta["type"];
-    /** giá trị đang hiệu lực (raw + scaled-view) */
+    /** gia tri in progress hieu luc (raw + scaled-view) */
     value: number | boolean | string;
     view: number | boolean | string;
     def: number | boolean | string;
-    /** override đang đặt (null = dùng mặc định) */
+    /** override in progress dat (null = dung mac dinh) */
     override: number | boolean | string | null;
     min?: number;
     max?: number;

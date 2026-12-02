@@ -4,7 +4,7 @@
 // digests with no browser open. Clients POST their intent once a minute;
 // the first request past a boundary wins, everyone else is a no-op.
 // POST { hourly?, daily? } → send the digests that are due (marker-guarded)
-// POST { force: true }     → extra "gửi ngay" 24h digest, markers untouched
+// POST { force: true }     → extra "gui ngay" 24h digest, markers untouched
 
 import { NextRequest, NextResponse } from "next/server";
 import { pushAutoDigests } from "@/lib/autodigest";

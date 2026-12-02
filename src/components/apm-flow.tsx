@@ -131,12 +131,12 @@ function Line({
   );
 }
 
-/** <defs> chung cho hiệu ứng neon — đặt 1 lần trong <svg> (định nghĩa lại mỗi
- *  render là rẻ, id phải duy nhất trong trang vì chỉ 1 flow map mỗi view). */
+/** <defs> chung cho hieu ung neon — dat 1 lan in <svg> (dinh nghia lai each
+ *  render is re, id must duy most in trang because only 1 flow map each view). */
 function NeonDefs() {
   return (
     <defs>
-      {/* viền node phát sáng: halo blur + giữ nét gốc trên cùng */}
+      {/* vien node phat sang: halo blur + giu net goc above same */}
       <filter id="apmNeon" x="-75%" y="-75%" width="250%" height="250%">
         <feGaussianBlur stdDeviation="4.5" result="blur" />
         <feMerge>
@@ -145,7 +145,7 @@ function NeonDefs() {
           <feMergeNode in="SourceGraphic" />
         </feMerge>
       </filter>
-      {/* dây tín hiệu phát sáng nhẹ — dùng cho dây có dòng chảy (flow) */}
+      {/* day tin hieu phat sang nhe — dung cho day has dong chay (flow) */}
       <filter id="apmNeonLine" x="-75%" y="-75%" width="250%" height="250%">
         <feGaussianBlur stdDeviation="2.6" result="blur" />
         <feMerge>
@@ -154,7 +154,7 @@ function NeonDefs() {
           <feMergeNode in="SourceGraphic" />
         </feMerge>
       </filter>
-      {/* quầng mềm phía sau card (neon tube) — chỉ blur, lớp dưới cùng */}
+      {/* quang mem phia after card (neon tube) — only blur, lop below same */}
       <filter id="apmHalo" x="-75%" y="-75%" width="250%" height="250%">
         <feGaussianBlur stdDeviation="11" />
       </filter>
@@ -353,14 +353,14 @@ export function ApmFlowMap({
       <div className="overflow-x-auto rounded-xl border border-white/5 bg-[#0b0e14]">
         <svg viewBox={`0 0 ${W} ${H}`} className="block w-full min-w-[720px]" role="img" aria-label="Trading flow map">
           <NeonDefs />
-          {/* Cột A: chuỗi quét, gate, skipped nhánh nhạt */}
+          {/* Cot A: chuoi quet, gate, skipped nhanh nhat */}
           {[0, 1, 2].map((i) => (
             <Line key={`a${i}`} d={`M ${COL_A + NW / 2} ${aY(i) + NH} V ${aY(i + 1)}`} color={C.grey} w={strokeW(f.scanCombos, true)} flow />
           ))}
           <Line d={`M ${COL_A + NW / 2} ${aY(3) + NH} V ${aY(4)}`} color={C.grey} w={1.2} dashed op={0.6} />
           <Pill x={COL_A + NW / 2} y={(aY(3) + NH + aY(4)) / 2} text={`skip ${f.neutral}`} color={C.grey} />
 
-          {/* Gate → từng vị thế */}
+          {/* Gate → tung vi the */}
           {(hasPos ? shown : [null]).map((_, j) => (
             <Line
               key={`g${j}`}
@@ -375,7 +375,7 @@ export function ApmFlowMap({
           ))}
           <Pill x={(COL_A + NW + COL_B) / 2} y={(gateMid + pMid(0)) / 2} text={`gate ${f.gatePass}`} color={gateOn ? C.cyan : C.grey} />
 
-          {/* Vị thế → Trades */}
+          {/* Vi the → Trades */}
           {(hasPos ? shown : [null]).map((_, j) => (
             <Line
               key={`p${j}`}
@@ -390,7 +390,7 @@ export function ApmFlowMap({
           ))}
           <Pill x={(COL_B + NW + COL_C) / 2} y={(pMid(0) + tradeMid) / 2} text={`opened ${f.tradesTotal}`} color={tradesOn ? C.lime : C.grey} />
 
-          {/* Cột C: trục nhánh kết quả */}
+          {/* Cot C: truc nhanh ket qua */}
           <Line d={`M ${COL_C - 14} ${tradeMid} V ${cY(3) + NH / 2}`} color={C.grey} w={1.2} op={0.7} />
           {[1, 2, 3].map((i) => (
             <Line
@@ -405,7 +405,7 @@ export function ApmFlowMap({
             />
           ))}
 
-          {/* Kết quả → vòng AI */}
+          {/* Ket qua → vong AI */}
           <Line
             d={`M ${COL_C + NW / 2} ${colCBottom} V ${AI_Y - 26} H ${AI_X[0] + NW / 2} V ${AI_Y}`}
             color={C.cyan}
@@ -417,7 +417,7 @@ export function ApmFlowMap({
           />
           <Pill x={450} y={AI_Y - 26} text="results → AI loop" color={C.cyan} />
 
-          {/* Chuỗi AI 1 → 2 → 3 → 4 */}
+          {/* Chuoi AI 1 → 2 → 3 → 4 */}
           {[0, 1, 2].map((i) => (
             <Line
               key={`ai${i}`}
@@ -430,7 +430,7 @@ export function ApmFlowMap({
             />
           ))}
 
-          {/* Phản hồi: AI 4 → Gate */}
+          {/* Phan hoi: AI 4 → Gate */}
           <Line
             d={`M ${AI_X[3] + NW / 2} ${AI_Y + AI_H} V ${H - 14} H 8 V ${gateMid} H ${COL_A}`}
             color={C.cyan}
@@ -466,7 +466,7 @@ export function ApmFlowMap({
               return (
                 <g key={`pos${p.id ?? p.symbol}${j}`} onClick={() => onSelectPosition?.(j)} style={{ cursor: "pointer" }}>
                   <title>{`${p.symbol} ${p.side} · ROI ${p.roi == null ? "—" : `${p.roi.toFixed(2)}%`} · ${p.ageH.toFixed(1)}h`}</title>
-                  {/* quầng neon theo side: long xanh, short đỏ */}
+                  {/* quang neon theo side: long xanh, short do */}
                   <rect x={COL_B} y={pY(j)} width={NW} height={PH} rx={10} fill={color} opacity={0.32} filter="url(#apmHalo)" />
                   <rect x={COL_B} y={pY(j)} width={NW} height={PH} rx={10} fill={C.card} stroke={color} strokeOpacity={0.55} strokeDasharray="4 3" filter="url(#apmNeon)" />
                   <circle cx={COL_B + 12} cy={pY(j) + 14} r={3} fill={color} />

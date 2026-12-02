@@ -1,45 +1,45 @@
-// ─── LLM provider pool — fallback miễn phí khi provider chính 429 ────────────
+// ─── LLM provider pool — fallback mien phi when provider chinh 429 ────────────
 //
-// Vấn đề (0.3.55): OpenRouter free cap 20 RPM / 50 RPD (1000 RPD khi tài khoản
-// đã từng nạp ≥$10) — và failed attempts VẪN ĐỂM vào quota ngày, Groq free
-// ~30 RPM / ~1000 RPD. Engine đốt quota nhanh vì mỗi lượt review/stats-dive có
-// thể phát nhiều call (chunked prompt). Trước đây mỗi call-site tự bắt 429 rồi
-// gọi Groq (code nhân bản 3 chỗ) và "Decider" pplx chạy TRÊN CÙNG tài khoản
-// OpenRouter nên chết theo quota tài khoản — 429 đầy đủ nghĩa là chết cả chuỗi.
+// Van de (0.3.55): OpenRouter free cap 20 RPM / 50 RPD (1000 RPD when tai khoan
+// already tung nap ≥$10) — and failed attempts VAN DEM enter quota ngay, Groq free
+// ~30 RPM / ~1000 RPD. Engine dot quota fast because each luot review/stats-dive has
+// the phat many call (chunked prompt). Previous here each call-site tu bat 429 roi
+// goi Groq (code nhan ban 3 cho) and "Decider" pplx chay TREN CUNG tai khoan
+// OpenRouter should dead theo quota tai khoan — 429 day du nghia is dead ca chuoi.
 //
-// Giải pháp: MỘT router duy nhất đi qua POOL provider miễn phí theo thứ tự ưu
-// tiên. Member nào 429 (hết quota phút/ngày) / 5xx / timeout / lỗi auth thì bị
-// đặt cooldown (429 ngày của OpenRouter → cooldown tới 00:00 UTC) rồi call
-// chuyển sang member kế. Hết pool → trả kết quả cuối cho caller giữ nguyên
-// hành vi fail-open cũ.
+// Giai phap: MOT router duy most di qua POOL provider mien phi theo thu tu uu
+// tien. Member nao 429 (het quota phut/ngay) / 5xx / timeout / error auth then is
+// dat cooldown (429 ngay of OpenRouter → cooldown toi 00:00 UTC) roi call
+// chuyen sang member ke. Het pool → tra ket qua cuoi cho caller giu nguyen
+// hanh vi fail-open old.
 //
-// Bảng pool miễn phí đã kiểm chứng 12/2026 (source: docs chính thức từng nhà
-// mạng — xem .env.example và commit message):
-//   openrouter  nemotron-3-ultra-550b:free  20 RPM / 50 RPD (1000 RPD nếu đã nạp $10)
+// Bang pool mien phi already kiem chung 12/2026 (source: docs chinh thuc tung nha
+// mang — xem .env.example and commit message):
+//   openrouter  nemotron-3-ultra-550b:free  20 RPM / 50 RPD (1000 RPD if already nap $10)
 //   groq        qwen3.8-27b (GROQ_MODEL)    ~30 RPM / ~1k RPD
-//   zai         glm-4.5-flash  MIỄN PHÍ     RPM vừa phải, reset theo ngày
-//   gemini      gemini-2.5-flash-lite       free tier nhỏ (~20-100 RPD) — member cuối
-//   cloudflare  llama-3.1-8b-fp8-fast       10k neurons/ngày ≈ vài trăm call nhỏ
-//   modelscope  Qwen3-14B                   2000 call/ngày (500/model/ngày)
-//   + 2 decider (chỉ review): gemini-decision-1 (Decisions API, free 200 RPM /
-//     10k RPD) và pplx-decider-v1.3:free — trả xác suất noul, KHÔNG phải chat.
+//   zai         glm-4.5-flash  MIEN PHI     RPM vua must, reset theo ngay
+//   gemini      gemini-2.5-flash-lite       free tier small (~20-100 RPD) — member cuoi
+//   cloudflare  llama-3.1-8b-fp8-fast       10k neurons/ngay ≈ vai tram call small
+//   modelscope  Qwen3-14B                   2000 call/ngay (500/model/ngay)
+//   + 2 decider (only review): gemini-decision-1 (Decisions API, free 200 RPM /
+//     10k RPD) and pplx-decider-v1.3:free — tra xac suat noul, KHONG must chat.
 
 export type PoolFlavor = "llama" | "openrouter" | "plain";
 
-/** 1 endpoint trong pool. `chatBase` là phần đứng TRƯỚC "/chat/completions"
- *  (không chơi trò strip /v1 như baseOf — mỗi nhà mạng có đuôi riêng: /v1,
+/** 1 endpoint in pool. `chatBase` is phan dung TRUOC "/chat/completions"
+ *  (not choi tro strip /v1 nhu baseOf — each nha mang has duoi rieng: /v1,
  *  /v4, /openai, /ai/v1). */
 export interface PoolMember {
   id: string;
   chatBase: string;
   model: () => string;
   apiKey: () => string;
-  /** llama → chat_template_kwargs; openrouter → reasoning{exclude}; plain → sạch */
+  /** llama → chat_template_kwargs; openrouter → reasoning{exclude}; plain → sach */
   flavor: PoolFlavor;
   extraHeaders?: () => Record<string, string>;
-  /** member có ăn response_format json_schema không (groq/zai/cf/ms: false) */
+  /** member has an response_format json_schema not (groq/zai/cf/ms: false) */
   schemaSupport?: boolean;
-  /** mô tả ngắn cho status/log */
+  /** mo ta ngan cho status/log */
   label?: string;
 }
 
@@ -48,9 +48,9 @@ export interface ChatTask {
   user: string;
   temperature: number;
   maxTokens: number;
-  /** json_schema cho retry 400 (chỉ member có schemaSupport) */
+  /** json_schema cho retry 400 (only member has schemaSupport) */
   schema?: unknown;
-  /** tên json_schema gửi kèm — mặc định verdict, autopsy cần autopsy */
+  /** ten json_schema gui kem — mac dinh verdict, autopsy need autopsy */
   schemaName?: string;
 }
 
@@ -95,16 +95,16 @@ function markOk(id: string, now = Date.now()): void {
   s.lastServedAt = now;
 }
 
-/** reset cho test — không dùng trong production code */
+/** reset cho test — not dung in production code */
 export function resetLlmPoolForTest(): void {
   poolState.clear();
 }
 
 // ─── Cooldown policy cho 429 ─────────────────────────────────────────────────
-// OpenRouter đếm cả FAILED requests vào cap ngày → không được probe liều:
-//   body có "free-models-per-day" → cooldown tới 00:00 UTC kế tiếp (reset daily).
-//   body có "free-models-per-minute" → 70s (đủ trôi qua cửa sổ 1 phút).
-// Các nhà khác: Retry-After header nếu có, else backoff 60s→2→4×, cap 6h.
+// OpenRouter dem ca FAILED requests enter cap ngay → not is probe lieu:
+//   body has "free-models-per-day" → cooldown toi 00:00 UTC ke tiep (reset daily).
+//   body has "free-models-per-minute" → 70s (du troi qua cua so 1 phut).
+// Cac nha different: Retry-After header if has, else backoff 60s→2→4×, cap 6h.
 
 const COOLDOWN_MIN_MS = 60_000;
 const COOLDOWN_MAX_MS = 6 * 3600_000;
@@ -138,7 +138,7 @@ export function cooldownFor429(
   if (body.includes("per-minute") || body.includes("rate limit")) {
     return 70_000;
   }
-  // backoff mũ theo lần chết liên tiếp: 60s, 120s, 240s … cap 6h
+  // backoff mu theo lan dead lien tiep: 60s, 120s, 240s … cap 6h
   return Math.min(COOLDOWN_MIN_MS * 2 ** Math.max(0, failStreak - 1), COOLDOWN_MAX_MS);
 }
 
@@ -171,8 +171,8 @@ function memberHeaders(m: PoolMember): Record<string, string> {
   };
 }
 
-// ─── Danh sách member miễn phí, theo env ─────────────────────────────────────
-// Key nào có trong .env thì member đó mới vào pool — không key, không call.
+// ─── Danh sach member mien phi, theo env ─────────────────────────────────────
+// Key nao has in .env then member that new enter pool — not key, not call.
 
 const env = (...names: string[]): string => {
   for (const n of names) {
@@ -288,9 +288,9 @@ const modelscopeMember = (): PoolMember | null => {
   };
 };
 
-/** Member đầu tiên = endpoint PRIMARY của caller (env LLM_URL / panel / default
- *  OpenRouter) — giữ nguyên ưu tiên cấu hình người dùng; các member sau chỉ
- *  kích hoạt khi có key. Trả về mảng kèm cờ isPrimary cho member đầu. */
+/** Member dau tien = endpoint PRIMARY of caller (env LLM_URL / panel / default
+ *  OpenRouter) — giu nguyen uu tien cau hinh nguoi dung; cac member after only
+ *  kich hoat when has key. Tra ve mang kem co isPrimary cho member dau. */
 export interface PoolCandidate extends PoolMember {
   isPrimary?: boolean;
 }
@@ -307,42 +307,42 @@ export function poolChatMembers(primary: { chatBase: string; model: string; apiK
       schemaSupport: primary.flavor === "plain" ? false : true,
       label: "primary endpoint (LLM_URL/panel)",
       isPrimary: true,
-      // primary openrouter sẽ trùng member "openrouter" bên dưới → dedupe ở caller
+      // primary openrouter will trung member "openrouter" ben below → dedupe o caller
       ...(primary.flavor === "openrouter" ? { extraHeaders: () => ({ "HTTP-Referer": "https://elliot.local", "X-Title": "Elliot" }) } : {}),
     });
     if (primary.flavor === "openrouter" && !primary.apiKey) {
-      // primary chính là OpenRouter default nhưng KHÔNG có key → bỏ, khỏi mất
-      // thời gian chờ 401; pool member openrouter cũng không vào (không key).
+      // primary chinh is OpenRouter default but KHONG has key → skip, khoi mat
+      // thoi gian cho 401; pool member openrouter also not enter (not key).
       list.pop();
     }
   }
   const or = openRouterMember();
-  // dedupe: primary là openrouter (cùng base) thì member openrouter là chính nó
+  // dedupe: primary is openrouter (same base) then member openrouter is chinh no
   if (or && !list.some((m) => m.chatBase.includes("openrouter.ai"))) list.push(or);
   const gm = [groqMember(), zaiMember(), geminiChatMember(), cfMember(), modelscopeMember()];
   for (const m of gm) if (m) list.push(m);
   return list;
 }
 
-// ─── Router chính ────────────────────────────────────────────────────────────
+// ─── Router chinh ────────────────────────────────────────────────────────────
 
 export interface PoolResult {
-  /** true = có Response 200 (member đã ghi nhận served) */
+  /** true = has Response 200 (member already write nhan served) */
   ok: boolean;
-  /** Response 200 của member thắng cuộc */
+  /** Response 200 of member win cuoc */
   res?: Response;
-  /** member đã phục vụ call này */
+  /** member already phuc vu call this */
   member?: string;
-  /** id các member đã thử (theo thứ tự) — cho log/debug */
+  /** id cac member already thu (theo thu tu) — cho log/debug */
   tried: string[];
-  /** khi ok=false: HTTP status của member cuối cùng (undefined = chết mạng/timeout) */
+  /** when ok=false: HTTP status of member cuoi same (undefined = dead mang/timeout) */
   status?: number;
-  /** khi ok=false: body snippet ≤240 ký tự của member cuối (nhận diện 429 ngày) */
+  /** when ok=false: body snippet ≤240 ky tu of member cuoi (nhan dien 429 ngay) */
   bodySnippet?: string;
-  /** khi ok=false: lỗi cuối cùng thuộc loại nào — caller dùng để map detail
-   *  giữ semantics cũ (timeout → "timeout", network → "error", http → "http-N") */
+  /** when ok=false: error cuoi same thuoc loai nao — caller dung to map detail
+   *  giu semantics old (timeout → "timeout", network → "error", http → "http-N") */
   lastKind?: "timeout" | "network" | "http";
-  /** khi ok=false: lý do tổng hợp */
+  /** when ok=false: ly do tong hop */
   detail?: string;
 }
 
@@ -353,9 +353,9 @@ export async function chatWithPool(
   opts: {
     primary?: { chatBase: string; model: string; apiKey: string; flavor: PoolFlavor } | null;
     timeoutMs?: number;
-    /** retry schema trên member hiện tại khi nhận 400 (chỉ member hỗ trợ) */
+    /** retry schema above member current when nhan 400 (only member ho tro) */
     schemaRetry?: boolean;
-    /** autopsy: thử có schema trước, 400 thì thử lại không schema */
+    /** autopsy: thu has schema before, 400 then thu lai not schema */
     schemaFirst?: boolean;
   } = {},
 ): Promise<PoolResult> {
@@ -384,8 +384,8 @@ export async function chatWithPool(
     try {
       const firstWithSchema = !!opts.schemaFirst && !!task.schema && !!m.schemaSupport;
       let res = await attempt(firstWithSchema);
-      // 400 → thử đúng một lần với json_schema (cứu model trả JSON chặt), như
-      // nhánh llama cũ; member không hỗ trợ schema thì bỏ qua luôn.
+      // 400 → thu correct mot lan voi json_schema (cuu model tra JSON chat), nhu
+      // nhanh llama old; member not ho tro schema then skip luon.
       if (res.status === 400 && opts.schemaRetry && m.schemaSupport && task.schema) {
         res = await attempt(!firstWithSchema);
       }
@@ -420,7 +420,7 @@ export async function chatWithPool(
         console.log(`[llm-pool] ${m.id} ${res.status} -> cooldown 45s`);
         continue;
       }
-      // 400/422/…: member này không ăn payload — cooldown dài, chuyển member
+      // 400/422/…: member this not an payload — cooldown dai, chuyen member
       markFail(m.id, 1800_000, `http-${res.status}`);
       console.log(`[llm-pool] ${m.id} ${res.status} -> cooldown 30m`);
       continue;
@@ -436,9 +436,9 @@ export async function chatWithPool(
     }
   }
   if (!lastKind) {
-    // Toàn pool đang cooldown — lượt này không member nào được thử: suy kind
-    // từ lastError đã ghi của member đầu tiên để caller map detail đúng
-    // semantics cũ (dead llama → "error", llama chậm → "timeout", 429 → "http").
+    // Toan pool in progress cooldown — luot this not member nao is thu: suy kind
+    // tu lastError already write of member dau tien to caller map detail correct
+    // semantics old (dead llama → "error", llama slow → "timeout", 429 → "http").
     for (const t of tried) {
       const s = poolState.get(t.replace(":cooldown", ""));
       if (!s?.lastError) continue;

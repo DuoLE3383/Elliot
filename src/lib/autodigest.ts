@@ -49,7 +49,7 @@ const enqueue = <T>(fn: () => Promise<T>): Promise<T> => {
 
 /**
  * Send the digests that are DUE. Returns the list actually sent.
- * `force` — extra "gửi ngay" 24h digest, markers untouched.
+ * `force` — extra "gui ngay" 24h digest, markers untouched.
  * `hourly` / `daily` — boundary-guarded sends (marker per hour / per day).
  */
 export async function pushAutoDigests(body: { hourly?: boolean; daily?: boolean; force?: boolean }): Promise<string[]> {

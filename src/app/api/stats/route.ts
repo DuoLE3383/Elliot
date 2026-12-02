@@ -1,10 +1,10 @@
-// ─── /api/stats — thống kê toàn app cho trang /stats + LLM phân tích nguyên nhân gốc ───
-// GET → StatsSnapshot: mỗi section (sessions / combo / universe / auto / dock /
-// open / hist / sg) kèm metrics thật + CƠ SỞ LOGIC + kiểm chéo NHẤT QUÁN chạy
-// thật + CHUẨN XÁC (Wilson 95% cận dưới). Read-only, không ghi DB.
-// Hai section client-side (journal / analysis) trang /stats tự tính từ
-// /api/klines bằng đúng hàm papersFrom/analyze của app — không đưa vào đây vì
-// chúng cần nến + settings phía trình duyệt.
+// ─── /api/stats — thong ke toan app cho trang /stats + LLM phan tich nguyen nhan goc ───
+// GET → StatsSnapshot: each section (sessions / combo / universe / auto / dock /
+// open / hist / sg) kem metrics that + CO SO LOGIC + kiem cheo NHAT QUAN chay
+// that + CHUAN XAC (Wilson 95% can below). Read-only, not write DB.
+// Hai section client-side (journal / analysis) trang /stats tu compute tu
+// /api/klines bang correct ham papersFrom/analyze of app — not dua enter here because
+// chung need klines + settings phia trinh duyet.
 
 import { NextResponse } from "next/server";
 import { buildStatsSnapshot } from "@/lib/stats";

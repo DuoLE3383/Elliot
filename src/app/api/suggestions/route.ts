@@ -169,7 +169,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (body.action === "apply-best") {
-    // "chọn bản tốt nhất" — pick the combo's best-ever suggestion (auc → acc →
+    // "chon ban tot most" — pick the combo's best-ever suggestion (auc → acc →
     // newest), mark it applied and return it so the client can load its levels.
     const symbol = typeof body.symbol === "string" ? body.symbol.toUpperCase().slice(0, 20) : "";
     const interval = typeof body.interval === "string" ? body.interval.slice(0, 8) : "";

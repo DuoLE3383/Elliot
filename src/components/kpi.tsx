@@ -114,7 +114,7 @@ export function KpiCards({
     const sl = slPriceOf(autoOpen.side, autoOpen.entryPrice, autoOpen.slPct);
     const tp = tpPriceOf(autoOpen.side, autoOpen.entryPrice, autoOpen.tpPct);
     const sideCls = autoOpen.side === "LONG" ? "text-emerald-400" : "text-rose-400";
-    // M6/single-ledger: stakeAmt là margin thật đã lock lúc mở (chuỗi capitalBefore × % đã chết)
+    // M6/single-ledger: stakeAmt is margin that already lock luc open (chuoi capitalBefore × % already dead)
     const stake = autoOpen.stakeAmt ?? ((autoOpen.capitalBefore ?? 0) * (autoOpen.stakePct ?? 100)) / 100;
     const lo = Math.min(sl, tp);
     const hi = Math.max(sl, tp);
@@ -217,7 +217,7 @@ export function KpiCards({
               },
             )}
             {cell(
-              // nhãn TÍM — bộ giả lập ảo là hệ riêng, không nhầm với Auto (xanh lá)
+              // nhan TIM — bo gia lap ao is he rieng, not nham voi Auto (xanh la)
               <span className="text-violet-300/90">{t(lang, "kpi.paperLabel")}</span>,
               String(stats.open),
               paperSub,

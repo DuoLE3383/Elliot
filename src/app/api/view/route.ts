@@ -1,11 +1,11 @@
-// ─── /api/view — MỌI thứ trang chính cần, tính Ở SERVER ──────────────────────
-// "dọn hết những gì đang chạy trên web về chạy ở server trừ chart" (0.2.35):
-// trước đây trình duyệt tự chạy signalsFrom + papersFrom (engine), wyckoffFrom,
-// analyze, 3× pies (replay preset), sessionStats/whaleDelta, cycleStats và
-// signalsFrom×N cho watchlist — mỗi tick SSE một lượt, điện thoại quạt cấp.
-// Giờ route này tính TẤT CẢ một lần trên server (klines chung 10s cache, mini
-// 60s cache, daily BTC 1h cache) và trả JSON; client chỉ poll 2s/lần để render.
-// Chart vẫn sống bằng /api/klines + SSE /api/stream — chỉ vẽ, không tính.
+// ─── /api/view — MOI thu trang chinh need, compute O SERVER ──────────────────────
+// "don het nhung gi in progress chay above web ve chay o server tru chart" (0.2.35):
+// before here trinh duyet tu chay signalsFrom + papersFrom (engine), wyckoffFrom,
+// analyze, 3× pies (replay preset), sessionStats/whaleDelta, cycleStats and
+// signalsFrom×N cho watchlist — each tick SSE mot luot, dien thoai quat cap.
+// Gio route this compute TAT CA mot lan above server (klines chung 10s cache, mini
+// 60s cache, daily BTC 1h cache) and tra JSON; client only poll 2s/lan to render.
+// Chart still live bang /api/klines + SSE /api/stream — only ve, not compute.
 
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -32,7 +32,7 @@ export const dynamic = "force-dynamic";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
-/** Làm tròn số để payload nhẹ (10 chữ số đáng kể — thừa cho mọi đường chart). */
+/** Lam tron so to payload nhe (10 chu so dang ke — thua cho moi duong chart). */
 const r10 = (v: number | null): number | null => (v == null ? null : Number(v.toPrecision(10)));
 const r10n = (v: number): number => Number(v.toPrecision(10));
 
@@ -48,8 +48,8 @@ function safeJson<T>(raw: string | null, fallback: T): T {
   }
 }
 
-/** Trạng thái watchlist cho MỘT cặp — y hệt watchStatus cũ của watchlist.tsx:
- *  tín hiệu UT fresh trong 3 nến đóng cuối trên cửa book mini 48 nến. */
+/** Trang thai watchlist cho MOT cap — y het watchStatus old of watchlist.tsx:
+ *  tin hieu UT fresh in 3 klines close cuoi above cua book mini 48 klines. */
 function watchStatusOf(
   mini: Kline[] | undefined,
   atrKey: number,
@@ -61,7 +61,7 @@ function watchStatusOf(
   const { signals } = signalsFrom(mini, atrKey, atrPeriod, smaPeriod);
   const last = signals.at(-1);
   if (!last || last.i < mini.length - 1) {
-    // tín hiệu tạm trên nến đang chạy → chưa có gì xác nhận
+    // tin hieu tam above klines in progress chay → not yet has gi xac nhan
     return { kind: "wait" };
   }
   if (last.i >= lastClosed - 2) {
@@ -70,7 +70,7 @@ function watchStatusOf(
   return { kind: "wait" };
 }
 
-/** Sparkline 0..1 chuẩn hoá min-max từ dãy close — client chỉ vẽ path. */
+/** Sparkline 0..1 chuan hoa min-max tu day close — client only ve path. */
 function sparkOf(mini: Kline[] | undefined): Sparkline | null {
   if (!mini || mini.length < 2) return null;
   const closes = mini.map((k) => k.c);
@@ -83,7 +83,7 @@ function sparkOf(mini: Kline[] | undefined): Sparkline | null {
   };
 }
 
-// ─── mini-klines 48 nến cho watchlist — cache 60s (20s cho cái hỏng) ─────────
+// ─── mini-klines 48 klines cho watchlist — cache 60s (20s cho cai hong) ─────────
 
 interface MiniEntry {
   at: number;
@@ -107,7 +107,7 @@ async function miniFor(sym: string, interval: string): Promise<Kline[] | null> {
   }
 }
 
-// ─── BTC daily cho chu kỳ lịch + composite verdict — deep fetch 30 phút/lần ──
+// ─── BTC daily cho chu ky lich + composite verdict — deep fetch 30 phut/lan ──
 
 let dailyCache: { at: number; klines: Kline[] } | null = null;
 const DAILY_TTL_MS = 30 * 60_000;
@@ -123,12 +123,12 @@ async function sessRefKlines(): Promise<Kline[]> {
 
 async function btcDaily(): Promise<Kline[]> {
   if (dailyCache && Date.now() - dailyCache.at < DAILY_TTL_MS) return dailyCache.klines;
-  const klines = await deepDaily("BTCUSDT"); // 0.2.60: 1000 → CYCLE_DAYS (2000 ≈ 5,5 năm)
+  const klines = await deepDaily("BTCUSDT"); // 0.2.60: 1000 → CYCLE_DAYS (2000 ≈ 5,5 nam)
   if (klines.length > 0) dailyCache = { at: Date.now(), klines };
   return klines.length > 0 ? klines : (dailyCache?.klines ?? []);
 }
 
-// ─── payload cache 1.5s — nhiều tab cùng xem một combo chia nhau một lượt tính ─
+// ─── payload cache 1.5s — many tab same xem mot combo chia nhau mot luot compute ─
 
 const viewCache = new Map<string, { at: number; payload: ViewPayload }>();
 const VIEW_TTL_MS = 1_500;
@@ -159,10 +159,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "no klines" }, { status: 502 });
     }
 
-    // ── engine — chính là các hàm client từng chạy, giờ chạy 1 lần ở đây ────
+    // ── engine — chinh is cac ham client tung chay, gio chay 1 lan o here ────
     const raw = signalsFrom(klines, s.atrKey, s.atrPeriod, s.smaPeriod);
-    // UT off → không sinh tín hiệu mới (lệnh đang mở vẫn thoát bằng SL/TP);
-    // gate off → không có gì bị "chặn" trong UI
+    // UT off → not sinh tin hieu new (trade in progress open still thoat bang SL/TP);
+    // gate off → not has gi is "block" in UI
     const signals = !s.utOn
       ? []
       : s.smaFilter
@@ -182,7 +182,7 @@ export async function GET(req: NextRequest) {
     const kpi = kpiFrom(res.papers);
     const confirmed = signals.filter((x) => x.i < klines.length - 1);
 
-    // cổng SMA hướng — y hệt logic client cũ
+    // cong SMA huong — y het logic client old
     const smaVal = raw.sma[klines.length - 1];
     const lastClose = klines[klines.length - 1].c;
     const gate = {
@@ -191,7 +191,7 @@ export async function GET(req: NextRequest) {
       sma: (smaVal as number | null) ?? null,
     };
 
-    // ── wyckoff — Int8Array không stringify được → mảng thường + làm tròn EMA
+    // ── wyckoff — Int8Array not stringify is → mang thuong + lam tron EMA
     let wyckoff: ViewPayload["wyckoff"] = null;
     if (w.enabled && klines.length >= 60) {
       try {
@@ -203,10 +203,10 @@ export async function GET(req: NextRequest) {
           emaS: r10Arr(wy.emaS),
         };
       } catch {
-        wyckoff = null; // máy trạng thái lỗi → panel ẩn, chart vẫn chạy
+        wyckoff = null; // may trang thai error → panel an, chart still chay
       }
     }
-    // ── phân tích sâu + 3 donut preset (replay engine trên cùng nến) ────────
+    // ── phan tich sau + 3 donut preset (replay engine above same klines) ────────
     const analysis = analyze(klines);
     const pies: PieStat[] = STRATEGY_PRESETS.map((p) => {
       const cfg = { ...p.settings, leverage: s.leverage };
@@ -233,7 +233,7 @@ export async function GET(req: NextRequest) {
       return { key: p.key, k: kpiFrom(resP.papers), slices: allSlices.filter((x) => x.n > 0) };
     });
 
-    // ── phiên + cá voi + chu kỳ lịch + composite forecast ────────────────────
+    // ── phien + ca voi + chu ky lich + composite forecast ────────────────────
     // Market-wide session forecast: use SESS_SYMBOL reference klines, never the viewed coin/timeframe klines.
     let refKlines: Kline[] = [];
     try { refKlines = await sessRefKlines(); } catch { refKlines = sessRefCache?.klines ?? []; }
@@ -244,7 +244,7 @@ export async function GET(req: NextRequest) {
     const cycles = daily.length >= 60 ? cycleStats(daily) : null;
     const forecast = forecastKlines.length ? await buildSessionVerdict({ symbol: pval("SESS_SYMBOL", SESS_SYMBOL), klines: forecastKlines, sessStats, whale, daily }) : null;
 
-    // ── watchlist — song song, mỗi cặp mini 48 nến (cache 60s) ──────────────
+    // ── watchlist — song song, each cap mini 48 klines (cache 60s) ──────────────
     const minis = await Promise.all(pairs.map((sym) => miniFor(sym, interval)));
     const watch: WatchRow[] = pairs.map((sym, i) => ({
       sym,
@@ -279,7 +279,7 @@ export async function GET(req: NextRequest) {
 
     viewCache.set(cacheKey, { at: Date.now(), payload });
     if (viewCache.size > 64) {
-      // dọn cache — giữ 32 mục mới nhất
+      // don cache — giu 32 muc new most
       const entries = [...viewCache.entries()].sort((a, b) => b[1].at - a[1].at);
       viewCache.clear();
       for (const [k, v] of entries.slice(0, 32)) viewCache.set(k, v);

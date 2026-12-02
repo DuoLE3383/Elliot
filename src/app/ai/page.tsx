@@ -9,15 +9,15 @@
 //      effective next tick) · tab "LLM" = Risk Officer connection (URL/model/
 //      timeout/fail-closed). Nothing editable sits in the long page body anymore.
 // Data: GET /api/ai-info — read-only, manual refresh + auto every 60s.
-// 0.2.84 — gom 7 card thành 4 chương + FlowMap hàng pill (line 20px quá bé).
-// 0.2.85 — LÀM LẠI THEO FEEDBACK "kết quả khá tệ · line phải CHẠY rõ · nội
-// dung vẫn dàn trải":
-//   (1) PipeMap (components/pipe-map.tsx): sơ đồ chữ S 2 hàng SVG — line điện
-//       chạy theo hướng mũi tên, node đang suy diễn glow + halo; bấm node →
-//       trạm TỰ MỞ + cuộn + phát sáng; node Settings MỞ POPUP.
-//   (2) Stage accordion (components/stage-panel.tsx): 8 trạm gọn mặc định thu
-//       gọn (trạm = 1 hàng: dot + tên + số headline, bấm mới mở chi tiết) →
-//       trang vừa 1-2 màn hình, hết dàn trải; nút "Mở tất cả / Thu gọn".
+// 0.2.84 — gom 7 card thanh 4 chuong + FlowMap hang pill (line 20px too be).
+// 0.2.85 — LAM LAI THEO FEEDBACK "ket qua kha te · line must CHAY ro · noi
+// dung still dan trai":
+//   (1) PipeMap (components/pipe-map.tsx): so do chu S 2 hang SVG — line dien
+//       chay theo huong mui ten, node in progress suy dien glow + halo; bam node →
+//       tram TU MO + cuon + phat sang; node Settings MO POPUP.
+//   (2) Stage accordion (components/stage-panel.tsx): 8 tram gon mac dinh thu
+//       gon (tram = 1 hang: dot + ten + so headline, bam new open chi tiet) →
+//       trang vua 1-2 man hinh, het dan trai; nut "Mo all / Thu gon".
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -93,7 +93,7 @@ interface LlmTestInfo {
   model: string;
   ms: number;
   bodySnippet?: string;
-  /** setup dùng cho lần test này — THẬT (top scan engine) hay GIẢ mẫu */
+  /** setup dung cho lan test this — THAT (top scan engine) hay GIA mau */
   setupSource?: string;
 }
 
@@ -107,7 +107,7 @@ interface RelBucket {
   label: string;
   n: number;
   wins: number;
-  /** win rate %, -1 = chưa có mẫu */
+  /** win rate %, -1 = not yet has mau */
   wr: number;
 }
 
@@ -128,7 +128,7 @@ interface AiInfo {
   runs: RunRow[];
   champions: ChampionRow[];
   autoStats: { opened: number; closed: number; wins: number; lessonSamples: number; lessonWeight: number };
-  /** giải phẫu lệnh (0.2.28) — tổng + 8 bài gần nhất, win lẫn loss */
+  /** giai phau trade (0.2.28) — tong + 8 bai gan most, win lan loss */
   autopsies?: { n: number; recent: AutopsyRow[]; error: boolean };
   reliability: {
     trades: { n: number; buckets: RelBucket[] };
@@ -146,7 +146,7 @@ interface AiInfo {
       minAcc: number;
       minScore: number;
       leverage: number;
-      /** AutoConfig.riskPct — % equity mỗi lệnh */
+      /** AutoConfig.riskPct — % equity each trade */
       riskPct: number;
       dcaMax: number;
       cooldownMin: number;
@@ -164,7 +164,7 @@ interface AiInfo {
   } | null;
   llm: {
     url: string;
-    /** "env" | "engine" | "default" — URL đang ăn từ nguồn nào */
+    /** "env" | "engine" | "default" — URL in progress an tu nguon nao */
     urlSource?: string;
     ping: { ok: boolean; ms: number; detail?: string };
     failClosed: boolean;
@@ -210,7 +210,7 @@ interface EvoInfo {
   history: { at: string; combo: string; decision: string; name: string; detail: string; cfgAfter: string; cfgBefore: string; metrics: string | null }[];
 }
 
-/** LabConfig → 1 dòng gọn cho UI */
+/** LabConfig → 1 dong gon cho UI */
 const evoCfg = (c: EvoLabCfg | null): string =>
   c ? `SL ${c.slPct}% · TP ${c.tpPct}% · UT ${c.atrKey}·${c.atrPeriod} · SMA${c.smaFilter ? c.smaPeriod : "off"}` : "—";
 
@@ -228,14 +228,14 @@ const evoBadge = (d: string): string =>
 const hyper = (p: { lr?: number; depth?: number; lambda?: number } | null): string =>
   p ? `lr ${p.lr ?? "—"} · d${p.depth ?? "—"} · λ${p.lambda ?? "—"}` : "—";
 
-/** màu verdict: go = xanh, skip = đỏ, unreachable = vàng */
+/** mau verdict: go = xanh, skip = do, unreachable = vang */
 const verdictCls = (v: string): string =>
   v === "go" ? "text-emerald-400" : v === "skip" ? "text-rose-400" : "text-amber-400";
 
-/** 300000ms → "300s" — đọc nhanh hơn ms thô trên dòng "Latest review" */
+/** 300000ms → "300s" — read fast hon ms tho above dong "Latest review" */
 const fmtMs = (ms: number): string => (ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)}s` : `${ms}ms`);
 
-/** ẨN đường dẫn LLM trên UI (ảnh chụp sẽ lộ IP nội bộ) — chỉ hiện local/remote */
+/** AN duong dan LLM above UI (anh chup will lo IP noi bo) — only current local/remote */
 const llmScope = (url: string): string => {
   if (!url) return "—";
   try {
@@ -246,8 +246,8 @@ const llmScope = (url: string): string => {
   }
 };
 
-// 0.2.85 — 8 trạm accordion (thứ tự = luồng xử lý AI; "ai-about" không có node
-// trên sơ đồ — accordion cuối trang)
+// 0.2.85 — 8 tram accordion (thu tu = luong xu ly AI; "ai-about" not has node
+// above so do — accordion cuoi trang)
 const AI_STAGE_IDS = [
   "ai-data",
   "ai-rel",
@@ -259,7 +259,7 @@ const AI_STAGE_IDS = [
   "ai-about",
 ] as const;
 
-// hex mỗi tone cho right rail của PipeMap (giữ đồng bộ bảng C trong pipe-map.tsx)
+// hex each tone cho right rail of PipeMap (giu dong bo bang C in pipe-map.tsx)
 const RAIL_TONE: Record<PipeTone, string> = {
   cyan: "#22d3ee",
   sky: "#38bdf8",
@@ -284,29 +284,29 @@ export default function AiPage() {
   const [champAll, setChampAll] = useState(false);
   const [llmTest, setLlmTest] = useState<LlmTestInfo | null>(null);
   const [llmTestBusy, setLlmTestBusy] = useState(false);
-  // editable LLM setup (synced to engine via /api/engine) — 0.2.76 sống trong
-  // tab "LLM" của popup Settings (giá trị vẫn seed từ localStorage + engine)
+  // editable LLM setup (synced to engine via /api/engine) — 0.2.76 live in
+  // tab "LLM" of popup Settings (gia tri still seed tu localStorage + engine)
   const [llmDraftUrl, setLlmDraftUrl] = useState("");
   const [llmDraftModel, setLlmDraftModel] = useState("local");
   const [llmDraftTimeout, setLlmDraftTimeout] = useState(90);
   const [llmDraftFailClosed, setLlmDraftFailClosed] = useState(false);
   const [llmSaveState, setLlmSaveState] = useState<"idle" | "saving" | "ok" | "fail">("idle");
 
-  // 0.2.76 — Settings popup: tab mặc định là tham số hệ thống; card LLM bấm
-  // "Cấu hình LLM" thì mở thẳng tab LLM.
+  // 0.2.76 — Settings popup: tab mac dinh is tham so he thong; card LLM bam
+  // "Cau hinh LLM" then open thang tab LLM.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"system" | "llm">("system");
-  /** 0.2.85 — trạm đang mở (accordion) + trạm đang phát vòng sáng */
+  /** 0.2.85 — tram in progress open (accordion) + tram in progress phat vong sang */
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [flash, setFlash] = useState<string | null>(null);
 
-  /** toggle 1 trạm accordion */
+  /** toggle 1 tram accordion */
   const toggleStage = useCallback((id: string) => {
     setOpen((o) => ({ ...o, [id]: !o[id] }));
   }, []);
 
-  // 0.2.85 — bấm node trên PipeMap: TỰ MỞ trạm → cuộn tới → phát vòng sáng;
-  // node "settings" đặc biệt — mở popup Settings tab System
+  // 0.2.85 — bam node above PipeMap: TU MO tram → cuon toi → phat vong sang;
+  // node "settings" dac biet — open popup Settings tab System
   const goTo = useCallback((id: string) => {
     if (id === "settings") {
       setSettingsTab("system");
@@ -339,7 +339,7 @@ export default function AiPage() {
     return () => window.clearTimeout(id);
   }, [data?.engine?.syncedAt]);
 
-  // ── Tự tiến hoá (0.2.54) — trạng thái vòng + lịch sử quyết định ──────────
+  // ── Tu tien hoa (0.2.54) — trang thai vong + lich su quyet dinh ──────────
   const [evo, setEvo] = useState<EvoInfo | null>(null);
   const [evoBusy, setEvoBusy] = useState(false);
   const [evoMsg, setEvoMsg] = useState("");
@@ -350,7 +350,7 @@ export default function AiPage() {
         const r = await fetch("/api/evolve", { cache: "no-store" });
         if (r.ok) setEvo((await r.json()) as EvoInfo);
       } catch {
-        /* giữ data cũ */
+        /* giu data old */
       }
     };
     void f();
@@ -382,12 +382,12 @@ export default function AiPage() {
   }, []);
 
 
-  // 0.2.32 — "phân tích nguyên nhân gốc": LLM đọc snapshot thống kê (/api/stats) và chỉ
-  // ra điểm yếu/mâu thuẫn — cùng nguồn số liệu nên không thể lệch bảng /stats
+  // 0.2.32 — "phan tich nguyen nhan goc": LLM read snapshot thong ke (/api/stats) and only
+  // exit diem yeu/mau thuan — same nguon so lieu should not the lech bang /stats
   const [statsDive, setStatsDive] = useState<{ ok: boolean; text: string; detail: string; ms: number } | null>(null);
   const [statsDiveBusy, setStatsDiveBusy] = useState(false);
-  // 0.2.36 — lịch sử các lần dive ĐÃ LƯU trong DB (DiveReport) — đối chiếu theo
-  // thời gian: LLM kết luận gì hôm nay, có đổi ý so với đợt trước không.
+  // 0.2.36 — lich su cac lan dive DA LUU in DB (DiveReport) — doi chieu theo
+  // thoi gian: LLM ket luan gi hom nay, has change y so voi dot before not.
   const [diveHistory, setDiveHistory] = useState<DiveReportRow[] | null>(null);
   const [diveHistoryOpen, setDiveHistoryOpen] = useState(false);
 
@@ -414,7 +414,7 @@ export default function AiPage() {
         setAt(Date.now());
       }
     } catch {
-      // giữ data cũ — trang chỉ đọc
+      // giu data old — trang only read
     } finally {
       setLoading(false);
     }
@@ -471,11 +471,11 @@ export default function AiPage() {
     };
   }, [load]);
 
-  // ── sync cfg từ TRÌNH DUYỆT NÀY lên backend engine (giống Auto panel) ──────
-  // Nguồn = localStorage cùng origin (utp.auto / utp.settings / utp.pairs) —
-  // đọc đúng như dashboard hydration: settings gộp DEFAULT_SETTINGS + bản vá
-  // gate.v2 (không ghi localStorage), pairs chạy migratePairsTo. Server tự kẹp
-  // giá trị (sanitizeFloors/sanitizeRunTf) nên payload thô cũng an toàn.
+  // ── sync cfg tu TRINH DUYET NAY up backend engine (giong Auto panel) ──────
+  // Nguon = localStorage same origin (utp.auto / utp.settings / utp.pairs) —
+  // read correct nhu dashboard hydration: settings gop DEFAULT_SETTINGS + ban va
+  // gate.v2 (not write localStorage), pairs chay migratePairsTo. Server tu kep
+  // gia tri (sanitizeFloors/sanitizeRunTf) should payload tho also an toan.
   const syncNow = useCallback(async () => {
     setSyncState("sending");
     try {
@@ -488,7 +488,7 @@ export default function AiPage() {
           settings = { ...DEFAULT_SETTINGS, ...parsed };
         }
       } catch {
-        // settings hỏng → gửi default
+        // settings hong → gui default
       }
       let pairs: string[] = [];
       try {
@@ -498,7 +498,7 @@ export default function AiPage() {
           pairs = migratePairsTo(arr.filter((x): x is string => typeof x === "string")).slice(0, 200);
         }
       } catch {
-        // pairs hỏng → gửi rỗng (server giữ nguyên pairs cũ)
+        // pairs hong → gui rong (server giu nguyen pairs old)
       }
       const res = await fetch("/api/engine", {
         method: "POST",
@@ -512,9 +512,9 @@ export default function AiPage() {
     }
   }, [load]);
 
-  // ── duyệt thử 1 lệnh GIẢ qua đúng đường llmReview production ───────────────
-  // llama-server là inference-only — không có gì để "train"; nút này cho xem
-  // model nói gì với một setup giả, prompt thật và phản hồi thô của nó.
+  // ── duyet thu 1 trade GIA qua correct duong llmReview production ───────────────
+  // llama-server is inference-only — not has gi to "train"; nut this cho xem
+  // model noi gi voi mot setup gia, prompt that and phan hoi tho of no.
   const runLlmTest = useCallback(async () => {
     setLlmTestBusy(true);
     try {
@@ -531,8 +531,8 @@ export default function AiPage() {
     }
   }, []);
 
-  // ── phân tích nguyên nhân gốc: LLM kiểm toán toàn bộ snapshot thống kê ──
-  // llama-server 7B cần 30-120s sinh văn bản dài — busy state phải rõ ràng.
+  // ── phan tich nguyen nhan goc: LLM kiem toan toan bo snapshot thong ke ──
+  // llama-server 7B need 30-120s sinh van ban dai — busy state must ro rang.
   const runStatsDive = useCallback(async () => {
     setStatsDiveBusy(true);
     try {
@@ -543,7 +543,7 @@ export default function AiPage() {
       setStatsDive({ ok: false, text: "", detail: "network", ms: 0 });
     } finally {
       setStatsDiveBusy(false);
-      // POST vừa rồi đã lưu 1 DiveReport (nền) — nạp lại lịch sử
+      // POST vua roi already luu 1 DiveReport (nen) — nap lai lich su
       void loadDiveHistory();
     }
   }, [loadDiveHistory]);
@@ -570,7 +570,7 @@ export default function AiPage() {
     { id: "settings", label: t(lang, "ai.node.settings.t"), sub: t(lang, "ai.node.settings.sub"), tone: "zinc" },
   ];
 
-  /** chip headline gọn cho hàng trạm */
+  /** chip headline gon cho hang tram */
   const chip = (label: string, value: string, cls: string) => (
     <span className={`hidden items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] md:inline-flex ${cls}`}>
       <span className="text-zinc-500">{label}</span>
@@ -582,9 +582,9 @@ export default function AiPage() {
 
   return (
     <div className="min-h-screen bg-transparent text-zinc-200">
-      {/* nav dùng chung 5 trang */}
+      {/* nav dung chung 5 trang */}
       <AppHeader />
-      {/* sticky header — Settings / Refresh / lang luôn trong tầm tay trên trang dài */}
+      {/* sticky header — Settings / Refresh / lang luon in tam tay above trang dai */}
       <header className="sticky top-9 z-30 border-b border-zinc-800/60 bg-[#020617]/85 backdrop-blur">
         <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:px-5">
           <Button size="sm" variant="outline" className="h-8 gap-1.5 border-zinc-700 px-2.5 text-xs text-zinc-300 hover:bg-zinc-800" asChild>
@@ -738,7 +738,7 @@ export default function AiPage() {
             </Button>
           </div>
 
-          {/* ── Trạm 1+2 · Dữ liệu đã học (runs + champions) ── */}
+          {/* ── Tram 1+2 · Du lieu already hoc (runs + champions) ── */}
           <Stage
             id="ai-data"
             tone="sky"
@@ -758,7 +758,7 @@ export default function AiPage() {
             }
           >
             <div className="grid gap-3 xl:grid-cols-2">
-              {/* đã học bao nhiêu dữ liệu */}
+              {/* already hoc bao nhieu du lieu */}
               <div className="space-y-2">
                 {data && data.autoStats.closed > 0 && (
                   <p className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5 font-mono text-[11px] text-teal-300">
@@ -798,7 +798,7 @@ export default function AiPage() {
                 )}
               </div>
 
-              {/* champion mỗi combo */}
+              {/* champion each combo */}
               {data && data.champions.length > 0 && (
                 <div className="space-y-1.5">
                   {data.champions.slice(0, champAll ? undefined : 10).map((c) => (
@@ -808,8 +808,8 @@ export default function AiPage() {
                       <span className="shrink-0 font-mono text-zinc-500">{c.interval}</span>
                       <span className={`shrink-0 font-mono ${c.acc >= 55 ? "text-emerald-400" : "text-zinc-300"}`}>{c.acc.toFixed(2)}%</span>
                       <span className="shrink-0 font-mono text-zinc-500">AUC {c.auc.toFixed(2)}</span>
-                      {/* max-w-full + whitespace-normal leading-snug — hyper(params) ~300px từng đẩy row
-                          champion tràn ngang mobile (390px); đủ xem trong title */}
+                      {/* max-w-full + whitespace-normal leading-snug — hyper(params) ~300px tung day row
+                          champion tran ngang mobile (390px); du xem in title */}
                       <span className="ml-auto max-w-full shrink-0 whitespace-normal leading-snug font-mono text-[10px] text-zinc-500" title={hyper(c.params)}>{hyper(c.params)}</span>
                     </div>
                   ))}
@@ -829,7 +829,7 @@ export default function AiPage() {
             </div>
           </Stage>
 
-          {/* ── Trạm 3 · Độ tin cậy prob trên dữ liệu THẬT ── */}
+          {/* ── Tram 3 · Do tin cay prob above du lieu THAT ── */}
           <Stage
             id="ai-rel"
             tone="blue"
@@ -886,7 +886,7 @@ export default function AiPage() {
             </div>
           </Stage>
 
-          {/* ── Trạm 4 · Engine hiện hành ── */}
+          {/* ── Tram 4 · Engine current hanh ── */}
           <Stage
             id="ai-engine"
             tone="emerald"
@@ -946,8 +946,8 @@ export default function AiPage() {
                   ].map(([k, v]) => (
                     <div key={String(k)} className="flex items-center justify-between gap-2 border-b border-zinc-800/60 py-0.5">
                       <span className="shrink-0 whitespace-normal leading-snug text-zinc-500">{k}</span>
-                      {/* min-w-0 + break-words — giá trị dài (runTf "5m 15m … 1w")
-                          từng tràn mép phải trên mobile 390px */}
+                      {/* min-w-0 + break-words — gia tri dai (runTf "5m 15m … 1w")
+                          tung tran mep must above mobile 390px */}
                       <span className="min-w-0 break-words text-right font-mono font-bold text-zinc-200">{String(v)}</span>
                     </div>
                   ))}
@@ -972,7 +972,7 @@ export default function AiPage() {
             </div>
           </Stage>
 
-          {/* ── Trạm 5 · LLM Risk Officer ── */}
+          {/* ── Tram 5 · LLM Risk Officer ── */}
           <Stage
             id="ai-llm"
             tone="teal"
@@ -1011,8 +1011,8 @@ export default function AiPage() {
 
               {data?.engine?.llmLast ? (
                 <p className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5 text-[11px]">
-                  {/* 0.2.53 — llmLast được persist sống qua restart: không có mốc thời
-                      gian thì bản ghi cũ 1 ngày trước vẫn đứng im như thể vừa xảy ra */}
+                  {/* 0.2.53 — llmLast is persist live qua restart: not has moc thoi
+                      gian then ban write old 1 ngay before still dung im nhu the vua xay exit */}
                   <span className="flex flex-wrap items-center gap-x-2">
                     <span className="font-bold text-zinc-200">{t(lang, "ai.llm.last")}</span>
                     <span className="ml-auto font-mono text-[10px] text-zinc-500">
@@ -1034,8 +1034,8 @@ export default function AiPage() {
               ) : (
                 <p className="text-[11px] text-zinc-600">{t(lang, "ai.llm.none")}</p>
               )}
-              {/* duyệt thử 1 lệnh giả — test kết nối + xem prompt/phản hồi thô;
-                  chỉnh connection (URL/model/timeout) mở popup Settings tab LLM */}
+              {/* duyet thu 1 trade gia — test ket noi + xem prompt/phan hoi tho;
+                  chinh connection (URL/model/timeout) open popup Settings tab LLM */}
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   size="sm"
@@ -1115,7 +1115,7 @@ export default function AiPage() {
             </div>
           </Stage>
 
-          {/* ── Trạm 6 · Giải phẫu lệnh ── */}
+          {/* ── Tram 6 · Giai phau trade ── */}
           <Stage
             id="ai-autopsy"
             tone="rose"
@@ -1255,7 +1255,7 @@ export default function AiPage() {
             </div>
           </Stage>
 
-          {/* ── Trạm 8 · Phân tích nguyên nhân gốc (LLM) ── */}
+          {/* ── Tram 8 · Root cause analysis (LLM) ── */}
           <Stage
             id="ai-dive"
             tone="fuchsia"
@@ -1301,7 +1301,7 @@ export default function AiPage() {
                 </div>
               )}
 
-              {/* 0.2.36 — lịch sử các lần dive đã lưu trong DB */}
+              {/* 0.2.36 — lich su cac lan dive already luu in DB */}
               <div className="border-t border-zinc-800 pt-2">
                 {diveHistory != null && diveHistory.length > 0 ? (
                   <>
@@ -1347,8 +1347,8 @@ export default function AiPage() {
             </div>
           </Stage>
 
-          {/* ── Trạm 9 · About: 2 lớp AI + cách đọc Prob (không có node trên
-              sơ đồ — accordion cuối trang) ── */}
+          {/* ── Tram 9 · About: 2 lop AI + cach read Prob (not has node above
+              so do — accordion cuoi trang) ── */}
           <Stage
             id="ai-about"
             tone="teal"
@@ -1381,10 +1381,10 @@ export default function AiPage() {
         </section>
       </div>
 
-      {/* ── Settings popup (0.2.76) — mọi thứ chỉnh được sống ở đây, không còn
-          trải dài trong trang. Tab System = params-override (ParamsEditor);
-          tab LLM = connection Risk Officer. Radix unmount content khi đóng →
-          ParamsEditor không fetch/poll nền khi popup tắt. */}
+      {/* ── Settings popup (0.2.76) — moi thu chinh is live o here, not con
+          trai dai in trang. Tab System = params-override (ParamsEditor);
+          tab LLM = connection Risk Officer. Radix unmount content when close →
+          ParamsEditor not fetch/poll nen when popup tat. */}
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent className="flex max-h-[88dvh] flex-col gap-3 border-zinc-800 bg-zinc-900 p-4 text-zinc-100 sm:max-w-3xl sm:p-5">
           <DialogHeader>

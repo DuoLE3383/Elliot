@@ -52,8 +52,8 @@ interface Props {
   candleStyle?: "neon" | "normal";
   /** style switch — omit to hide the toggle */
   onCandleStyle?: (style: "neon" | "normal") => void;
-  /** giá hiện tại (close nến đang chạy từ luồng live) — vẽ last-price line +
-   *  tag trục phải kiểu sàn; omit/null để ẩn */
+  /** gia current (close klines in progress chay tu luong live) — ve last-price line +
+   *  tag truc must kieu san; omit/null to an */
   livePrice?: number | null;
 }
 
@@ -132,9 +132,9 @@ export function PriceChart({
 
   const n = klines.length;
 
-  // Neo view theo THỜI GIAN khi dãy nến trượt (live nối nến mới / nạp đè 500
-  // nến sau LIVE_REPAIR_MS): đang xem lịch sử mà mép phải bị “kéo” lệch vài nến
-  // sau mỗi tick là chết — bump viewEndRaw theo đúng số nến mép phải đã dịch.
+  // Neo view theo THOI GIAN when day klines truot (live noi klines new / nap de 500
+  // klines after LIVE_REPAIR_MS): in progress xem lich su that mep must is “keo” lech vai klines
+  // after each tick is dead — bump viewEndRaw theo correct so klines mep must already dich.
   const anchorRef = useRef<{ n: number; lastT: number }>({ n: 0, lastT: 0 });
   useEffect(() => {
     const prev = anchorRef.current;
@@ -165,7 +165,7 @@ export function PriceChart({
 
   const height = fill ? measuredH : width < 520 ? 280 : 360;
   const plotW = width - PAD_L - PAD_R;
-  // ── Equity pane (Đường cong vốn) — a small strip carved out of the plot bottom
+  // ── Equity pane (Duong cong von) — a small strip carved out of the plot bottom
   const eq = useMemo(() => equityFrom(papers), [papers]);
   const eqOn = eq.points.length >= 2;
   const EQ_PANE = 58;
@@ -231,7 +231,7 @@ export function PriceChart({
     setHover(null);
   };
 
-  // ── Equity pane geometry (Đường cong vốn) ──────────────────────────────
+  // ── Equity pane geometry (Duong cong von) ──────────────────────────────
   const eqTop = PAD_T + plotH + 10;
   const eqH = eqPaneH - 16;
   const eqLo = Math.min(eq.trough, 0);
@@ -466,7 +466,7 @@ export function PriceChart({
             </g>
           )}
 
-          {/* ── Equity pane (Đường cong vốn) — cumulative ROI of closed trades ── */}
+          {/* ── Equity pane (Duong cong von) — cumulative ROI of closed trades ── */}
           {eqOn && (
             <g pointerEvents="none">
               <defs>
@@ -793,8 +793,8 @@ export function PriceChart({
               </g>
             );
           })}
-          {/* ── Last-price line + tag trục phải (kiểu sàn): giá hiện tại của
-              nến đang chạy từ luồng live; tag neo mép khi giá trượt khỏi view */}
+          {/* ── Last-price line + tag truc must (kieu san): gia current of
+              klines in progress chay tu luong live; tag neo mep when gia truot khoi view */}
           {livePrice != null &&
             (() => {
               const ly = y(livePrice);

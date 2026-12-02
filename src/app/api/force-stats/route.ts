@@ -6,9 +6,9 @@ export async function GET(req: NextRequest) {
   const symbol = (u.searchParams.get("symbol") ?? "").toUpperCase();
   const interval = u.searchParams.get("interval") ?? "";
   const side = (u.searchParams.get("side") ?? "").toUpperCase();
-  // Dùng raw SQL để không phụ thuộc Prisma model có methodId hay chưa.
-  // H8 — win/netUsd theo single ledger: stakeAmt × pnlPct/100 (chuỗi
-  // capitalBefore/After đã chết — netUsd từng luôn = 0).
+  // Dung raw SQL to not phu thuoc Prisma model has methodId hay not yet.
+  // H8 — win/netUsd theo single ledger: stakeAmt × pnlPct/100 (chuoi
+  // capitalBefore/After already dead — netUsd tung luon = 0).
   const rows = (await (db as any).$queryRawUnsafe(
     `SELECT "symbol","interval","side","stakeAmt","pnlPct" FROM "AutoTrade" WHERE "methodId"='force' AND "status"='closed'`
   )) as any[];

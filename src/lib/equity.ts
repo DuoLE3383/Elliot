@@ -1,7 +1,7 @@
-// ─── Equity curve (Đường cong vốn) ───────────────────────────────────────────
+// ─── Equity curve (Duong cong von) ───────────────────────────────────────────
 //
 // Cumulative ROI over CLOSED papers in exit order. The curve starts at 0
-// before the first trade, so "đỉnh/đáy" (peak/trough) always include the flat
+// before the first trade, so "dinh/day" (peak/trough) always include the flat
 // start — matching how a paper-account equity line behaves.
 
 import type { Paper } from "./types";

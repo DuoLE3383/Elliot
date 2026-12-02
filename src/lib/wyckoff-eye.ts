@@ -1,41 +1,41 @@
-// ─── Eye Wyckoff Phases [EyeAlgo] — CHỈ BÁO CHÍNH của dry run (0.2.70) ───────
+// ─── Eye Wyckoff Phases [EyeAlgo] — CHI BAO CHINH of dry run (0.2.70) ───────
 //
-// Port trung thành luật chỉ báo TradingView "Eye Wyckoff Phases [EyeAlgo]"
+// Port trung thanh luat only bao TradingView "Eye Wyckoff Phases [EyeAlgo]"
 // (https://vn.tradingview.com/script/SftK6OS0-Eye-Wyckoff-Phases-EyeAlgo/)
-// mà user yêu cầu dùng làm NGUỒN TÍN HIỆU CHÍNH cho engine auto:
+// that user yeu cau dung lam NGUON TIN HIEU CHINH cho engine auto:
 //
-//   • MÁY TRẠNG THÁI Wyckoff đầy đủ cho cả Accumulation lẫn Distribution:
-//     SC/BC → AR → Phase B (ST lặp) → Spring/UTAD → Test → SOS/SOW →
+//   • MAY TRANG THAI Wyckoff day du cho ca Accumulation lan Distribution:
+//     SC/BC → AR → Phase B (ST lap) → Spring/UTAD → Test → SOS/SOW →
 //     LPS/LPSY → Markup/Markdown.
-//   • DETECTION đúng luật EyeAlgo (xác nhận trên NẾN ĐÓNG, không repaint):
-//     - Climax: đáy/đỉnh thấp/cao nhất trong `climaxLookback` nến + volume
-//       z-score ≥ `climaxVolZ` + bar rộng ≥ `climaxBarAtr` × ATR + close dưới
-//       (SC) / trên (BC) trend EMA.
-//     - Range box: SC → AR, chiều cao giới hạn min/max (× ATR), re-anchor khi
-//       climax mới phá phía climax (tối đa `maxReanchors` lần), hết hạn sau
-//       `maxRangeLife` nến.
-//     - ST/Test: chạm vùng bottom range với volume KHÔ (z-score thấp).
-//     - Spring/UTAD: phá range ≤ `maxSpringDepthAtr` × ATR rồi ĐÓNG lại trong
-//       `springCloseBars` nến — kèm Quality Score 0-100 (độ sâu, volume khô,
-//       tốc độ đóng lại, vị trí close trong nến).
-//     - SOS/SOW: đóng ngoài range với volume ≥ `sosVolRatio` × vol-MA và body
-//       ≥ `sosBodyAtr` × ATR (effort thật, không phải noise).
-//     - LPS/LPSY ENTRY: trong `lpsWindow` nến sau SOS, pullback về zone quanh
-//       mức breakout, GIỮ midpoint của range, volume thấp hơn SOS (low-effort),
-//       rồi nến đóng lại trên mức breakout với close nằm NỬA TRÊN nến.
-//   • TRADE PLAN theo đúng mô tả chỉ báo:
-//     - TP1 = 0.5 × chiều cao range trên breakout; TP2 = 1.0 × chiều cao range;
-//     - TP3 = cause target (range height scale theo độ dài range, cap
+//   • DETECTION correct luat EyeAlgo (xac nhan above NEN DONG, not repaint):
+//     - Climax: day/dinh low/high most in `climaxLookback` klines + volume
+//       z-score ≥ `climaxVolZ` + bar rong ≥ `climaxBarAtr` × ATR + close below
+//       (SC) / above (BC) trend EMA.
+//     - Range box: SC → AR, chieu high gioi han min/max (× ATR), re-anchor when
+//       climax new pha phia climax (toi da `maxReanchors` lan), het han after
+//       `maxRangeLife` klines.
+//     - ST/Test: cham vung bottom range voi volume KHO (z-score low).
+//     - Spring/UTAD: pha range ≤ `maxSpringDepthAtr` × ATR roi DONG lai in
+//       `springCloseBars` klines — kem Quality Score 0-100 (do sau, volume kho,
+//       toc do close lai, vi tri close in klines).
+//     - SOS/SOW: close outside range voi volume ≥ `sosVolRatio` × vol-MA and body
+//       ≥ `sosBodyAtr` × ATR (effort that, not must noise).
+//     - LPS/LPSY ENTRY: in `lpsWindow` klines after SOS, pullback ve zone quanh
+//       muc breakout, GIU midpoint of range, volume low hon SOS (low-effort),
+//       roi klines close lai above muc breakout voi close nam NUA TREN klines.
+//   • TRADE PLAN theo correct mo ta only bao:
+//     - TP1 = 0.5 × chieu high range above breakout; TP2 = 1.0 × chieu high range;
+//     - TP3 = cause target (range height scale theo do dai range, cap
 //       `causeMaxMult`);
-//     - SL theo `stopMode`: midpoint range / bottom LPS / cực trị Spring + buffer;
-//     - sau TP1 stop về entry (breakeven) — engine thực hiện trong watcher;
-//     - Setup Score 0-100 → grade A/B/C, lọc `minGrade`.
+//     - SL theo `stopMode`: midpoint range / bottom LPS / cuc tri Spring + buffer;
+//     - after TP1 stop ve entry (breakeven) — engine thuc current in watcher;
+//     - Setup Score 0-100 → grade A/B/C, loc `minGrade`.
 //
-// Bản distribution chạy trên CÙNG bộ luật qua "T-space" (giá × −1, RSI đảo) —
-// một máy trạng thái, hai chiều, giống cách port Pine v6 của wyckoff.ts.
+// Ban distribution chay above CUNG bo luat qua "T-space" (gia × −1, RSI dao) —
+// mot may trang thai, hai chieu, giong cach port Pine v6 of wyckoff.ts.
 //
-// File THUẦN (không fs/db/fetch) — engine.ts dùng cho vòng live, test dùng để
-// đo và đối chiếu trên nến thật.
+// File THUAN (not fs/db/fetch) — engine.ts dung cho vong live, test dung to
+// do and doi chieu above klines that.
 
 import { atr, ema } from "./indicators";
 import type { Kline } from "./types";
@@ -46,64 +46,64 @@ export type EyeEntryMode = "lps" | "lps+spring";
 export type EyeGrade = "A" | "B" | "C";
 
 export interface EyeSettings {
-  /** số nến lookback để xác nhận climax (đáy/đỉnh của cửa book) */
+  /** so klines lookback to xac nhan climax (day/dinh of cua book) */
   climaxLookback: number;
-  /** trend EMA — SC phải đóng dưới, BC trên EMA này */
+  /** trend EMA — SC must close below, BC above EMA this */
   trendEmaLen: number;
-  /** cửa book tính volume mean/std cho z-score */
+  /** cua book compute volume mean/std cho z-score */
   volZLen: number;
-  /** climax volume z-score ≥ ngưỡng này mới là "bất thường" */
+  /** climax volume z-score ≥ nguong this new is "bat thuong" */
   climaxVolZ: number;
-  /** climax bar phải rộng ≥ x × ATR */
+  /** climax bar must rong ≥ x × ATR */
   climaxBarAtr: number;
-  /** rally SC→AR tối thiểu (× ATR) mới thành lập range */
+  /** rally SC→AR toi thieu (× ATR) new thanh lap range */
   arMinAtr: number;
-  /** số nến tối đa từ SC tới AR */
+  /** so klines toi da tu SC toi AR */
   maxBarsToAR: number;
-  /** chiều cao range hợp lệ: min (× ATR) */
+  /** chieu high range hop le: min (× ATR) */
   rangeMinAtr: number;
-  /** chiều cao range hợp lệ: max (× ATR) */
+  /** chieu high range hop le: max (× ATR) */
   rangeMaxAtr: number;
-  /** tuổi thọ range tối đa (nến từ SC) */
+  /** tuoi tho range toi da (klines tu SC) */
   maxRangeLife: number;
-  /** số lần re-anchor tối đa khi climax mới phá phía climax */
+  /** so lan re-anchor toi da when climax new pha phia climax */
   maxReanchors: number;
-  /** số nến Phase B (ST lặp) tối thiểu trước khi nhận SOS */
+  /** so klines Phase B (ST lap) toi thieu before when nhan SOS */
   minPhaseB: number;
-  /** volume z-score dưới ngưỡng này tại ST/Test = volume khô */
+  /** volume z-score below nguong this tai ST/Test = volume kho */
   stVolZ: number;
-  /** Spring/UTAD phá range tối đa (× ATR) */
+  /** Spring/UTAD pha range toi da (× ATR) */
   maxSpringDepthAtr: number;
-  /** số nến được phép đóng lại trong range sau khi phá */
+  /** so klines is phep close lai in range after when pha */
   springCloseBars: number;
   /** SOS volume ≥ ratio × vol-MA */
   sosVolRatio: number;
   /** SOS body ≥ x × ATR */
   sosBodyAtr: number;
-  /** số nến sau SOS để tìm LPS/LPSY entry */
+  /** so klines after SOS to tim LPS/LPSY entry */
   lpsWindow: number;
-  /** LPS zone quanh mức breakout (× ATR) */
+  /** LPS zone quanh muc breakout (× ATR) */
   lpsZoneAtr: number;
-  /** "lps" = entry cổ điển sau SOS; "lps+spring" = thêm entry sớm sau Test */
+  /** "lps" = entry co dien after SOS; "lps+spring" = them entry som after Test */
   entryMode: EyeEntryMode;
-  /** SL: midpoint range / bottom LPS / cực trị Spring + buffer */
+  /** SL: midpoint range / bottom LPS / cuc tri Spring + buffer */
   stopMode: EyeStopMode;
-  /** buffer thêm vào cực trị Spring khi stopMode = "spring" (× ATR) */
+  /** buffer them enter cuc tri Spring when stopMode = "spring" (× ATR) */
   springBufferAtr: number;
-  /** TP1 = tp1Frac × chiều cao range trên breakout */
+  /** TP1 = tp1Frac × chieu high range above breakout */
   tp1Frac: number;
-  /** TP2 = tp2Frac × chiều cao range trên breakout */
+  /** TP2 = tp2Frac × chieu high range above breakout */
   tp2Frac: number;
-  /** cap bội số cause của TP3 */
+  /** cap boi so cause of TP3 */
   causeMaxMult: number;
-  /** grade tối thiểu để engine trade setup */
+  /** grade toi thieu to engine trade setup */
   minGrade: EyeGrade;
-  /** số nến tối đa giữ lệnh (hết hạn → đóng "time"); 0 = tắt */
+  /** so klines toi da giu trade (het han → close "time"); 0 = tat */
   maxBarsInTrade: number;
 }
 
-/** Default calibrated cho crypto 15m/1h/4h — dùng đúng tinh thần EyeAlgo
- *  (tinh chỉnh fine sau khi dry run gốc chạy ổn). */
+/** Default calibrated cho crypto 15m/1h/4h — dung correct tinh than EyeAlgo
+ *  (tinh chinh fine after when dry run goc chay on). */
 export const EYE_DEFAULTS: EyeSettings = {
   climaxLookback: 60,
   trendEmaLen: 200,
@@ -140,7 +140,7 @@ export type EyeEventKind =
 export interface EyeEvent {
   kind: EyeEventKind;
   dir: EyeDir;
-  /** index nến stamped (climax/test/LPS) hoặc nến xác nhận (SOS/Markup) */
+  /** index klines stamped (climax/test/LPS) or klines xac nhan (SOS/Markup) */
   bar: number;
   time: number;
   price: number;
@@ -149,31 +149,31 @@ export interface EyeEvent {
 export interface EyeEntry {
   /** +1 LONG (accumulation), −1 SHORT (distribution) */
   dir: EyeDir;
-  /** "LPS" = entry cổ điển sau SOS; "SPRING_TEST" = entry sớm sau Test */
+  /** "LPS" = entry co dien after SOS; "SPRING_TEST" = entry som after Test */
   kind: "LPS" | "SPRING_TEST";
-  /** index nến XÁC NHẬN (đóng) — entry theo giá thị trường sau nến này */
+  /** index klines XAC NHAN (close) — entry theo gia thi truong after klines this */
   bar: number;
-  /** open time nến xác nhận — khoá dedupe ổn định qua refetch */
+  /** open time klines xac nhan — khoa dedupe on dinh qua refetch */
   time: number;
-  /** close của nến xác nhận — xấp xỉ giá vào lệnh */
+  /** close of klines xac nhan — xap xi gia enter trade */
   price: number;
-  /** mức breakout (range top cho LONG, range bottom cho SHORT) */
+  /** muc breakout (range top cho LONG, range bottom cho SHORT) */
   breakout: number;
-  /** SL tuyệt đối theo stopMode */
+  /** SL tuyet doi theo stopMode */
   sl: number;
   tp1: number;
   tp2: number;
   tp3: number;
-  /** |entry − SL| (giá) */
+  /** |entry − SL| (gia) */
   risk: number;
-  /** reward:risk của TP2 */
+  /** reward:risk of TP2 */
   rr2: number;
-  /** Setup Score 0-100 theo mô tả chỉ báo */
+  /** Setup Score 0-100 theo mo ta only bao */
   setupScore: number;
   grade: EyeGrade;
-  /** id ổn định `${time}:${kind}:${dir}` — dedupe giữa các chu kỳ */
+  /** id on dinh `${time}:${kind}:${dir}` — dedupe between cac chu ky */
   eventId: string;
-  /** "ACC Phase D (LPS)" kiểu dashboard */
+  /** "ACC Phase D (LPS)" kieu dashboard */
   phaseTxt: string;
 }
 
@@ -185,13 +185,13 @@ export interface EyeState {
   rangeTop: number | null;
   rangeBottom: number | null;
   rangeBars: number;
-  /** số lần re-anchor đã dùng */
+  /** so lan re-anchor already dung */
   reanchors: number;
 }
 
 export interface EyeResult {
   state: EyeState;
-  /** entry xác nhận TRÊN NẾN ĐÓNG CUỐI (lastClosed) — tín hiệu mới cho engine */
+  /** entry xac nhan TREN NEN DONG CUOI (lastClosed) — tin hieu new cho engine */
   entry: EyeEntry | null;
   entries: EyeEntry[];
   events: EyeEvent[];
@@ -228,7 +228,7 @@ function volStats(xs: number[], len: number): { mean: (number | null)[]; std: (n
   return { mean, std };
 }
 
-// ─── trạng thái cấu trúc (T-space) ───────────────────────────────────────────
+// ─── trang thai cau truc (T-space) ───────────────────────────────────────────
 interface EyePat {
   d: EyeDir;
   st: 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -236,14 +236,14 @@ interface EyePat {
   cBar: number; cLow: number; cVol: number; cVolZ: number; cWide: number;
   // range
   rHigh: number; rLow: number; arBar: number;
-  life: number; // nến đã sống từ SC
+  life: number; // klines already live tu SC
   reanchors: number; barsToAR: number;
-  /** đỉnh swing candidate chờ pullback xác nhận (−1 = chưa có) */
+  /** dinh swing candidate cho pullback xac nhan (−1 = not yet has) */
   arPend: number;
   // spring / utad
   spLow: number; spVol: number; spBar: number; spQ: number; spPendBar: number;
   testOk: boolean;
-  /** max hiT (T-space) kể từ nến climax — AR phải là swing MỚI sau SC */
+  /** max hiT (T-space) ke tu klines climax — AR must is swing MOI after SC */
   hiSince: number;
   // sos
   sosBar: number; sosVol: number; sosBreak: number; sosSince: number;
@@ -284,13 +284,13 @@ interface Ctx {
   emaTv: number | null;
 }
 
-/** Phân tích Eye Wyckoff Phases trên toàn cửa book nến — máy bước trên NẾN ĐÓNG. */
+/** Phan tich Eye Wyckoff Phases above toan cua book klines — may buoc above NEN DONG. */
 export function eyeScan(
   klines: Kline[],
   settings: EyeSettings = EYE_DEFAULTS,
 ): EyeResult {
   const n = klines.length;
-  const lastClosed = n - 2; // nến cuối vẫn đang hình thành
+  const lastClosed = n - 2; // klines cuoi still in progress hinh thanh
   const s = settings;
   const empty: EyeResult = {
     state: { dir: 0, st: 0, phaseTxt: "", rangeTop: null, rangeBottom: null, rangeBars: 0, reanchors: 0 },
@@ -326,9 +326,9 @@ export function eyeScan(
     p.evs.push(e);
   };
 
-  /** climax rule (T-space) — loT của cửa book + volume z + bar rộng + phía EMA.
-   *  Mọi giá trị đã là T-space (dist đảo dấu sẵn trong ctx) nên MỘT luật cho
-   *  cả hai chiều: climax = bottom T-space dưới trend EMA. */
+  /** climax rule (T-space) — loT of cua book + volume z + bar rong + phia EMA.
+   *  Moi gia tri already is T-space (dist dao dau san in ctx) should MOT luat cho
+   *  ca hai chieu: climax = bottom T-space below trend EMA. */
   const isClimax = (p: EyePat, c: Ctx, loMin: number, hiMax: number): boolean => {
     void p; void hiMax;
     const extreme = c.loT <= loMin;
@@ -337,7 +337,7 @@ export function eyeScan(
     return extreme && c.volZ >= s.climaxVolZ && wide && beyondEma;
   };
 
-  /** Spring/UTAD quality 0..1 — depth nhỏ + volume khô + đóng nhanh + close cao */
+  /** Spring/UTAD quality 0..1 — depth small + volume kho + close fast + close high */
   const springQuality = (
     depthAtr: number, pokeVolZ: number, closeBars: number, closeLoc: number,
   ): number => {
@@ -348,22 +348,22 @@ export function eyeScan(
     return depthScore * 0.35 + volScore * 0.35 + speedScore * 0.15 + locScore * 0.15;
   };
 
-  /** tạo EyeEntry từ cấu trúc — giá/T-space → real-space */
+  /** tao EyeEntry tu cau truc — gia/T-space → real-space */
   const makeEntry = (p: EyePat, c: Ctx, kind: "LPS" | "SPRING_TEST"): EyeEntry | null => {
     const acc = p.d === 1;
-    // SPRING_TEST entry xảy ra TRƯỚC SOS → breakout fallback về range top
+    // SPRING_TEST entry xay exit TRUOC SOS → breakout fallback ve range top
     const breakoutT = Number.isFinite(p.sosBreak) ? p.sosBreak : p.rHigh;
     const height = p.rHigh - p.rLow;
     if (!Number.isFinite(breakoutT) || !(height > 0)) return null;
     const entryT = c.cT;
-    // SL theo stopMode (T-space acc: dưới entry; dist mirror qua T-space)
+    // SL theo stopMode (T-space acc: below entry; dist mirror qua T-space)
     let slT: number;
     if (kind === "SPRING_TEST" || s.stopMode === "spring") {
       slT = (Number.isFinite(p.spLow) ? p.spLow : p.rLow) - s.springBufferAtr * c.atrV;
     } else if (s.stopMode === "mid") {
       slT = p.rLow + 0.5 * height;
     } else {
-      // "lps" — bottom pullback quanh breakout / nửa dưới range
+      // "lps" — bottom pullback quanh breakout / nua below range
       slT = p.rLow + 0.25 * height;
     }
     const tp1T = breakoutT + s.tp1Frac * height;
@@ -372,11 +372,11 @@ export function eyeScan(
     const tp3T = breakoutT + causeMult * height;
     const risk = Math.abs(entryT - slT);
     if (!(risk > 0)) return null;
-    // entry phải còn TRƯỚC TP2 theo hướng lệnh (T-space luôn "long hướng") —
-    // giá đã chạy quá mục tiêu thì setup hết R:R, không trade chase
+    // entry must con TRUOC TP2 theo huong trade (T-space luon "long huong") —
+    // gia already chay too muc tieu then setup het R:R, not trade chase
     if (!(entryT < tp2T)) return null;
     const rr2 = Math.abs(tp2T - entryT) / risk;
-    // ── setup score 0-100 — mọi thành phần dùng chỉ số CỦA NẾN SỰ KIỆN ──
+    // ── setup score 0-100 — moi thanh phan dung only so CUA NEN SU KIEN ──
     const climaxStrength =
       0.5 * Math.min(Math.max(p.cVolZ, 0) / (s.climaxVolZ * 1.5), 1) +
       0.5 * Math.min(Math.max(p.cWide, 0) / s.climaxBarAtr, 1);
@@ -416,9 +416,9 @@ export function eyeScan(
     return entry;
   };
 
-  /** MỘT nến đóng cho MỘT chiều — mirror hoàn toàn qua T-space. */
+  /** MOT klines close cho MOT chieu — mirror hoan toan qua T-space. */
   const step = (p: EyePat, c: Ctx, loMin: number, hiMax: number): void => {
-    // hết hạn / thất bại chung
+    // het han / that bai chung
     if (p.st > 0 && p.st < 6) {
       p.life += 1;
       if (p.life > s.maxRangeLife) {
@@ -441,7 +441,7 @@ export function eyeScan(
         return;
       }
       case 1: {
-        // climax mới phá phía climax → re-anchor (tối đa maxReanchors)
+        // climax new pha phia climax → re-anchor (toi da maxReanchors)
         if (isClimax(p, c, loMin, hiMax) && c.loT < p.cLow) {
           if (p.reanchors < s.maxReanchors) {
             p.reanchors += 1;
@@ -454,7 +454,7 @@ export function eyeScan(
           reset(p);
           return;
         }
-        // bottom mới sâu quá mà không phải climax → SC cũ không phải đáy
+        // bottom new sau too that not must climax → SC old not must day
         if (c.atrV > 0 && c.loT < p.cLow - s.maxSpringDepthAtr * c.atrV) {
           reset(p);
           return;
@@ -464,8 +464,8 @@ export function eyeScan(
           reset(p);
           return;
         }
-        // AR: đỉnh swing MỚI sau SC (rally đủ xa) + đã có nến ĐÓNG DƯỚI đỉnh
-        // (pullback) — rally phải KẾT THÚC mới thành đỉnh range
+        // AR: dinh swing MOI after SC (rally du xa) + already has klines DONG DUOI dinh
+        // (pullback) — rally must KET THUC new thanh dinh range
         if (c.hiT > p.hiSince) {
           p.hiSince = c.hiT;
           p.arPend = c.i;
@@ -479,14 +479,14 @@ export function eyeScan(
             p.arPend = -1;
             ev(p, p.arBar, p.rHigh, "AR");
           } else {
-            reset(p); // range không hợp lệ chiều cao
+            reset(p); // range not hop le chieu high
           }
         }
         return;
       }
       case 2: {
         if (c.hiT > p.hiSince) p.hiSince = c.hiT;
-        // re-anchor climax trong range
+        // re-anchor climax in range
         if (isClimax(p, c, loMin, hiMax) && c.loT < p.cLow) {
           if (p.reanchors < s.maxReanchors) {
             p.reanchors += 1;
@@ -501,25 +501,25 @@ export function eyeScan(
           reset(p);
           return;
         }
-        // Spring/UTAD: phá range rồi (sẽ) đóng lại
+        // Spring/UTAD: pha range roi (will) close lai
         if (c.loT < p.rLow) {
           const depth = p.rLow - c.loT;
           if (depth > s.maxSpringDepthAtr * c.atrV) {
             reset(p);
             return;
           }
-          if (p.spPendBar < 0) p.spPendBar = c.i; // bắt đầu chờ đóng lại
+          if (p.spPendBar < 0) p.spPendBar = c.i; // bat dau cho close lai
           return;
         }
-        // đang chờ Spring đóng lại trong springCloseBars nến
+        // in progress cho Spring close lai in springCloseBars klines
         if (p.spPendBar >= 0) {
           const since = c.i - p.spPendBar;
           if (since > s.springCloseBars) {
-            p.spPendBar = -1; // không đóng lại → bỏ theo dõi (ST thông thường)
+            p.spPendBar = -1; // not close lai → skip theo doi (ST thong thuong)
             return;
           }
           if (c.cT > p.rLow) {
-            // SPRING (acc) / UTAD (dist) xác nhận — stamped tại nến poke
+            // SPRING (acc) / UTAD (dist) xac nhan — stamped tai klines poke
             const poke = p.spPendBar;
             const loPoke = klines[poke];
             const depthT = Math.abs(p.rLow - (p.d === 1 ? loPoke.l : -loPoke.h));
@@ -542,11 +542,11 @@ export function eyeScan(
           }
           return;
         }
-        // ST thường: chạm vùng bottom với volume khô
+        // ST thuong: cham vung bottom voi volume kho
         if (c.loT <= p.rLow + 0.25 * height && c.volZ < s.stVolZ) {
           ev(p, c.i, c.loT, "ST");
         }
-        // SOS/SOW khi Phase B đủ lâu (số NẾN từ AR — Phase C có thể thiếu)
+        // SOS/SOW when Phase B du lau (so NEN tu AR — Phase C has the thieu)
         if (
           c.cT > p.rHigh &&
           c.volV >= s.sosVolRatio * (c.volMAv ?? c.volV) &&
@@ -560,12 +560,12 @@ export function eyeScan(
         return;
       }
       case 3: {
-        // Spring đã có — chờ Test rồi SOS
+        // Spring already has — cho Test roi SOS
         if (c.atrV > 0 && c.cT < p.spLow - 0.5 * c.atrV) {
-          reset(p); // spring thất bại
+          reset(p); // spring that bai
           return;
         }
-        // phá lại sâu hơn → cập nhật spring (double spring)
+        // pha lai sau hon → cap nhat spring (double spring)
         if (c.loT < p.spLow) {
           const depth = p.rLow - c.loT;
           if (depth > s.maxSpringDepthAtr * c.atrV) {
@@ -580,11 +580,11 @@ export function eyeScan(
           ev(p, c.i, c.loT, p.d === 1 ? "Spring" : "UTAD");
           return;
         }
-        // Test: tái thử vùng spring với volume khô hơn
+        // Test: tai thu vung spring voi volume kho hon
         if (c.loT <= p.spLow + 0.25 * height && c.volV < p.spVol) {
           p.testOk = true;
           ev(p, c.i, c.loT, "Test");
-          // entry sớm SPRING_TEST (nếu bật)
+          // entry som SPRING_TEST (if bat)
           if (!p.entryDone && s.entryMode === "lps+spring") {
             const e = makeEntry(p, c, "SPRING_TEST");
             if (e && gradePass(e.setupScore, s.minGrade)) {
@@ -608,23 +608,23 @@ export function eyeScan(
         return;
       }
       case 4: {
-        // (không dùng — giữ cho tương thích switch)
+        // (not dung — giu cho tuong thich switch)
         return;
       }
       case 5: {
-        // SOS xong — tìm LPS/LPSY entry trong lpsWindow nến
+        // SOS xong — tim LPS/LPSY entry in lpsWindow klines
         p.sosSince += 1;
         if (p.sosSince > s.lpsWindow) {
-          p.st = 6; // hết cửa book — chỉ theo dõi markup, không entry
+          p.st = 6; // het cua book — only theo doi markup, not entry
           ev(p, c.i, c.hiT, p.d === 1 ? "Markup" : "Markdown");
           return;
         }
-        // pullback phá midpoint sau SOS → range yếu → bỏ
+        // pullback pha midpoint after SOS → range yeu → skip
         if (c.loT < p.rLow + 0.5 * height - s.lpsZoneAtr * c.atrV) {
           reset(p);
           return;
         }
-        // LPS: pullback về zone quanh breakout, volume thấp hơn SOS, giữ midpoint
+        // LPS: pullback ve zone quanh breakout, volume low hon SOS, giu midpoint
         const inZone = c.loT <= p.sosBreak + 0.25 * height && c.loT >= p.rLow + 0.5 * height;
         const lowEffort = c.volV < p.sosVol;
         if (inZone && lowEffort && c.cT > p.sosBreak) {
@@ -645,7 +645,7 @@ export function eyeScan(
         return;
       }
       case 6: {
-        // Markup/Markdown — Phase E kết thúc khi close quay lại cắt trend EMA
+        // Markup/Markdown — Phase E ket thuc when close quay lai cat trend EMA
         if (c.emaTv != null && c.cT < c.emaTv) reset(p);
         return;
       }
@@ -661,7 +661,7 @@ export function eyeScan(
     const av = atrV[i];
     if (av == null) continue;
 
-    // extremes cửa book climax (T-space acc: loMin = min low, hiMax = max high)
+    // extremes cua book climax (T-space acc: loMin = min low, hiMax = max high)
     let loMin = Infinity;
     let hiMax = -Infinity;
     for (let j = Math.max(0, i - s.climaxLookback); j <= i; j++) {
@@ -686,7 +686,7 @@ export function eyeScan(
     step(pDist, distCtx, -hiMax, -loMin);
   }
 
-  // trạng thái hiện tại — cấu trúc sống (acc ưu tiên)
+  // trang thai current — cau truc live (acc uu tien)
   const active: EyePat | null = pAcc.st > 0 ? pAcc : pDist.st > 0 ? pDist : null;
   const state: EyeState = active
     ? {
@@ -700,7 +700,7 @@ export function eyeScan(
       }
     : { dir: 0, st: 0, phaseTxt: "", rangeTop: null, rangeBottom: null, rangeBars: 0, reanchors: 0 };
 
-  // entry mới nhất — CHỈ tính nếu nến xác nhận là nến ĐÓNG CUỐI (tín hiệu mới)
+  // entry new most — CHI compute if klines xac nhan is klines DONG CUOI (tin hieu new)
   let entry: EyeEntry | null = null;
   for (const e of entries) {
     if (e.bar === lastClosed) {
@@ -711,5 +711,5 @@ export function eyeScan(
   return { state, entry, entries, events, emaTrend: emaT, lastClosed };
 }
 
-/** Tuổi tối đa của entry (nến) — entry cũ hơn 2 nến không còn "mới". */
+/** Tuoi toi da of entry (klines) — entry old hon 2 klines not con "new". */
 export const EYE_ENTRY_FRESH_BARS = 2;

@@ -32,7 +32,7 @@ interface Props {
     total: number;
     current: string;
     saved: number;
-    /** số worker song song (1 = fallback tuần tự) */
+    /** so worker song song (1 = fallback tuan tu) */
     workers: number;
     best: { symbol: string; interval: string; acc: number; auc: number; score: number } | null;
   } | null;
@@ -148,10 +148,10 @@ export function XgbPanel({
               <Tile label={t(lang, "xgb.samples")} value={`${result.samples}/${result.valSamples}`} />
             </div>
 
-            {/* calibration — prob dự báo vs tỉ lệ thắng thực tế theo bucket trên val
-                (Platt scaling fit trên chính val split — params.ts §6c).
-                Thanh = win thực tế; vạch teal = prob model dự báo; chênh lệch lớn = sai lệch.
-                ECE raw → cal cho thấy Platt đã kéo sai lệch về bao nhiêu. */}
+            {/* calibration — prob du bao vs ti le win thuc te theo bucket above val
+                (Platt scaling fit above chinh val split — params.ts §6c).
+                Thanh = win thuc te; vach teal = prob model du bao; chenh lech large = wrong lech.
+                ECE raw → cal cho thay Platt already keo wrong lech ve bao nhieu. */}
             {result.reliability && result.reliability.some((b) => b.n > 0) && (
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -170,7 +170,7 @@ export function XgbPanel({
                 </div>
                 <div className="space-y-1">
                   {result.reliability.filter((b) => b.n > 0).map((b) => {
-                    const gap = b.win - b.avgP; // âm = thắng thực tế thấp hơn prob dự báo
+                    const gap = b.win - b.avgP; // am = win thuc te low hon prob du bao
                     return (
                       <div key={b.lo} className="flex items-center gap-2">
                         <span className="w-14 shrink-0 font-mono text-[10px] text-zinc-400">

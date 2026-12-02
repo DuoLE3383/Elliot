@@ -1,12 +1,12 @@
 "use client";
 
-// ─── params-editor — chỉnh tham số hệ thống NGAY trên /ai (không cần deploy) ──
-// "hãy mở setting ở panel trong hình 2" — thẻ knobs cũ chỉ read-only. Giờ:
-//   • item EDITABLE → ô nhập + nút reset; POST /api/params lưu vào
-//     db/params-override.json và hydrateParams() ngay trên server → engine
-//     dùng giá trị mới từ tick kế tiếp.
-//   • item khóa (ngoài catalog) → giữ nguyên hàng read-only như trước.
-// Nhóm/lý do hiển thị theo catalog server (params-store.ts) — MỘT nguồn.
+// ─── params-editor — chinh tham so he thong NGAY above /ai (not need deploy) ──
+// "hay open setting o panel in hinh 2" — the knobs old only read-only. Gio:
+//   • item EDITABLE → o nhap + nut reset; POST /api/params luu enter
+//     db/params-override.json and hydrateParams() ngay above server → engine
+//     dung gia tri new tu tick ke tiep.
+//   • item khoa (outside catalog) → giu nguyen hang read-only nhu before.
+// Nhom/ly do hien thi theo catalog server (params-store.ts) — MOT nguon.
 
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -17,8 +17,8 @@ import { useCallback, useEffect, useState } from "react";
 interface Item {
   key: string;
   type: "number" | "bool" | "string";
-  value: number | boolean | string; // đang hiệu lực (override ?? default)
-  view: number | boolean | string; // giá trị ở đơn vị nhập (raw / scale)
+  value: number | boolean | string; // in progress hieu luc (override ?? default)
+  view: number | boolean | string; // gia tri o don vi nhap (raw / scale)
   def: number | boolean | string;
   override: number | boolean | string | null;
   min?: number;
@@ -40,7 +40,7 @@ export function ParamsEditor({ lang }: { lang: Lang }) {
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ key: string; ok: boolean; msg: string } | null>(null);
-  // giá trị đang gõ theo key — giữ local để không nhảy khi poll
+  // gia tri in progress go theo key — giu local to not nhay when poll
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {

@@ -11,7 +11,7 @@ export interface Analysis {
   i: number;
   ema89: number | null;
   ema200: number | null;
-  /** close vs EMA89 vs EMA200 stack (0.2.73: EMA nhanh 50 → 89, slow giữ 200) */
+  /** close vs EMA89 vs EMA200 stack (0.2.73: EMA fast 50 → 89, slow giu 200) */
   trend: "up" | "down" | "neutral";
   rsi14: number | null;
   /** last closed volume ÷ mean volume of the prior 20 closed candles */

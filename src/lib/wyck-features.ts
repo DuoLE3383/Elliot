@@ -1,5 +1,5 @@
 // ─── Wyckoff Schematic → numeric model features (pure, NO lookahead) ─────────
-// "Khử nhiễu bằng XGBoost, chú trọng Wyckoff Schematic" — encoding of the
+// "Khu nhieu bang XGBoost, chu trong Wyckoff Schematic" — encoding of the
 // classic schematic as bounded per-bar numbers the XGBoost model can learn:
 //   • trading-range context      → wyRangePos / wyRangeW  (PS·SC·AR·ST territory)
 //   • Phase C events             → wySpring (Spring / Upthrust proxy, decays)

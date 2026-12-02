@@ -1,9 +1,9 @@
 import type { Kline } from "./types";
 
 // ─── Trend EMA pair (single source of truth) ──────────────────────────────────
-// 0.2.73 — EMA nhanh đổi 50 → 89 (Fibonacci) theo setting mới; EMA chậm giữ 200.
-// Mọi nơi dùng "EMA50 cũ" (analysis stack, Wyckoff trend filter, feature xgb,
-// universe trendScore, stack quét 9/21/x) đều đọc từ đây — đổi 1 dòng là đổi cả hệ.
+// 0.2.73 — EMA fast change 50 → 89 (Fibonacci) theo setting new; EMA slow giu 200.
+// Moi noi dung "EMA50 old" (analysis stack, Wyckoff trend filter, feature xgb,
+// universe trendScore, stack quet 9/21/x) deu read tu here — change 1 dong is change ca he.
 export const EMA_FAST = 89;
 export const EMA_SLOW = 200;
 
@@ -163,51 +163,51 @@ export function atrLevelsAtEntry(
   return { slPct, tpPct, atrPct };
 }
 
-// ─── SL/TP ĐỘNG — pair × time × volume (0.2.74) ──────────────────────────────
+// ─── SL/TP DONG — pair × time × volume (0.2.74) ──────────────────────────────
 // "ROI is dynamic and calculated by pair / time / volume .. not use hard
-// setting" — khoảng cách SL/TP không còn là số cứng hay ATR thuần: nó là hàm
-// của CHÍNH pair, THỜI ĐIỂM vào lệnh và VOLUME thật, đo trên klines đã đóng:
+// setting" — khoang cach SL/TP not con is so cung hay ATR thuan: no is ham
+// of CHINH pair, THOI DIEM enter trade and VOLUME that, do above klines already close:
 //
-//   pair  → atrPct  = ATR(14) nến đóng / close × 100
-//           (xương sống: mỗi coin một độ biến động riêng, đo trên đúng khung
-//            giao dịch — 5m khác 1h)
-//   time  → heatMul = mean TR(5 nến đóng cuối) / ATR14, kẹp [0.8, 1.4]
-//           (thị trường ĐANG nóng hay nguội so với baseline của chính pair —
-//            cùng một coin, hai thời điểm → hai con số khác nhau)
-//   vol   → volMul  = mean volume(20 nến cuối) / mean volume(100 nến trước
-//           đó), kẹp [0.85, 1.25] (volume phồng → biến động sắp nới ra → SL
-//           rộng thêm; volume khô → co lại)
+//   pair  → atrPct  = ATR(14) klines close / close × 100
+//           (xuong live: each coin mot do bien dong rieng, do above correct khung
+//            giao dich — 5m different 1h)
+//   time  → heatMul = mean TR(5 klines close cuoi) / ATR14, kep [0.8, 1.4]
+//           (thi truong DANG nong hay nguoi so voi baseline of chinh pair —
+//            same mot coin, hai thoi diem → hai con so different nhau)
+//   vol   → volMul  = mean volume(20 klines cuoi) / mean volume(100 klines before
+//           that), kep [0.85, 1.25] (volume phong → bien dong sap noi exit → SL
+//           rong them; volume kho → co lai)
 //
 //   slPct = clamp(atrPct × coef × heatMul × volMul, 0.3, 20)
-//   tpPct = clamp(slPct × tpRatio, 0.4, 28)      — R:R giữ nguyên như ATR mode
+//   tpPct = clamp(slPct × tpRatio, 0.4, 28)      — R:R giu nguyen nhu ATR mode
 //
-// Hai hệ số kẹp chỉ ĐIỀU TUYẾN (modulate) trên xương sống ATR — combined tối
-// đa 1.4 × 1.25 = 1.75, tối thiểu 0.68 — không bao giờ lấn át pair. Khi thị
-// trường trung tính (heatMul = volMul = 1) công thức suy biến ĐÚNG bằng
-// atrLevelsAtEntry cũ — mode "atr" 0.2.73 là trường hợp riêng của "dyn".
-// Leverage KHÔNG nhân ở đây: levNormScale + mui thanh khoản (0.2.72) áp ở
-// engine sau calculator, giữ ROI-at-SL độc lập đòn bẩy. Pure function — engine
-// (entry + flip) gọi tại thời điểm mở lệnh; fail-open trả null khi thiếu nến.
+// Hai he so kep only DIEU TUYEN (modulate) above xuong live ATR — combined toi
+// da 1.4 × 1.25 = 1.75, toi thieu 0.68 — not bao gio lan at pair. Khi thi
+// truong trung compute (heatMul = volMul = 1) cong thuc suy bien DUNG bang
+// atrLevelsAtEntry old — mode "atr" 0.2.73 is truong hop rieng of "dyn".
+// Leverage KHONG nhan o here: levNormScale + mui thanh khoan (0.2.72) ap o
+// engine after calculator, giu ROI-at-SL doc lap don bay. Pure function — engine
+// (entry + flip) goi tai thoi diem open trade; fail-open tra null when thieu klines.
 export interface DynLevels {
   slPct: number;
   tpPct: number;
-  /** pair × khung — ATR(14)% nến đóng cuối */
+  /** pair × khung — ATR(14)% klines close cuoi */
   atrPct: number;
-  /** time — mean TR(5 nến đóng cuối) / ATR14, kẹp [0.8, 1.4] */
+  /** time — mean TR(5 klines close cuoi) / ATR14, kep [0.8, 1.4] */
   heatMul: number;
-  /** volume — vol(20 gần nhất) / vol(100 trước đó), kẹp [0.85, 1.25] */
+  /** volume — vol(20 gan most) / vol(100 before that), kep [0.85, 1.25] */
   volMul: number;
 }
 
-/** Số nến đóng gần nhất cho hệ số "time" (heat). */
+/** So klines close gan most cho he so "time" (heat). */
 export const DYN_HEAT_WIN = 5;
-/** Cửa book volume gần nhất cho hệ số "volume". */
+/** Cua book volume gan most cho he so "volume". */
 export const DYN_VOL_WIN = 20;
-/** Baseline volume (nến đóng ngay trước cửa book gần nhất). */
+/** Baseline volume (klines close ngay before cua book gan most). */
 export const DYN_VOL_BASE = 100;
-/** Hệ số kẹp heatMul — [0.8, 1.4]. */
+/** He so kep heatMul — [0.8, 1.4]. */
 export const DYN_HEAT_CLAMP: readonly [number, number] = [0.8, 1.4];
-/** Hệ số kẹp volMul — [0.85, 1.25]. */
+/** He so kep volMul — [0.85, 1.25]. */
 export const DYN_VOL_CLAMP: readonly [number, number] = [0.85, 1.25];
 
 export function dynLevelsAtEntry(
@@ -225,8 +225,8 @@ export function dynLevelsAtEntry(
   const r1 = (v: number) => Math.round(v * 10) / 10;
   const atrPct = (a / close) * 100;
 
-  // time — heat regime: TR trung bình của DYN_HEAT_WIN nến đóng cuối so với
-  // ATR14 (TR định nghĩa y hệt atr(): bao gồm gap với close nến trước)
+  // time — heat regime: TR trung binh of DYN_HEAT_WIN klines close cuoi so voi
+  // ATR14 (TR dinh nghia y het atr(): bao gom gap voi close klines before)
   const trAt = (i: number): number => {
     const k = klines[i];
     const prev = klines[i - 1];
@@ -240,9 +240,9 @@ export function dynLevelsAtEntry(
   const heatMul =
     heatCnt > 0 && Number.isFinite(trSum) ? clamp(trSum / heatCnt / a, DYN_HEAT_CLAMP[0], DYN_HEAT_CLAMP[1]) : 1;
 
-  // volume — regime volume: mean volume của DYN_VOL_WIN nến đóng cuối so với
-  // baseline DYN_VOL_BASE nến ngay trước đó. Baseline ngắn hơn 30 nến hoặc
-  // toàn 0 (một số nguồn không có volume) → trung tính 1, không phá ATR
+  // volume — regime volume: mean volume of DYN_VOL_WIN klines close cuoi so voi
+  // baseline DYN_VOL_BASE klines ngay before that. Baseline ngan hon 30 klines or
+  // toan 0 (mot so nguon not has volume) → trung compute 1, not pha ATR
   const volAt = (i: number): number => {
     const v = klines[i]?.v;
     return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;

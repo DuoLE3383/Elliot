@@ -1,11 +1,11 @@
-// ─── view — payload của /api/view: MỌI thứ trang chính tính ở server ─────────
-// "dọn hết những gì đang chạy trên web về chạy ở server trừ chart" — từ 0.2.35
-// trình duyệt KHÔNG còn tính signalsFrom/papersFrom/wyckoffFrom/analyze/
-// strategy-pies/session-stats/watch-status nữa. Nó chỉ:
-//   • vẽ chart từ klines (/api/klines + SSE /api/stream — phần "trừ chart")
-//   • poll /api/view 2s/lần và render JSON có sẵn dưới đây.
-// Types sống ở lib riêng (không import server-only) để cả route lẫn client dùng
-// chung mà không kéo db/engine vào bundle trình duyệt.
+// ─── view — payload of /api/view: MOI thu trang chinh compute o server ─────────
+// "don het nhung gi in progress chay above web ve chay o server tru chart" — tu 0.2.35
+// trinh duyet KHONG con compute signalsFrom/papersFrom/wyckoffFrom/analyze/
+// strategy-pies/session-stats/watch-status nua. No only:
+//   • ve chart tu klines (/api/klines + SSE /api/stream — phan "tru chart")
+//   • poll /api/view 2s/lan and render JSON has san below here.
+// Types live o lib rieng (not import server-only) to ca route lan client dung
+// chung that not keo db/engine enter bundle trinh duyet.
 
 import type { Analysis } from "./analysis";
 import type { CycleStats } from "./cycles";
@@ -15,20 +15,20 @@ import type { SessionVerdict } from "./session-forecast";
 import type { EngineSettings, Paper, Signal, WyckoffSettings } from "./types";
 import type { WyckoffResult } from "./wyckoff";
 
-/** WyckoffResult sau khi qua JSON: Int8Array → number[], EMA đã làm tròn. */
+/** WyckoffResult after when qua JSON: Int8Array → number[], EMA already lam tron. */
 export type WyckoffView = Omit<WyckoffResult, "tints" | "emaF" | "emaS"> & {
   tints: number[];
   emaF: (number | null)[];
   emaS: (number | null)[];
 };
 
-/** Trạng thái một cặp trong watchlist — server tính từ mini-klines 48 nến. */
+/** Trang thai mot cap in watchlist — server compute tu mini-klines 48 klines. */
 export type WatchStatus =
   | { kind: "loading" }
   | { kind: "wait" }
   | { kind: "signal"; side: "LONG" | "SHORT"; fresh: boolean };
 
-/** Sparkline đã chuẩn hoá 0..1 (min-max) — client chỉ vẽ, không tính. */
+/** Sparkline already chuan hoa 0..1 (min-max) — client only ve, not compute. */
 export interface Sparkline {
   up: boolean;
   pts: number[];
@@ -45,7 +45,7 @@ export interface PieSlice {
   key: PieSliceKey;
   n: number;
 }
-/** Một donut "Tiềm năng chiến lược" — server replay preset trên cùng nến. */
+/** Mot donut "Tiem nang chien luoc" — server replay preset above same klines. */
 export interface PieStat {
   key: string;
   k: KpiStats;
@@ -56,11 +56,11 @@ export interface ViewPayload {
   at: number;
   symbol: string;
   interval: string;
-  /** số nến server đã dùng tính (sub "n nến" của panel pies) */
+  /** so klines server already dung compute (sub "n klines" of panel pies) */
   n: number;
   // ── engine (overlay chart + dock + journal) ────────────────────────────────
   signals: Signal[];
-  /** tín hiệu ĐÃ XÁC NHẬN (nến đóng) — dock + rail context */
+  /** tin hieu DA XAC NHAN (klines close) — dock + rail context */
   confirmed: Signal[];
   sma: (number | null)[];
   stop: (number | null)[];
@@ -69,23 +69,23 @@ export interface ViewPayload {
   open: Paper | null;
   pending: PendingEntry | null;
   kpi: KpiStats;
-  /** cổng SMA hướng — chặn BUY khi giá dưới SMA, không chặn SELL */
+  /** cong SMA huong — block BUY when gia below SMA, not block SELL */
   gate: { long: boolean; short: boolean; sma: number | null };
   wyckoff: WyckoffView | null;
-  // ── phân tích & pies ───────────────────────────────────────────────────────
+  // ── phan tich & pies ───────────────────────────────────────────────────────
   analysis: Analysis;
   pies: PieStat[];
-  // ── phiên + chu kỳ lịch ────────────────────────────────────────────────────
+  // ── phien + chu ky lich ────────────────────────────────────────────────────
   sessStats: SessionStat[];
   whale: WhaleDelta | null;
   cycles: CycleStats | null;
-  /** composite session forecast (0.2.60) — null khi chưa đủ dữ liệu */
+  /** composite session forecast (0.2.60) — null when not yet du du lieu */
   forecast: SessionVerdict | null;
   // ── watchlist ──────────────────────────────────────────────────────────────
   watch: WatchRow[];
 }
 
-/** Truy vấn /api/view — settings/wyckoff là object con (URL-encoded JSON). */
+/** Truy van /api/view — settings/wyckoff is object con (URL-encoded JSON). */
 export interface ViewQuery {
   symbol: string;
   interval: string;
@@ -97,7 +97,7 @@ export interface ViewQuery {
   pairs: string[];
 }
 
-/** Query string cho /api/view — object con được encodeURIComponent(JSON). */
+/** Query string cho /api/view — object con is encodeURIComponent(JSON). */
 export function viewQueryString(q: ViewQuery): string {
   const sp = new URLSearchParams({
     symbol: q.symbol,
@@ -109,7 +109,7 @@ export function viewQueryString(q: ViewQuery): string {
   return sp.toString();
 }
 
-/** fetch /api/view — trả null khi mạng/HTTP lỗi (caller giữ snapshot cũ). */
+/** fetch /api/view — tra null when mang/HTTP error (caller giu snapshot old). */
 export async function fetchView(q: ViewQuery): Promise<ViewPayload | null> {
   try {
     const res = await fetch(`/api/view?${viewQueryString(q)}`, { cache: "no-store" });

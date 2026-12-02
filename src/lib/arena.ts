@@ -1,8 +1,8 @@
-// ─── ARENA (0.2.94 → 0.2.97 ba chiều + live) — book A (Vulcan/Donchian) vs book B
-// (Elliott) vs book C (Wyckoff gốc) + trạng thái book LIVE (mirror thật của B).
-// Một nguồn số liệu cho GET /api/arena và trang /arena. Sổ A = bảng
-// VulcanBook, book B = bảng AutoTrade, book C = book WyckoffBook (0.2.97). ROI
-// cả ba book cùng công thức (move×lev − feeRoi) nên so sánh trực tiếp được.
+// ─── ARENA (0.2.94 → 0.2.97 ba chieu + live) — book A (Vulcan/Donchian) vs book B
+// (Elliott) vs book C (Wyckoff goc) + trang thai book LIVE (mirror that of B).
+// Mot nguon so lieu cho GET /api/arena and trang /arena. So A = bang
+// VulcanBook, book B = bang AutoTrade, book C = book WyckoffBook (0.2.97). ROI
+// ca ba book same cong thuc (move×lev − feeRoi) should so sanh truc tiep is.
 
 import { existsSync, readFileSync } from "fs";
 import { db } from "./db";
@@ -53,11 +53,11 @@ export interface LiveStats {
 export interface ArenaSnapshot {
   a: BookStats;
   b: BookStats;
-  /** 0.2.97 — book C Wyckoff gốc (long-only nến ngày) */
+  /** 0.2.97 — book C Wyckoff goc (long-only klines ngay) */
   c: BookStats;
   /** D — book Liquid (Wyckoff Distribution SHORT) */
   d: BookStats;
-  /** 0.2.97 — book LIVE mirror book B (bảng LiveBook, vốn = balance thật) */
+  /** 0.2.97 — book LIVE mirror book B (bang LiveBook, von = balance that) */
   live: LiveStats;
   aEquity: EquityPoint[];
   bEquity: EquityPoint[];
@@ -67,9 +67,9 @@ export interface ArenaSnapshot {
   generatedAt: string;
 }
 
-/** Thống kê thuần từ danh sách (side, roi, stakeAmt) của lệnh ĐÃ ĐÓNG — test được độc lập.
- *  H8 — startCapital/finalCapital theo single ledger: mọi book dùng chung MỘT ví,
- *  delta USDT mỗi lệnh = stakeAmt × roi/100; chuỗi capitalAfter đã chết. */
+/** Stats thuan tu danh sach (side, roi, stakeAmt) of trade DA DONG — test is doc lap.
+ *  H8 — startCapital/finalCapital theo single ledger: moi book dung chung MOT vi,
+ *  delta USDT each trade = stakeAmt × roi/100; chuoi capitalAfter already dead. */
 export function statsFromRois(
   rows: Array<{ side: string; roi: number | null; stakeAmt?: number | null; capitalBefore?: number | null; capitalAfter?: number | null }>,
   baseCapital?: number | null,
@@ -89,26 +89,26 @@ export function statsFromRois(
     const w = rs.filter((x) => x > 0).length;
     return { side, n: rs.length, wr: rs.length ? Math.round((w / rs.length) * 1000) / 10 : 0, net: Math.round(rs.reduce((s, x) => s + x, 0) * 100) / 100 };
   });
-  // delta USDT theo stakeAmt (legacy rows thiếu stakeAmt → delta 0, không bịa)
+  // delta USDT theo stakeAmt (legacy rows thieu stakeAmt → delta 0, not bia)
   const netUsd = rows.reduce((sum, r) => sum + ((r.stakeAmt ?? 0) * (r.roi ?? 0)) / 100, 0);
   return {
     nClosed: closed,
-    nOpen: 0, // engine gọi đếm riêng (dưới đây)
+    nOpen: 0, // engine goi dem rieng (below here)
     wins,
     wr: closed ? Math.round((wins / closed) * 1000) / 10 : 0,
     netRoi: Math.round(rois.reduce((s, x) => s + x, 0) * 100) / 100,
     avgWin,
     avgLoss,
     payoff: avgLoss !== 0 ? Math.round(Math.abs(avgWin / avgLoss) * 100) / 100 : 0,
-    // H8 — single ledger: start = ví gốc chung (nếu có), final = start + Σ delta USDT book này
+    // H8 — single ledger: start = vi goc chung (if has), final = start + Σ delta USDT book this
     startCapital: baseCapital ?? null,
     finalCapital: baseCapital != null ? Math.round((baseCapital + netUsd) * 100) / 100 : null,
     bySide,
   };
 }
 
-/** Cờ LIVE đọc trực tiếp engine.json — tránh import engine.ts (nặng) vào
- *  trang /arena server component; engine.json là nguồn persist của cờ này. */
+/** Co LIVE read truc tiep engine.json — tranh import engine.ts (nang) enter
+ *  trang /arena server component; engine.json is nguon persist of co this. */
 function liveOnFlag(): boolean {
   try {
     const f = dataFile("engine.json");
@@ -120,7 +120,7 @@ function liveOnFlag(): boolean {
   }
 }
 
-/** Snapshot đầy đủ — đọc cả ba book dry-run + book live, ghép theo symbol. */
+/** Snapshot day du — read ca ba book dry-run + book live, ghep theo symbol. */
 export async function arenaSnapshot(): Promise<ArenaSnapshot> {
   const [aRows, aOpen, bRows, bOpen, cRows, cOpen, dRows, dOpen, lRows, lOpen] = await Promise.all([
     db.vulcanBook.findMany({ where: { status: "closed" }, orderBy: { exitTime: "asc" } }),
@@ -145,8 +145,8 @@ export async function arenaSnapshot(): Promise<ArenaSnapshot> {
   c.nOpen = cOpen;
   d.nOpen = dOpen;
 
-  // Equity THẬT (H8) = ví gốc + cộng dồn stakeAmt × pnlPct/100 theo exitTime.
-  // Chuỗi capitalAfter đã chết sau migration — dùng nó là đường vốn đứng yên.
+  // Equity THAT (H8) = vi goc + cong don stakeAmt × pnlPct/100 theo exitTime.
+  // Chuoi capitalAfter already dead after migration — dung no is duong von dung yen.
   const equityFromRows = (rows: Array<{ stakeAmt?: number | null; pnlPct?: number | null; roePct?: number | null; exitTime: Date | null; createdAt: Date }>): EquityPoint[] => {
     if (!rows.length || baseCap == null) return [];
     let cum = baseCap;
@@ -164,7 +164,7 @@ export async function arenaSnapshot(): Promise<ArenaSnapshot> {
   const dEquity = equityFromRows(dRows);
   const cEquity = equityFromRows(cRows);
 
-  // book live — vốn là balance thật trước/sau, ROI như các book giấy
+  // book live — von is balance that before/after, ROI nhu cac book giay
   const lRois = lRows.map((r) => r.roePct ?? 0);
   const live: LiveStats = {
     on: liveOnFlag(),

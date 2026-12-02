@@ -37,12 +37,12 @@ export function createCycleCoordinator(runCycle: () => Promise<void>, getScanVer
   };
 
   const markScanConsumed = (version?: number): void => {
-    // N1 fix — caller truyền đúng PHIÊN BẢN SCAN nó đã tiêu thụ (v.scan.at lúc
-    // đọc rows). Trước đây hàm đọc getScanVersion() MỚI NHẤT rồi xóa queued:
-    // nếu scan mới lưu đúng giữa lúc cycle đọc rows và lúc mark, request của
-    // scan mới bị nuốt trong khi cycle vừa chạy dùng scan cũ — lệnh mới chờ
-    // tới nhịp định kỳ kế tiếp. Giờ chỉ xóa queued khi scan hiện hành chính là
-    // scan vừa tiêu thụ; scan mới hơn thì giữ queued → do-while chạy lại.
+    // N1 fix — caller truyen correct PHIEN BAN SCAN no already tieu thu (v.scan.at luc
+    // read rows). Previous here ham read getScanVersion() MOI NHAT roi xoa queued:
+    // if scan new luu correct between luc cycle read rows and luc mark, request of
+    // scan new is nuot in when cycle vua chay dung scan old — trade new cho
+    // toi nhip dinh ky ke tiep. Gio only xoa queued when scan current hanh chinh is
+    // scan vua tieu thu; scan new hon then giu queued → do-while chay lai.
     activeScanVersion = version ?? getScanVersion();
     if (!forceQueued && getScanVersion() === activeScanVersion) queued = false;
   };

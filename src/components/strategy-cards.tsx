@@ -1,12 +1,12 @@
 "use client";
 
-// ─── StrategyCards (v0.3.12 redesign) — Strategy Control Center trên /auto ────
-// Theo mockup: section header (icon + tiêu đề + legend + nút Auto-Flip), 4 card
-// A/B/C/D — badge chữ cái, tên + mô tả, pill trạng thái (● ON / ⏸ STANDBY),
-// 3 hàng số (Net ROI · WR Closed · Closed/Open), sparkline đường vốn thật,
-// nút STOP/START viền màu. LOGIC GIỮ NGUYÊN 0.2.98: cờ A/C hydrate từ engine,
-// book B theo cfg.on, toggleBook POST sync riêng, LIVE mirror không đụng tới.
-// START ALL / STOP ALL đã dời lên Topbar (trang sở hữu setAll).
+// ─── StrategyCards (v0.3.12 redesign) — Strategy Control Center above /auto ────
+// Theo mockup: section header (icon + tieu de + legend + nut Auto-Flip), 4 card
+// A/B/C/D — badge chu cai, ten + mo ta, pill trang thai (● ON / ⏸ STANDBY),
+// 3 hang so (Net ROI · WR Closed · Closed/Open), sparkline duong von that,
+// nut STOP/START vien mau. LOGIC GIU NGUYEN 0.2.98: co A/C hydrate tu engine,
+// book B theo cfg.on, toggleBook POST sync rieng, LIVE mirror not dung toi.
+// START ALL / STOP ALL already doi up Topbar (trang so huu setAll).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Square } from "lucide-react";
@@ -35,9 +35,9 @@ interface EngineLite {
 interface Props {
   lang: Lang;
   cfgOn: boolean;
-  /** patch cfg bất kỳ (autoFlip...) — cùng nguồn patchCfg của trang */
+  /** patch cfg bat ky (autoFlip...) — same nguon patchCfg of trang */
   onCfgPatch: (patch: Record<string, unknown>) => void;
-  /** bật/tắt book B (cfg.on) — dùng cho nút START/STOP card B */
+  /** bat/tat book B (cfg.on) — dung cho nut START/STOP card B */
   onCfgToggle: (on: boolean) => void;
   books: { a: boolean; c: boolean };
   onToggleBooks: (patch: { a?: boolean; c?: boolean }) => void;
@@ -46,7 +46,7 @@ interface Props {
 
 const num = (x: number | null | undefined, d = 1): string => (x == null ? "—" : String(Math.round(x * 10 ** d) / 10 ** d));
 
-/** Đề xuất chiến lược — heuristic thuần từ số thật (giữ nguyên 0.2.97). */
+/** De xuat chien luoc — heuristic thuan tu so that (giu nguyen 0.2.97). */
 export function strategyAdvice(
   books: Array<{ id: "a" | "b" | "c"; s: BookStats }>,
 ): Array<{ id: "a" | "b" | "c"; action: "on" | "off" | "hold"; reason: string }> {
@@ -73,7 +73,7 @@ export function strategyAdvice(
   return out;
 }
 
-/** sparkline vùng theo màu accent — từ đường vốn book (thật) hoặc phẳng. */
+/** sparkline vung theo mau accent — tu duong von book (that) or phang. */
 function CardSpark({ equity, color }: { equity: EquityPoint[] | undefined; color: string }) {
   const pts = (equity ?? []).map((p) => p.capital).slice(-40);
   if (pts.length < 2) {
@@ -108,7 +108,7 @@ interface CardSpec {
   name: string;
   sub: string;
   accent: string; // hex cho sparkline
-  badge: string; // classes badge chữ cái
+  badge: string; // classes badge chu cai
   border: string;
   title: string;
   pillOn: string;
@@ -132,7 +132,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
         const res = await fetch("/api/arena", { cache: "no-store" });
         if (res.ok && aliveRef.current) setArena((await res.json()) as ArenaLite);
       } catch {
-        /* giữ cũ */
+        /* giu old */
       }
     };
     const loadEng = async (): Promise<void> => {
@@ -140,7 +140,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
         const res = await fetch("/api/engine", { cache: "no-store" });
         if (res.ok && aliveRef.current) setEng((await res.json()) as EngineLite);
       } catch {
-        /* giữ cũ */
+        /* giu old */
       }
     };
     void loadArena();
@@ -156,7 +156,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
 
   const liveOn = eng?.live?.on === true;
 
-  /** Bật/tắt book — POST sync {books}; toast kết quả. (giữ nguyên 0.2.98) */
+  /** On/tat book — POST sync {books}; toast ket qua. (giu nguyen 0.2.98) */
   const toggleBook = useCallback(
     async (patch: { a?: boolean; c?: boolean }) => {
       onToggleBooks(patch);
@@ -181,7 +181,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
   };
   const advice = arena ? strategyAdvice([{ id: "a", s: arena.a }, { id: "b", s: arena.b }, { id: "c", s: arena.c }]) : [];
 
-  // ── mô tả 4 book — text theo ngôn ngữ, giữ key i18n cũ
+  // ── mo ta 4 book — text theo ngon ngu, giu key i18n old
   const SPECS: CardSpec[] = [
     {
       id: "a",
@@ -258,7 +258,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
   const equityOf = (id: "a" | "b" | "c"): EquityPoint[] | undefined =>
     id === "a" ? arena?.aEquity : id === "b" ? arena?.bEquity : arena?.cEquity;
 
-  /** trạng thái mỗi book: on → "● ON"; off → "⏸ STANDBY" (theo mockup) */
+  /** trang thai each book: on → "● ON"; off → "⏸ STANDBY" (theo mockup) */
   const isOn = (id: "a" | "b" | "c" | "d"): boolean => {
     if (id === "b") return cfgOn || liveOn;
     if (id === "d") return ((books as Record<string, boolean | undefined>).d ?? true) === true;
@@ -290,13 +290,13 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {/* legend — 3 trạng thái như mockup */}
+          {/* legend — 3 trang thai nhu mockup */}
           <div className="hidden items-center gap-3 text-[10px] text-zinc-500 sm:flex">
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Running</span>
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" /> Standby</span>
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-rose-500" /> Stopped</span>
           </div>
-          {/* Auto-Flip toggle — cfg.autoFlip thật; ✦ + help "?" kiểu mockup */}
+          {/* Auto-Flip toggle — cfg.autoFlip that; ✦ + help "?" kieu mockup */}
           <div className="flex items-center gap-1.5 rounded-full border border-[#24365c] bg-[#0b1424] pl-2 pr-1 py-1">
             <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden>
               <path d="M12 2 L13.7 8.3 L20 6.5 L15.6 11.2 L20 16 L13.7 14.9 L12 21 L10.3 14.9 L4 16 L8.4 11.2 L4 6.5 L10.3 8.3 Z" fill="#22d3ee" fillOpacity="0.85" />
@@ -314,7 +314,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
         </div>
       </div>
 
-      {/* 4 card chiến lược */}
+      {/* 4 card chien luoc */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {SPECS.map((spec) => {
           const st = statsOf(spec.id);
@@ -327,7 +327,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
               className={`group relative flex flex-col overflow-hidden rounded-xl border bg-gradient-to-b from-[#101a30]/90 via-[#0c1424]/90 to-[#0a0f1e] p-3.5 transition-colors ${spec.border}`}
               style={{ boxShadow: on ? `0 0 18px ${spec.accent}22` : undefined }}
             >
-              {/* header card: badge chữ + tên + pill trạng thái */}
+              {/* header card: badge chu + ten + pill trang thai */}
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-mono text-[12px] font-black ${spec.badge}`}>
@@ -370,21 +370,21 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
                 <dd className="text-right font-bold text-zinc-200">{st ? `${st.nClosed} / ${st.nOpen}` : "0 / 0"}</dd>
               </dl>
 
-              {/* đề xuất (nếu có) — một dòng nhỏ */}
+              {/* de xuat (if has) — mot dong small */}
               {adv && adv.action !== "hold" && (
                 <p className={`mt-1.5 whitespace-normal leading-snug rounded-md border px-1.5 py-1 text-[9px] leading-snug ${adv.action === "on" ? "border-emerald-800/60 bg-emerald-950/30 text-emerald-300" : "border-rose-800/60 bg-rose-950/30 text-rose-300"}`} title={adv.reason}>
                   {adv.action === "on" ? "Advice: ON" : "Advice: OFF"} — {adv.reason}
                 </p>
               )}
 
-              {/* dòng trạng thái engine (C/D breadth) */}
+              {/* dong trang thai engine (C/D breadth) */}
               {spec.id === "c" && eng?.wyckoff?.status && (
                 <p className="mt-1.5 whitespace-normal leading-snug font-mono text-[9px] text-zinc-600" title={eng.wyckoff.status}>
                   {eng.wyckoff.breadth != null ? `breadth ${num(eng.wyckoff.breadth, 0)}% · ` : ""}{eng.wyckoff.status}
                 </p>
               )}
 
-              {/* nút START/STOP */}
+              {/* nut START/STOP */}
               <div className="mt-auto pt-2.5">
                 {spec.id === "b" ? (
                   <Button
@@ -421,7 +421,7 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
         })}
       </div>
 
-      {/* trạng thái live — một dòng ngắn */}
+      {/* trang thai live — mot dong ngan */}
       {liveOn && (
         <p className="mt-3 rounded-lg border border-emerald-800/60 bg-emerald-950/30 px-3 py-1.5 text-[11px] text-emerald-300">
           {t(lang, "strat.liveOn")}
@@ -431,11 +431,11 @@ export function StrategyCards({ lang, cfgOn, onCfgPatch, onCfgToggle, books, onT
   );
 }
 
-/** Switch Auto-Flip thật — tách component để giữ state cục bộ gọn. */
+/** Switch Auto-Flip that — tach component to giu state cuc bo gon. */
 function AutoFlipSwitch({ lang, onCfgPatch }: { lang: Lang; onCfgPatch: (patch: Record<string, unknown>) => void }) {
   const [on, setOn] = useState<boolean | null>(null);
-  // sau khi user bấm, bỏ qua poll ~15s — tránh flip hình do engine trả giá trị
-  // cũ trước khi sync POST của trang kịp tới (đẩy lên qua useEffect cfg).
+  // after when user bam, skip poll ~15s — tranh flip hinh do engine tra gia tri
+  // old before when sync POST of trang kip toi (day up qua useEffect cfg).
   const patchedAtRef = useRef(0);
   useEffect(() => {
     let alive = true;
@@ -445,11 +445,11 @@ function AutoFlipSwitch({ lang, onCfgPatch }: { lang: Lang; onCfgPatch: (patch: 
         if (!res.ok || !alive) return;
         const j = (await res.json()) as { cfg?: { autoFlip?: boolean } };
         if (alive && typeof j.cfg?.autoFlip === "boolean") {
-          if (Date.now() - patchedAtRef.current < 15_000) return; // vừa bấm — giữ lựa chọn user
+          if (Date.now() - patchedAtRef.current < 15_000) return; // vua bam — giu lua chon user
           setOn(j.cfg.autoFlip);
         }
       } catch {
-        /* giữ cũ */
+        /* giu old */
       }
     };
     void load();

@@ -1,24 +1,24 @@
-// ─── STRATEGY LAB — sinh NHIỀU ứng viên chiến lược + backtest A/B ────────────
+// ─── STRATEGY LAB — sinh NHIEU ung vien chien luoc + backtest A/B ────────────
 //
-// Lịch sử: suggestFrom() cũ là greedy top-1 — mỗi tầng (ATR coef → UT
-// key×period → SMA gate) chỉ giữ 1 winner, ~21 ứng viên còn lại bị vứt im
-// lặng nên không có A/B thật. Lab này giữ LẠI mọi ứng viên, backtest TẤT CẢ
-// bằng đúng thuật toán engine (signalsFrom → papersFrom → kpiFrom, ROI tính
-// theo leverage như lệnh giấy thật) trên klines thật, rồi lưu CẢ THẮNG LẪN
-// THUA vào bảng StrategyVariant → bảng xếp hạng expectancy có so sánh được.
+// History: suggestFrom() old is greedy top-1 — each tang (ATR coef → UT
+// key×period → SMA gate) only giu 1 winner, ~21 ung vien con lai is vut im
+// lang should not has A/B that. Lab this giu LAI moi ung vien, backtest TAT CA
+// bang correct thuat toan engine (signalsFrom → papersFrom → kpiFrom, ROI compute
+// theo leverage nhu trade giay that) above klines that, roi luu CA THANG LAN
+// THUA enter bang StrategyVariant → bang xep hang expectancy has so sanh is.
 //
-// Ứng viên gồm 2 nguồn:
-//   1. GRID — quét tham số cứng quanh cfg hiện tại (baseline + 5 ATR coef +
-//      12 UT combo + 4 SMA gate) — như suggestFrom cũ nhưng KHÔNG greedy.
-//   2. FEATURE-DRIVEN — đọc feature importance của champion FinetuneRun
-//      (34 yếu tố đang train: ret/rsi/atr/sma/ema/volZ/body/wick/whale/ut/
-//      session/hour/dow/dom/qEnd/atrRank/bbwRank/donchian/wyckoff…), mỗi NHÓM
-//      yếu tố sinh đúng 1 biến thể kèm giả thuyết tiếng Việt, gắn tên feature
-//      gain cao nhất của nhóm → "chiến lược dựa theo yếu tố đang train".
+// Ung vien gom 2 nguon:
+//   1. GRID — quet tham so cung quanh cfg current (baseline + 5 ATR coef +
+//      12 UT combo + 4 SMA gate) — nhu suggestFrom old but KHONG greedy.
+//   2. FEATURE-DRIVEN — read feature importance of champion FinetuneRun
+//      (34 yeu to in progress train: ret/rsi/atr/sma/ema/volZ/body/wick/whale/ut/
+//      session/hour/dow/dom/qEnd/atrRank/bbwRank/donchian/wyckoff…), each NHOM
+//      yeu to sinh correct 1 bien the kem gia thuyet tieng Viet, gan ten feature
+//      gain high most of nhom → "chien luoc dua theo yeu to in progress train".
 //
-// Chạy server-side (0.2.35 đã dọn compute khỏi trình duyệt). Auto-lab sau
-// mỗi lần train dùng throttle 12h/combo để không spam Binance. Không import
-// engine.ts (vòng lặp) — caller truyền cfg hiện tại vào.
+// Chay server-side (0.2.35 already don compute khoi trinh duyet). Auto-lab after
+// each lan train dung throttle 12h/combo to not spam Binance. Not import
+// engine.ts (vong lap) — caller truyen cfg current enter.
 
 import { db } from "./db";
 import { atr } from "./indicators";
@@ -29,7 +29,7 @@ import { DEFAULT_SETTINGS, type Kline } from "./types";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-/** Không gian cấu hình một biến thể — đúng các tham số engine có thật. */
+/** Not gian cau hinh mot bien the — correct cac tham so engine has that. */
 export interface LabConfig {
   slPct: number;
   tpPct: number;
@@ -41,31 +41,31 @@ export interface LabConfig {
 }
 
 export interface LabMetrics {
-  /** số lệnh giấy đã đóng trong cửa book backtest */
+  /** so trade giay already close in cua book backtest */
   trades: number;
   wins: number;
-  /** %, kpiFrom — win = ROI > 0 (khớp định nghĩa mọi nơi) */
+  /** %, kpiFrom — win = ROI > 0 (khop dinh nghia moi noi) */
   winRate: number;
-  /** tổng ROI% các lệnh đóng */
+  /** tong ROI% cac closed trade */
   netPnl: number;
-  /** netPnl / trades — tiêu chí xếp hạng chính */
+  /** netPnl / trades — tieu chi xep hang chinh */
   expectancy: number;
   avgWin: number;
   avgLoss: number;
   tpCount: number;
   slCount: number;
   flipCount: number;
-  /** drawdown sâu nhất trên đường ROI cộng dồn (≤ 0) */
+  /** drawdown sau most above duong ROI cong don (≤ 0) */
   maxDd: number;
 }
 
 export interface LabCandidate {
   name: string;
-  /** giả thuyết tiếng Việt — dựa yếu tố nào, chờ điều gì */
+  /** gia thuyet tieng Viet — dua yeu to nao, cho dieu gi */
   hypothesis: string;
-  /** feature gain chính gắn với biến thể ("" = thuần grid/quét) */
+  /** feature gain chinh gan voi bien the ("" = thuan grid/quet) */
   sourceFeature: string;
-  /** true = mốc so sánh cfg đang chạy */
+  /** true = moc so sanh cfg in progress chay */
   baseline: boolean;
   config: LabConfig;
 }
@@ -73,7 +73,7 @@ export interface LabCandidate {
 export interface LabScored {
   candidate: LabCandidate;
   metrics: LabMetrics;
-  /** ms backtest riêng biến thể này */
+  /** ms backtest rieng bien the this */
   backtestMs: number;
 }
 
@@ -99,16 +99,16 @@ const configKey = (c: LabConfig): string =>
     c.leverage,
   ].join("|");
 
-/** ATR(14) của nến đóng cuối, tính % giá — dùng cho SL/TP theo ATR. */
+/** ATR(14) of klines close cuoi, compute % gia — dung cho SL/TP theo ATR. */
 export function atrNowPct(klines: Kline[]): number {
-  const li = klines.length - 2; // nến đóng cuối (nến cuối là nến đang chạy)
+  const li = klines.length - 2; // klines close cuoi (klines cuoi is klines in progress chay)
   const close = klines[li]?.c ?? klines[klines.length - 1]?.c ?? 0;
   if (!close) return 1;
   const a = atr(klines, 14)[li] ?? close * 0.01;
   return (a / close) * 100;
 }
 
-/** cfg engine (object lớn, có thêm llmUrl…) → LabConfig, phòng hờ thiếu field. */
+/** cfg engine (object large, has them llmUrl…) → LabConfig, phong ho thieu field. */
 export function labCfgOf(c: unknown): LabConfig {
   const o = (c ?? {}) as Record<string, unknown>;
   const num = (k: string, fb: number): number => {
@@ -143,9 +143,9 @@ export function parseImportance(s: string | null | undefined): FeatureGain[] {
   }
 }
 
-// ─── Backtest — đúng thuật toán engine ────────────────────────────────────────
+// ─── Backtest — correct thuat toan engine ────────────────────────────────────────
 
-/** Chạy một cấu hình qua engine giấy thật: UT Bot → SMA gate → papers → KPI. */
+/** Chay mot cau hinh qua engine giay that: UT Bot → SMA gate → papers → KPI. */
 export function backtestLab(klines: Kline[], cfg: LabConfig, symbol: string, interval: string): LabMetrics {
   const raw = signalsFrom(klines, cfg.atrKey, cfg.atrPeriod, cfg.smaPeriod);
   const signals = cfg.smaFilter ? raw.signals : raw.signals.map((s) => ({ ...s, smaOk: true }));
@@ -190,11 +190,11 @@ export function backtestLab(klines: Kline[], cfg: LabConfig, symbol: string, int
   };
 }
 
-// ─── Sinh ứng viên ────────────────────────────────────────────────────────────
+// ─── Sinh ung vien ────────────────────────────────────────────────────────────
 
-/** GRID quanh cfg hiện tại — baseline + 5 ATR coef + 12 UT + 4 SMA gate.
- *  Khử trùng lặp ngay trong grid: coin ATR nhỏ (BTC 15m ~0,2%) nhiều coef khác
- *  nhau ra cùng SL/TP sau clamp/round — chỉ giữ ứng viên đầu tiên của mỗi config. */
+/** GRID quanh cfg current — baseline + 5 ATR coef + 12 UT + 4 SMA gate.
+ *  Khu trung lap ngay in grid: coin ATR small (BTC 15m ~0,2%) many coef different
+ *  nhau exit same SL/TP after clamp/round — only giu ung vien dau tien of each config. */
 export function gridLab(base: LabConfig, klines: Kline[]): LabCandidate[] {
   const out: LabCandidate[] = [];
   const seen = new Set<string>();
@@ -212,7 +212,7 @@ export function gridLab(base: LabConfig, klines: Kline[]): LabCandidate[] {
     config: { ...base },
   });
   const ap = atrNowPct(klines);
-  // SL/TP theo ATR — multiplier tự tìm như suggestFrom cũ nhưng giữ lại cả 5
+  // SL/TP theo ATR — multiplier tu tim nhu suggestFrom old but giu lai ca 5
   for (const coef of [1, 1.5, 2, 2.5, 3]) {
     const slPct = round1(clamp(ap * coef, 0.3, 20));
     const tpPct = round1(clamp(slPct * 1.4, 0.4, 28));
@@ -253,9 +253,9 @@ export function gridLab(base: LabConfig, klines: Kline[]): LabCandidate[] {
 }
 
 /**
- * FEATURE-DRIVEN — map nhóm yếu tố đang train → 1 biến thể có giả thuyết rõ.
- * Mỗi nhóm chỉ sinh khi champion importance có feature của nhóm; lead = feature
- * gain cao nhất của nhóm (champion run lưu sẵn 34 gain trong FinetuneRun).
+ * FEATURE-DRIVEN — map nhom yeu to in progress train → 1 bien the has gia thuyet ro.
+ * Moi nhom only sinh when champion importance has feature of nhom; lead = feature
+ * gain high most of nhom (champion run luu san 34 gain in FinetuneRun).
  */
 export function featureLab(importance: FeatureGain[], base: LabConfig, klines: Kline[]): LabCandidate[] {
   if (!importance.length) return [];
@@ -275,7 +275,7 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
     out.push(c);
   };
 
-  // 1 · Động lượng (ret1/ret3/ret10/rsi14) → TP rộng 1,6×SL chạy theo đà
+  // 1 · Dong luong (ret1/ret3/ret10/rsi14) → TP rong 1,6×SL chay theo da
   const leadMomentum = leadOf(["ret1", "ret3", "ret10", "rsi14"]);
   push(leadMomentum, () => ({
     name: "Momentum — wide TP",
@@ -285,7 +285,7 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
     config: { ...base, tpPct: round1(clamp(base.slPct * 1.6, 0.4, 28)) },
   }));
 
-  // 2 · Biến động (atrPct/atrRank/bbwRank/donchian) → SL/TP nới 2,5×ATR
+  // 2 · Bien dong (atrPct/atrRank/bbwRank/donchian) → SL/TP noi 2,5×ATR
   const leadVol = leadOf(["atrPct", "atrRank", "bbwRank", "donchian"]);
   push(leadVol, () => {
     const slPct = round1(clamp(ap * 2.5, 0.3, 20));
@@ -298,7 +298,7 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
     };
   });
 
-  // 3 · UT Bot (utTrend/stopDist) → đường dừng nhạy key 1·7
+  // 3 · UT Bot (utTrend/stopDist) → duong dung nhay key 1·7
   const leadUt = leadOf(["utTrend", "stopDist"]);
   push(leadUt, () => ({
     name: "Sensitive UT 1·7",
@@ -308,7 +308,7 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
     config: { ...base, atrKey: 1, atrPeriod: 7, smaFilter: false },
   }));
 
-  // 4 · MA (sma20/sma100/ema89) → cổng SMA100
+  // 4 · MA (sma20/sma100/ema89) → cong SMA100
   const leadMa = leadOf(["sma20", "sma100", "ema89"]);
   push(leadMa, () => ({
     name: "MA-led — SMA100 gate",
@@ -318,7 +318,7 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
     config: { ...base, smaFilter: true, smaPeriod: 100 },
   }));
 
-  // 5 · Khối lượng/cấu trúc nến (volZ/whale×3/body/wick) → chốt nhanh 1,2×SL
+  // 5 · Khoi luong/cau truc klines (volZ/whale×3/body/wick) → chot fast 1,2×SL
   const leadVol2 = leadOf(["volZ", "whaleVol", "whaleAbsorb", "whaleClv", "body", "wick"]);
   push(leadVol2, () => ({
     name: "Flow — quick exit",
@@ -328,7 +328,7 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
     config: { ...base, tpPct: round1(clamp(base.slPct * 1.2, 0.4, 28)) },
   }));
 
-  // 6 · Thời gian (session/hour/dow/dom/qEnd) → SL gọn + cổng SMA200
+  // 6 · Thoi gian (session/hour/dow/dom/qEnd) → SL gon + cong SMA200
   const leadTime = leadOf([
     "sessSydney", "sessTokyo", "sessLondon", "sessNewyork", "sessOverlap", "sessAge",
     "hourSin", "hourCos", "dowSin", "dowCos", "domStart", "domEnd", "qEnd",
@@ -344,7 +344,7 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
     };
   });
 
-  // 7 · Wyckoff (wy×6) → cấu trúc lớn: TP rộng 1,8×SL + cổng SMA100
+  // 7 · Wyckoff (wy×6) → cau truc large: TP rong 1,8×SL + cong SMA100
   const leadWy = leadOf(["wyRangePos", "wyRangeW", "wyClimax", "wySpring", "wyEffort", "wyTrend"]);
   push(leadWy, () => ({
     name: "Wyckoff — wait for structure",
@@ -357,7 +357,7 @@ export function featureLab(importance: FeatureGain[], base: LabConfig, klines: K
   return out;
 }
 
-/** Grid + feature-driven, khử trùng lặp config, backtest hết, xếp theo expectancy. */
+/** Grid + feature-driven, khu trung lap config, backtest het, xep theo expectancy. */
 export function generateLab(
   klines: Kline[],
   base: LabConfig,
@@ -378,7 +378,7 @@ export function generateLab(
     const metrics = backtestLab(klines, candidate.config, symbol, interval);
     return { candidate, metrics, backtestMs: Math.round(performance.now() - t0) };
   });
-  // baseline luôn nổi đầu khi hoà expectancy (mốc so sánh phải nhìn thấy)
+  // baseline luon noi dau when hoa expectancy (moc so sanh must nhin thay)
   scored.sort((a, b) => {
     const d = b.metrics.expectancy - a.metrics.expectancy;
     return d !== 0 ? d : Number(b.candidate.baseline) - Number(a.candidate.baseline);
@@ -391,9 +391,9 @@ export function generateLab(
 const KLINE_LIMIT_LAB = 500;
 
 /**
- * Chạy lab cho một combo và LƯU kết quả: xoá các biến thể chưa áp dụng cũ của
- * combo, chèn bộ mới (baseline + grid + feature-driven, đã chấm). Trả số biến
- * thể lưu. Klines/cfg/importance truyền sẵn thì dùng luôn — thiếu tự nạp.
+ * Chay lab cho mot combo and LUU ket qua: xoa cac bien the not yet ap dung old of
+ * combo, chen bo new (baseline + grid + feature-driven, already cham). Tra so bien
+ * the luu. Klines/cfg/importance truyen san then dung luon — thieu tu nap.
  */
 export async function runStrategyLab(
   symbol: string,
@@ -418,7 +418,7 @@ export async function runStrategyLab(
     importance = parseImportance(champ?.importance);
   }
   const scored = generateLab(klines, base, importance ?? [], symbol, interval);
-  // bộ cũ chưa áp dụng là nền A/B lỗi thời — thay toàn bộ; bản đã áp dụng giữ lại
+  // bo old not yet ap dung is nen A/B error thoi — thay toan bo; ban already ap dung giu lai
   await db.strategyVariant.deleteMany({ where: { symbol, interval, applied: false } });
   const now = new Date();
   for (const s of scored) {
@@ -454,17 +454,17 @@ export async function runStrategyLab(
   return scored.length;
 }
 
-/** Auto-lab sau train — throttle 12h/combo, lỗi nuốt lặng (không ảnh hưởng train). */
+/** Auto-lab after train — throttle 12h/combo, error nuot lang (not anh huong train). */
 export async function maybeAutoLab(symbol: string, interval: string, base?: LabConfig): Promise<boolean> {
   try {
     const cutoff = new Date(Date.now() - 12 * 3_600_000);
     const recent = await db.strategyVariant.count({
       where: { symbol, interval, createdAt: { gte: cutoff } },
     });
-    if (recent > 0) return false; // lab của combo còn tươi — không chạy lại
+    if (recent > 0) return false; // lab of combo con tuoi — not chay lai
     await runStrategyLab(symbol, interval, { base });
     return true;
   } catch {
-    return false; // lab là phụ — không bao giờ làm fail flow train
+    return false; // lab is phu — not bao gio lam fail flow train
   }
 }

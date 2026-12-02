@@ -18,9 +18,9 @@ interface Props {
   interval: string;
   /** bumped by the parent after save / apply / resolve mutations */
   refreshKey: number;
-  /** 0.2.82 — /stats picker đang ở “Tất cả cặp”: khoá scope "all", ẩn nút
-   *  chuyển pair/all (bộ chọn phía trên đã nói ALL) — trang chủ không truyền
-   *  nên hành vi cũ giữ nguyên byte. */
+  /** 0.2.82 — /stats picker in progress o “Tat ca cap”: khoa scope "all", an nut
+   *  chuyen pair/all (bo chon phia above already noi ALL) — trang chu not truyen
+   *  should hanh vi old giu nguyen byte. */
   forceAll?: boolean;
 }
 
@@ -71,7 +71,7 @@ function StatTile({ icon, label, value, valueClass }: { icon: React.ReactNode; l
 
 export function SuggestionHistory({ lang, symbol, interval, refreshKey, forceAll = false }: Props) {
   const [scope, setScope] = useState<Scope>("pair");
-  /** scope đang hiệu lực — forceAll luôn thắng (ALL ở /stats) */
+  /** scope in progress hieu luc — forceAll luon win (ALL o /stats) */
   const effScope: Scope = forceAll ? "all" : scope;
   const [filter, setFilter] = useState<Filter>("all");
   const [rows, setRows] = useState<SuggestionRow[] | null>(null);
@@ -154,7 +154,7 @@ export function SuggestionHistory({ lang, symbol, interval, refreshKey, forceAll
             <p className="mt-0.5 text-[11px] text-zinc-500">{t(lang, "sg.subtitle")}</p>
           </div>
           <div className="flex items-center gap-1.5">
-            {/* 0.2.82 — forceAll (/stats ALL): khoá scope "all", ẩn nút chuyển */}
+            {/* 0.2.82 — forceAll (/stats ALL): khoa scope "all", an nut chuyen */}
             {!forceAll &&
               (["pair", "all"] as Scope[]).map((sc) => (
                 <Button

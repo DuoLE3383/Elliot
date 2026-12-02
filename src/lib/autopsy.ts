@@ -1,23 +1,23 @@
-// ─── autopsy — giải phẫu lệnh ĐÃ ĐÓNG (cả thắng lẫn thua) ────────────────────
+// ─── autopsy — giai phau trade DA DONG (ca win lan loss) ────────────────────
 //
-// Vòng học khép kín mà user đặt ra: "cái tôi cần là những lệnh vào thắng thua
-// và hiểu tại sao thua tại sao thắng từ đó đưa ra phán đoán tốt hơn". Mỗi lệnh
-// paper đóng (tp/sl/manual) sẽ:
-//   1. Code tính SẴN bằng chứng từ nến thật (klines Binance) trong thời gian
-//      giữ lệnh — MFE/MAE (giá từng đi thuận/bất lợi bao xa), R-multiple,
-//      thời gian giữ, độ nhiễu mỗi nến so với SL. Đây là khối "path" — chuẩn
-//      như checks block ở prompt duyệt lệnh: LLM KHÔNG được mâu thuẫn/bịa số.
-//   2. LLM (cùng llama-server với Risk Officer) đọc entry snapshot + outcome +
-//      khối path, trả về {"tag","why[]","lesson"} — tag là nhãn chế độ
-//      thắng/thua (sl_too_tight, good_entry, whipsaw…), why trích field=value,
-//      lesson là MỘT câu hành động cho các lệnh sau.
-//   3. Kết quả lưu JSON vào cột AutoTrade.autopsy + đẩy tin Telegram.
-//   4. Khi engine chuẩn bị vào lệnh mới, recentAutopsyLessons() nạp tối đa 5
-//      bài gần nhất của CHÍNH cặp đó vào prompt duyệt (LlmSetup.lessons) →
-//      Risk Officer phán trên hậu quả thật, không chỉ metrics train.
+// Vong hoc khep kin that user dat exit: "cai toi need is nhung trade enter win loss
+// and hieu tai why loss tai why win tu that dua exit phan doan tot hon". Moi trade
+// paper close (tp/sl/manual) will:
+//   1. Code compute SAN bang chung tu klines that (klines Binance) in thoi gian
+//      giu trade — MFE/MAE (gia tung di thuan/bat loi bao xa), R-multiple,
+//      thoi gian giu, do nhieu each klines so voi SL. Day is khoi "path" — chuan
+//      nhu checks block o prompt duyet trade: LLM KHONG is mau thuan/bia so.
+//   2. LLM (same llama-server voi Risk Officer) read entry snapshot + outcome +
+//      khoi path, tra ve {"tag","why[]","lesson"} — tag is nhan che do
+//      win/loss (sl_too_tight, good_entry, whipsaw…), why trich field=value,
+//      lesson is MOT cau hanh dong cho cac trade after.
+//   3. Ket qua luu JSON enter cot AutoTrade.autopsy + day tin Telegram.
+//   4. Khi engine chuan is enter trade new, recentAutopsyLessons() nap toi da 5
+//      bai gan most of CHINH cap that enter prompt duyet (LlmSetup.lessons) →
+//      Risk Officer phan above hau qua that, not only metrics train.
 //
-// Fail-safe: autopsy chạy fire-and-forget (không chặn cycle/watcher), lỗi
-// fetch/DB/parse chỉ log, không bao giờ ảnh hưởng lệnh hay vốn.
+// Fail-safe: autopsy chay fire-and-forget (not block cycle/watcher), error
+// fetch/DB/parse only log, not bao gio anh huong trade hay von.
 
 import { db } from "./db";
 import { fetchKlinesDirect } from "./klines-direct";
@@ -42,27 +42,27 @@ import {
 } from "./llm";
 import { chatWithPool } from "./llm-pool";
 
-/** telegram sẵn sàng chưa — cùng công thức engine.ts (token + chat-id effective). */
+/** telegram san sang not yet — same cong thuc engine.ts (token + chat-id effective). */
 const tgReady = (): boolean => Boolean(effectiveToken().token && effectiveChatId().id);
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
-/** Bằng chứng đường giá tính bằng code — ground truth cho LLM. */
+/** Bang chung duong gia compute bang code — ground truth cho LLM. */
 export interface AutopsyEvidence {
-  /** max favorable excursion % giá theo phía lệnh — giá từng đi thuận xa nhất */
+  /** max favorable excursion % gia theo phia trade — gia tung di thuan xa most */
   mfePct: number;
-  /** max adverse excursion % giá theo phía lệnh — giá từng đi ngược sâu nhất */
+  /** max adverse excursion % gia theo phia trade — gia tung di nguoc sau most */
   maePct: number;
-  /** pnl ROI % / (sl% × leverage) — thắng/thua bao nhiêu lần R đã risking */
+  /** pnl ROI % / (sl% × leverage) — win/loss bao nhieu lan R already risking */
   rMultiple: number;
-  /** số phút giữ lệnh */
+  /** so phut giu trade */
   durMin: number;
-  /** biên độ nến trung bình % giá trong thời gian giữ (đo nhiễu vs SL) */
+  /** bien do klines trung binh % gia in thoi gian giu (do nhieu vs SL) */
   noisePct: number;
-  /** số nến trong cửa book giữ lệnh */
+  /** so klines in cua book giu trade */
   candles: number;
-  /** cửa book nến có phủ tới lúc vào lệnh không (false = dữ liệu thiếu — LLM
-   *  phải phán trên entry/outcome thôi) */
+  /** cua book klines has phu toi luc enter trade not (false = du lieu thieu — LLM
+   *  must phan above entry/outcome thoi) */
   covered: boolean;
   regime: string;
   /** SL price from entry +/- slPct */
@@ -91,15 +91,15 @@ export interface AutopsyEvidence {
   timeToTpAfterSlMin: number;
 }
 
-/** JSON lưu vào AutoTrade.autopsy. */
+/** JSON luu enter AutoTrade.autopsy. */
 export interface AutopsyJson {
   outcome: "win" | "loss";
   exitKind: string;
-  /** nhãn 1-3 từ snake_case — chế độ thắng/thua (sl_too_tight, good_entry…) */
+  /** nhan 1-3 tu snake_case — che do win/loss (sl_too_tight, good_entry…) */
   tag: string;
-  /** tối đa 3 lý do, mỗi lý do trích field=value */
+  /** toi da 3 ly do, each ly do trich field=value */
   why: string[];
-  /** MỘT câu hành động cho các lệnh sau */
+  /** MOT cau hanh dong cho cac trade after */
   lesson: string;
   ev: AutopsyEvidence;
   ms: number;
@@ -107,7 +107,7 @@ export interface AutopsyJson {
   model: string;
 }
 
-/** Dữ liệu lệnh cần mổ — copy từ prisma row (Date → epoch ms) tại caller. */
+/** Du lieu trade need autopsy — copy tu prisma row (Date → epoch ms) tai caller. */
 export interface AutopsyTradeInput {
   id: string;
   symbol: string;
@@ -132,12 +132,12 @@ export interface AutopsyTradeInput {
   methodId?: string | null;
 }
 
-// ─── evidence — tính từ nến thật, không cho LLM đụng vào ─────────────────────
+// ─── evidence — compute tu klines that, not cho LLM dung enter ─────────────────────
 
 /**
- * MFE/MAE/nhiễu/R từ mảng nến (đã lọc cửa book giữ lệnh ở caller). Nến nạp
- * limited nên `covered` do caller quyết định (nến đầu có phủ trước entry?).
- * Giá trị % luôn kẹp dương [0, 999] — nến h/l lệch entry theo phía thuận/ngược.
+ * MFE/MAE/nhieu/R tu mang klines (already loc cua book giu trade o caller). Klines nap
+ * limited should `covered` do caller quyet dinh (klines dau has phu before entry?).
+ * Gia tri % luon kep duong [0, 999] — klines h/l lech entry theo phia thuan/nguoc.
  */
 export function computeRegime(klines: Array<Kline>): string {
   if (klines.length < 10) return "unknown";
@@ -181,9 +181,9 @@ export function computeEvidence(klines: Kline[], input: AutopsyTradeInput): Auto
   let kIdx = 0;
   for (const k of klines) {
     if (entry <= 0) break;
-    // thuận = giá đi THEO PHÍA lệnh (LONG lên / SHORT xuống); bất lợi = ngược lại.
-    // Lưu ý SIGN: SHORT adverse là giá VƯỢT entry lên trên → (h−entry), không
-    // phải (entry−h) — bản đầu viết ngược làm MAE SHORT luôn 0 (test bắt được).
+    // thuan = gia di THEO PHIA trade (LONG up / SHORT down); bat loi = nguoc lai.
+    // Save y SIGN: SHORT adverse is gia VUOT entry up above → (h−entry), not
+    // must (entry−h) — ban dau viet nguoc lam MAE SHORT luon 0 (test bat is).
     const fav = long ? ((k.h - entry) / entry) * 100 : ((entry - k.l) / entry) * 100;
     const adv = long ? ((entry - k.l) / entry) * 100 : ((k.h - entry) / entry) * 100;
     if (fav > mfe) mfe = fav;
@@ -234,10 +234,10 @@ export function computeEvidence(klines: Kline[], input: AutopsyTradeInput): Auto
   };
 }
 
-/** Lọc nến cửa book giữ lệnh (bao cả nến chứa entry) + tự chấm `covered`. */
+/** Filter klines for the book holding the trade (bao ca klines chua entry) + tu cham `covered`. */
 export function klinesInWindow(klines: Kline[], input: AutopsyTradeInput): { ks: Kline[]; covered: boolean } {
   const tfMin = TF_MINUTES[input.interval] ?? 15;
-  const from = input.entryTime - tfMin * 60_000; // nến chứa entry
+  const from = input.entryTime - tfMin * 60_000; // klines chua entry
   const to = input.exitTime;
   const ks = klines.filter((k) => k.t >= from && k.t <= to);
   const covered = ks.length > 0 && ks[0].t <= input.entryTime;
@@ -268,7 +268,7 @@ export function computeForwardTag(fwdKs: Kline[], input: AutopsyTradeInput, ev: 
   return { slTag: "UNKNOWN", forwardCandles: fwdKs.length, timeToReversalMin: -1, timeToTpAfterSlMin: -1 };
 }
 
-// ─── prompt — evidence block chèn sẵn, LLM chỉ diễn giải ─────────────────────
+// ─── prompt — evidence block chen san, LLM only dien giai ─────────────────────
 
 const AUTOPSY_SYSTEM_PROMPT = [
   "HARD RULES - CODE WILL REJECT VIOLATIONS: (1) If outcome is WIN, lesson MUST be winners_watch: \"What worked: ... / Watch: ...\" and MUST NOT contain sl/stop/tp/take-profit/tighten/adjust. (2) NEVER propose a specific SL/TP number. (3) NEVER repeat evidence lines verbatim. (4) Tag MUST be one of: good_entry / winners_watch / wrong_dir / noise_stop / normal_sl / trail_early / manual / unknown. WIN -> good_entry or winners_watch. LOSS + MAE hits SL within first 1 candle (dur <=1.5x TF, candles<=2) + MFE <20% TP -> wrong_dir. LOSS + hit SL then reversed -> noise_stop. LOSS + hit SL after >2 candles, MFE <50% TP, no immediate reversal -> normal_sl (normal SL hit, NOT wrong_dir).\nYou are the post-mortem analyst of a crypto futures paper-trading bot. A trade just closed (win or loss) and you dissect it so future entries get better.",
@@ -291,7 +291,7 @@ const AUTOPSY_SCHEMA = {
   required: ["tag", "why", "lesson"],
 };
 
-/** prompt giải phẫu — export cho test kiểm evidence block mà không cần server. */
+/** prompt giai phau — export cho test kiem evidence block that not need server. */
 export function autopsyPrompt(input: AutopsyTradeInput, ev: AutopsyEvidence): { system: string; user: string } {
   const rr = input.slPct > 0 ? input.tpPct / input.slPct : 0;
   const pnl = input.pnlPct ?? 0;
@@ -339,7 +339,7 @@ export function autopsyPrompt(input: AutopsyTradeInput, ev: AutopsyEvidence): { 
   return { system: AUTOPSY_SYSTEM_PROMPT, user };
 }
 
-// ─── sanitize — đầu ra model không được tin tưởng ─────────────────────────────
+// ─── sanitize — dau exit model not is tin tuong ─────────────────────────────
 
 const slugify = (s: string): string =>
   s
@@ -349,7 +349,7 @@ const slugify = (s: string): string =>
     .replace(/^_+|_+$/g, "")
     .slice(0, 40);
 
-/** Ép đầu ra LLM về hình dạng an toàn; lesson rỗng → null (coi như hỏng). */
+/** Ep dau exit LLM ve hinh dang an toan; lesson rong → null (coi nhu hong). */
 export function sanitizeAutopsy(raw: unknown, model: string, ms: number, input: AutopsyTradeInput, ev: AutopsyEvidence): AutopsyJson | null {
   const o = (raw ?? {}) as { tag?: unknown; why?: unknown; lesson?: unknown };
   const tag = typeof o.tag === "string" ? slugify(o.tag) : "";
@@ -363,7 +363,7 @@ export function sanitizeAutopsy(raw: unknown, model: string, ms: number, input: 
   if (!lesson) return null;
   const outcome = (input.pnlPct ?? 0) > 0 ? "win" : "loss";
   let finalTag = tag || "unlabeled";
-  // Code-enforce: WIN không được đề xuất SL/TP, LOSS noise_stop không được đổi SL/TP
+  // Code-enforce: WIN not is de xuat SL/TP, LOSS noise_stop not is change SL/TP
   const isForceWin = input.methodId === "force" && outcome === "win";
   if (outcome === "win" && !isForceWin && /\bsl\b|stop|\btp\b|take-profit|tighten|increase.*stop|adjust.*sl/i.test(lesson)) {
     lesson = "winners_watch: keep SL/TP unchanged, winning setup, no config change";
@@ -376,7 +376,7 @@ export function sanitizeAutopsy(raw: unknown, model: string, ms: number, input: 
     lesson = "noise_stop: price hit SL then reversed, noise, do not change SL/TP";
   }
   // EVIDENCE CHECK — XRP 30m LONG -21.18%: held 164min / 6 candles, MAE 2.02% = SL, MFE <50% TP
-  // => normal SL hit, KHONG phai wrong_dir. wrong_dir chi khi chet trong nen 1 + MFE <20% TP.
+  // => normal SL hit, KHONG phai wrong_dir. wrong_dir chi when chet in nen 1 + MFE <20% TP.
   if (outcome === "loss" && finalTag === "wrong_dir") {
     const tfMin = TF_MINUTES[input.interval] ?? 15;
     const isImmediate = ev.candles <= 2 && ev.durMin <= tfMin * 1.5;
@@ -386,7 +386,7 @@ export function sanitizeAutopsy(raw: unknown, model: string, ms: number, input: 
       lesson = `normal_sl: hit SL after ${ev.durMin.toFixed(0)}min / ${ev.candles} candles, MFE ${ev.mfePct.toFixed(2)}% vs TP ${input.tpPct.toFixed(2)}% — normal SL hit, not wrong_dir, do not change SL/TP`;
     }
   }
-  // TRAIL-EXIT: lệnh thoát bằng trailing stop không phải SL — không gắn normal_sl/wrong_dir
+  // TRAIL-EXIT: trade thoat bang trailing stop not must SL — not gan normal_sl/wrong_dir
   if (input.exitKind === "trail") {
     finalTag = outcome === "win" ? "trail_win" : "trail_exit";
     lesson = `${finalTag}: closed by trailing stop, ROI ${(input.pnlPct ?? 0).toFixed(2)}% — trail exit, not a stop-loss hit`;
@@ -404,10 +404,10 @@ export function sanitizeAutopsy(raw: unknown, model: string, ms: number, input: 
   };
 }
 
-// ─── chạy giải phẫu — fetch nến → gọi LLM → lưu DB → Telegram ────────────────
+// ─── chay giai phau — fetch klines → goi LLM → luu DB → Telegram ────────────────
 
-/** gọi llama — cùng nhịp /v1/chat/completions với llm.ts (schema + retry 400).
- *  Export cho test (test-autopsy.mts gửi vào mock server, kiểm đúng payload). */
+/** goi llama — same nhip /v1/chat/completions voi llm.ts (schema + retry 400).
+ *  Export cho test (test-autopsy.mts gui enter mock server, kiem correct payload). */
 export async function autopsyLlmCall(url: string, model: string, system: string, user: string): Promise<{ text: string; ms: number } | null> {
   const started = Date.now();
   try {
@@ -441,9 +441,9 @@ export async function autopsyLlmCall(url: string, model: string, system: string,
   }
 }
 
-/** Regex + JSON.parse + sanitize một phản hồi llama — export cho test.
- *  (0.2.90) strip <think> trước khi match — model think-mode nhét reasoning
- *  có dấu {} vào content khiến regex greedy bắt nhầm cặp ngoặc của think. */
+/** Regex + JSON.parse + sanitize mot phan hoi llama — export cho test.
+ *  (0.2.90) strip <think> before when match — model think-mode nhet reasoning
+ *  has dau {} enter content khien regex greedy bat nham cap ngoac of think. */
 export function parseAutopsyText(text: string, model: string, ms: number, input: AutopsyTradeInput, ev: AutopsyEvidence): AutopsyJson | null {
   const clean = stripThink(text);
   const candidates: string[] = [];
@@ -486,12 +486,12 @@ export function parseAutopsyText(text: string, model: string, ms: number, input:
   return sanitizeAutopsy({ tag: fallbackTag, why: [], lesson: fallbackLesson }, model, ms, input, ev);
 }
 
-const inflight = new Set<string>(); // chống chạy đôi cùng một lệnh (watcher + route)
+const inflight = new Set<string>(); // prevent double-run same mot trade (watcher + route)
 
 /**
- * Giải phẫu một lệnh ĐÃ ĐÓNG (thắng lẫn thua) — fire-and-forget, KHÔNG ném.
+ * Giai phau mot trade DA DONG (win lan loss) — fire-and-forget, KHONG nem.
  * Caller: engine.closeTradeDirect + PATCH /api/autotrade close. Idempotent:
- * lệnh đã có autopsy bị bỏ qua; tối đa AUTOPSY_TAKE nến 1000 được nạp.
+ * trade already has autopsy is skip; toi da AUTOPSY_TAKE klines 1000 is nap.
  */
 export async function autopsyClosedTrade(row: {
   id: string;
@@ -520,7 +520,7 @@ export async function autopsyClosedTrade(row: {
 }, opts?: { url?: string; model?: string; force?: boolean }): Promise<AutopsyJson | null> {
   if (!pval("AUTOPSY_ON", AUTOPSY_ON)) return null;
   if (row.status !== "closed" || !row.exitTime) return null;
-  if (row.autopsy && !opts?.force) return null; // đã mổ rồi — không mổ lại (force thi mo lai)
+  if (row.autopsy && !opts?.force) return null; // already autopsied — do not re-autopsy (force thi mo lai)
   if (inflight.has(row.id)) return null;
   inflight.add(row.id);
   try {
@@ -530,18 +530,18 @@ export async function autopsyClosedTrade(row: {
       exitTime: row.exitTime.getTime(),
       exitPrice: row.exitPrice ?? 0,
     };
-    // endpoint: ENV TRƯỚC (chuẩn chung cả app — llmEnvEndpoint đọc LLM_URL/
-    // LLAMA_SERVER_URL) → opts (cfg engine lưu trong DB) → default.
-    // 0.2.33 sửa lỗi thật 01/11: thứ tự cũ "opts → env" để cfg.llmUrl CŨ trong
-    // DB (vd http://127.0.0.8:8888 — settting still từ setup đầu) thắng env, LLM
-    // không trả lời → "bỏ lượt mổ này" — autopsy là write-once nên MỌI lệnh
-    // đóng từ đó không bao giờ có bài học, /ai hiện "chưa có bài giải phẫu"
-    // dù DB đầy lệnh. Env-first cũng là thứ tự tài liệu ở /api/ai-info
-    // ("env thắng → cfg engine → default").
+    // endpoint: ENV TRUOC (chuan chung ca app — llmEnvEndpoint read LLM_URL/
+    // LLAMA_SERVER_URL) → opts (cfg engine luu in DB) → default.
+    // 0.2.33 sua error that 01/11: thu tu old "opts → env" to cfg.llmUrl CU in
+    // DB (vd http://127.0.0.8:8888 — settting still tu setup dau) win env, LLM
+    // not tra loi → "skip luot autopsy this" — autopsy is write-once should MOI trade
+    // close tu that not bao gio has bai hoc, /ai current "no autopsy yet"
+    // du DB day trade. Env-first also is thu tu tai lieu o /api/ai-info
+    // ("env win → cfg engine → default").
     const env = llmEnvEndpoint();
     const url = env.url || opts?.url?.trim() || LLM_URL_DEFAULT;
     const model = env.model || opts?.model?.trim() || LLM_MODEL_DEFAULT;
-    // nến cửa book giữ lệnh — thiếu thì vẫn mổ nhưng path_check báo data thiếu
+    // klines for the book holding the trade — thieu then still autopsy but path_check bao data thieu
     let ks: Kline[] = [];
     let covered = false;
     const tfMin = TF_MINUTES[input.interval] ?? 15;
@@ -552,7 +552,7 @@ export async function autopsyClosedTrade(row: {
       ks = await fetchKlinesDirect(input.symbol, input.interval, limit, { endTime: input.exitTime });
       ({ ks, covered } = klinesInWindow(ks, input));
     } catch {
-      // không lấy được nến — mổ trên entry/outcome thôi
+      // failed to fetch klines — autopsy on entry/outcome only
     }
     const baseEv = { ...computeEvidence(ks, input), covered };
     let fwdKs: Kline[] = [];
@@ -586,7 +586,7 @@ export async function autopsyClosedTrade(row: {
       try {
         await tgSendMessage(msgAutopsy(input, json), "HTML");
       } catch {
-        // telegram là phụ — không chặn
+        // telegram is phu — not block
       }
     }
     return json;
@@ -598,24 +598,24 @@ export async function autopsyClosedTrade(row: {
   }
 }
 
-// ─── backfill — hồi đồng bộ autopsy cho lệnh đóng lúc LLM chết ───────────
+// ─── backfill — hoi dong bo autopsy cho closed trade luc LLM dead ───────────
 
 /**
- * Mổ BỔ SUNG tối đa `max` lệnh ĐÓNG mà cột autopsy still TRỐNG (mới nhất trước).
- * Trước 0.2.33 autopsy là write-once: lệnh đóng đúng lúc LLM chết/tunnel đứt
- * bị bỏ lượt VĨNH VIỄN (không retry) → /ai hiện "chưa có bài giải phẫu" dù
- * DB đầy lệnh đóng — user hỏi "trong database đã có dữ liệu nhưng chưa đồng
- * bộ?" đúng bản chất. Backfill là vòng eventually-consistent: idempotent
- * (autopsyClosedTrade tự bỏ lệnh đã mổ + đang mổ), bound (tối đa `max` mỗi
- * lượt × LLM_TIMEOUT_MS), chạy định kỳ từ engine scheduler — không đụng lệnh
- * hay vốn, LLM chết chỉ là lượt này bỏ qua, lượt sau mổ tiếp.
+ * Autopsy BO SUNG toi da `max` trade DONG that cot autopsy still TRONG (new most before).
+ * Previous 0.2.33 autopsy is write-once: closed trade correct luc LLM dead/tunnel dut
+ * is skip luot VINH VIEN (not retry) → /ai current "no autopsy yet" du
+ * DB day closed trade — user hoi "in database already has du lieu but not yet dong
+ * bo?" correct ban chat. Backfill is vong eventually-consistent: idempotent
+ * (autopsyClosedTrade tu skip trade already autopsy + in progress autopsy), bound (toi da `max` each
+ * luot × LLM_TIMEOUT_MS), chay dinh ky tu engine scheduler — not dung trade
+ * hay von, LLM dead only is luot this skip, luot after autopsy tiep.
  */
 export async function autopsyBackfill(max = 3): Promise<number> {
   if (!pval("AUTOPSY_ON", AUTOPSY_ON)) return 0;
   const rows = await db.autoTrade.findMany({
-    // exitTime not null: row "closed" dị dạng thiếu exitTime sẽ không bao giờ
-    // mổ được (autopsyClosedTrade bỏ) — không loại thì nó chiếm chỗ take:max
-    // và chặn các lệnh thật mới hơn tới vô hạn
+    // exitTime not null: row "closed" di dang thieu exitTime will not bao gio
+    // autopsy is (autopsyClosedTrade skip) — not loai then no chiem cho take:max
+    // and block cac trade that new hon toi vo han
     where: { status: "closed", autopsy: null, exitTime: { not: null } },
     orderBy: { exitTime: "desc" },
     take: max,
@@ -635,13 +635,13 @@ export async function autopsyBackfill(max = 3): Promise<number> {
   return done;
 }
 
-// ─── lessons — nạp bài học vào prompt duyệt lệnh mới ──────────────────────────
+// ─── lessons — nap bai hoc enter prompt duyet trade new ──────────────────────────
 
 /**
- * Tối đa `take` bài học gần nhất của CHÍNH cặp này (mọi khung — khung khác
- * cùng cặp vẫn là cùng con đường giá), mới nhất trước. Mỗi bài ≤ 220 ký tự,
- * kèm kết quả thật để Risk Officer thấy hậu quả, không chỉ lời khuyên suông.
- * Lỗi DB trả [] — prompt duyệt vẫn chạy như 0.2.27.
+ * Toi da `take` bai hoc gan most of CHINH cap this (moi khung — khung different
+ * same cap still is same con duong gia), new most before. Moi bai ≤ 220 ky tu,
+ * kem ket qua that to Risk Officer thay hau qua, not only loi khuyen suong.
+ * Error DB tra [] — prompt duyet still chay nhu 0.2.27.
  */
 export async function recentAutopsyLessons(symbol: string, take = 5): Promise<string[]> {
   try {
@@ -662,7 +662,7 @@ export async function recentAutopsyLessons(symbol: string, take = 5): Promise<st
         const head = `[${r.interval} ${r.side} ${r.exitKind ?? "manual"}${forceTag} ${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% ROI · tag=${a.tag ?? "?"}]`;
         out.push(`${head} ${a.lesson}`.slice(0, 220));
       } catch {
-        // JSON hỏng — bỏ bài này
+        // JSON hong — skip bai this
       }
     }
     const evo = await spyEvolutionSummary().catch(() => [] as string[]);
@@ -673,13 +673,13 @@ export async function recentAutopsyLessons(symbol: string, take = 5): Promise<st
 }
 
 /**
- * Tối đa `take` bài học giải phẫu của các lệnh ĐÃ ĐÓNG BẰNG FLIP (exitKind="flip")
- * của CHÍNH cặp này — vòng học RIÊNG cho flip gate. Bài học chung (recentAutopsy
- * Lessons) trộn mọi exitKind nên tín hiệu flip bị pha loãng bởi entry wins/losses;
- * hàm này chỉ giữ flip outcomes → Risk Officer phán flip trên bằng chứng flip.
- * Mới nhất trước, mỗi bài ≤ 220 ký tự kèm kết quả thật. Lỗi DB trả [].
+ * Toi da `take` bai hoc giai phau of cac trade DA DONG BANG FLIP (exitKind="flip")
+ * of CHINH cap this — vong hoc RIENG cho flip gate. Bai hoc chung (recentAutopsy
+ * Lessons) tron moi exitKind should tin hieu flip is pha loang boi entry wins/losses;
+ * ham this only giu flip outcomes → Risk Officer phan flip above bang chung flip.
+ * Moi most before, each bai ≤ 220 ky tu kem ket qua that. Error DB tra [].
  *
- * Pha 1 (LLM-side fix): tách nguồn bài học flip khỏi entry. Pha 2 sẽ thêm label
+ * Pha 1 (LLM-side fix): tach nguon bai hoc flip khoi entry. Pha 2 will them label
  * counterfactual cho XGBoost (xem TODO @ xgb.ts:tradeLessonsToSamples).
  */
 export async function spyEvolutionSummary(): Promise<string[]> {
@@ -715,7 +715,7 @@ export async function spyEvolutionSummary(): Promise<string[]> {
     if (!rows.length) return [];
     const wrongRate = lose > 0 ? Math.round((wrong / lose) * 100) : 0;
     const evoLv = g24 >= 8 ? `EVOLUTION LV2 REQUIRE_CONFIRM - 24h wrong ${g24}>=8` : g24 >= 3 ? `EVOLUTION LV1 - 24h wrong ${g24}>=3 bat dau tien hoa` : `EVOLUTION LV0 - 24h wrong ${g24}<3 chua tien hoa`;
-    return [`[SPY EVOLUTION - ${rows.length} lenh gan nhat: win ${win} / lose ${lose} - wrong_dir ${wrong} (${wrongRate}% so thua) - noise>SL ${noise} - NEVER TP ${neverTp} - opposite immediately ${opposite} - winners_watch ${winners} | 24h: wrong ${g24}/30 - ${evoLv}] Neu wrong_dir cao: doi 1 nen dong dung huong + trend 5m dong thuan, khong vao nguoc song, khong vao khi noise > SL`];
+    return [`[SPY EVOLUTION - ${rows.length} lenh gan nhat: win ${win} / lose ${lose} - wrong_dir ${wrong} (${wrongRate}% so loss) - noise>SL ${noise} - NEVER TP ${neverTp} - opposite immediately ${opposite} - winners_watch ${winners} | 24h: wrong ${g24}/30 - ${evoLv}] Neu wrong_dir high: doi 1 nen dong dung huong + trend 5m dong thuan, khong vao nguoc song, khong vao when noise > SL`];
   } catch { return []; }
 }
 
@@ -742,7 +742,7 @@ export async function recentFlipLessons(symbol: string, take = 5): Promise<strin
         const head = `[${r.interval} ${r.side} FLIP ${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% ROI · tag=${a.tag ?? "?"}]`;
         out.push(`${head} ${a.lesson}`.slice(0, 220));
       } catch {
-        // JSON hỏng — bỏ bài này
+        // JSON hong — skip bai this
       }
     }
     return out;
@@ -781,7 +781,7 @@ export async function autopsyGate(symbol: string, interval: string): Promise<Aut
     }
     if (consecutive >= 2) return { decision: "BLOCK", wrongCount: consecutive, reason: `${consecutive} wrong_dir lien tiep 24h ${symbol.toUpperCase()} ${interval} — ${lessons[0] ?? ""}`, lessons };
     if (consecutive === 1) return { decision: "REQUIRE_CONFIRM", wrongCount: 1, reason: `1 wrong_dir 24h ${symbol.toUpperCase()} ${interval} — ${lessons[0] ?? ""}`, lessons };
-    // GLOBAL gate - wrong_dir revolution: thi truong dang sai huong thi chan ca loai, khong chi tung cap
+    // GLOBAL gate - wrong_dir revolution: thi truong dang wrong huong thi chan ca loai, khong chi tung cap
     try {
       const gRows = await db.autoTrade.findMany({
         where: { status: "closed", exitTime: { gte: cutoff }, autopsy: { not: null } },
@@ -806,7 +806,7 @@ export async function autopsyGate(symbol: string, interval: string): Promise<Aut
       } catch {}
       const wrongRate100 = lose100 > 0 ? Math.round((wrong100 / lose100) * 100) : 0;
       const stats = { total100, wrong100, wrongRate100, g24: gWrong, win100, lose100 };
-      if (gWrong >= 8) return { decision: "REQUIRE_CONFIRM", wrongCount: gWrong, reason: `EVOLUTION LV2 - GLOBAL wrong_dir ${gWrong}/30 lenh 24h (>=8 | thong ke 100 lenh: wrong_dir ${wrong100}/${total100}, ${wrongRate100}% so thua) - thi truong dang nguoc song, dung vao`, lessons, stats };
+      if (gWrong >= 8) return { decision: "REQUIRE_CONFIRM", wrongCount: gWrong, reason: `EVOLUTION LV2 - GLOBAL wrong_dir ${gWrong}/30 lenh 24h (>=8 | thong ke 100 lenh: wrong_dir ${wrong100}/${total100}, ${wrongRate100}% so loss) - thi truong dang nguoc song, dung vao`, lessons, stats };
       if (gWrong >= 3) return { decision: "REQUIRE_CONFIRM", wrongCount: gWrong, reason: `EVOLUTION LV1 - GLOBAL wrong_dir ${gWrong}/30 lenh 24h (>=3 bat dau tien hoa | 100 lenh: wrong_dir ${wrong100}/${total100}) - can 1 nen dong dung huong + trend 5m dong thuan moi cho qua, khong vao nguoc song`, lessons, stats };
     } catch {}
     return { decision: "PASS", wrongCount: 0, reason: "", lessons: [] };

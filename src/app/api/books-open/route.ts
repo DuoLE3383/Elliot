@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-// Trả về lệnh OPEN của 4 book A/B/C/D dạng AutoTradeRow để auto-panel merge vào POSITIONS OPENING.
-// Chỉ ĐỌC — không đóng/mở lệnh ở đây.
-// A/C/D: VulcanBook/WyckoffBook/LiquidBook (lev/stake cố định theo book).
-// B: AutoTrade (lev/stake/interval/capitalBefore lấy ĐÚNG từ row — HERCULES stake 10%, lev dynLeverage).
+// Tra ve trade OPEN of 4 book A/B/C/D dang AutoTradeRow to auto-panel merge enter POSITIONS OPENING.
+// Chi DOC — not close/open trade o here.
+// A/C/D: VulcanBook/WyckoffBook/LiquidBook (lev/stake co dinh theo book).
+// B: AutoTrade (lev/stake/interval/capitalBefore fetch DUNG tu row — HERCULES stake 10%, lev dynLeverage).
 function mapRow(r: any, book: string) {
   return {
     id: `${book}-${r.id}`, symbol: r.symbol, interval: book === "A" ? "15m" : "1d", leverage: book === "A" ? 5 : book === "D" ? 3 : 1,
@@ -11,7 +11,7 @@ function mapRow(r: any, book: string) {
     slPct: Number(r.slPct ?? r.stopPct ?? (r.entryPrice && r.stopPrice ? Math.abs(((Number(r.entryPrice)-Number(r.stopPrice))/Number(r.entryPrice))*100) : 0)), tpPct: Number(r.tpPct ?? (r.entryPrice && r.tpPrice ? Math.abs(((Number(r.tpPrice)-Number(r.entryPrice))/Number(r.entryPrice))*100) : 0)),
     stopPrice: r.stopPrice != null ? Number(r.stopPrice) : null, tpPrice: r.tpPrice != null ? Number(r.tpPrice) : null,
     status: "open", book, stakePct: 10, openedAt: r.entryTime ?? r.createdAt ?? null, entryTime: r.entryTime ?? r.createdAt ?? null,
-    // M6 — margin khoá lúc mở: stakeAmt là nguồn đúng (entryCapital 1000 hardcode là sai)
+    // M6 — margin khoa luc open: stakeAmt is nguon correct (entryCapital 1000 hardcode is wrong)
     stakeAmt: Number(r.stakeAmt ?? 0),
     entryCapital: Number(r.stakeAmt ?? r.entryCapital ?? 0),
   };
@@ -25,7 +25,7 @@ function mapRowB(r: any) {
     status: "open", book: "B",
     stakePct: Number(r.stakePct ?? 1),
     openedAt: r.entryTime ?? r.createdAt ?? null, entryTime: r.entryTime ?? r.createdAt ?? null,
-    // M6 — stakeAmt = margin thật đã khoá lúc mở; capitalBefore chỉ fallback legacy
+    // M6 — stakeAmt = margin that already khoa luc open; capitalBefore only fallback legacy
     stakeAmt: Number(r.stakeAmt ?? 0),
     entryCapital: Number(r.stakeAmt ?? r.capitalBefore ?? 1000),
     capitalBefore: Number(r.capitalBefore ?? 1000),

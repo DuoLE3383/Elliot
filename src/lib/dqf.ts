@@ -143,7 +143,7 @@ function sessionStats(rows: TradeRow[]): DqfSession {
   const losses = rows.filter((r) => (r.pnlPct ?? 0) <= 0);
   const avgLoss = losses.reduce((a, r) => a + (r.pnlPct ?? 0), 0) / Math.max(1, losses.length);
   const net = rows.reduce((a, r) => a + (r.pnlPct ?? 0), 0);
-  const payoff = losses.length > 0 && wins > 0 ? Math.min(avgWin / Math.abs(avgLoss), 99.99) : wins > 0 ? 99.99 : 0; // L2 fix — cap 99.99: Infinity trở thành null khi serialize JSON
+  const payoff = losses.length > 0 && wins > 0 ? Math.min(avgWin / Math.abs(avgLoss), 99.99) : wins > 0 ? 99.99 : 0; // L2 fix — cap 99.99: Infinity tro thanh null when serialize JSON
   return { n, wr: n ? (wins / n) * 100 : 0, payoff, exp: n ? net / n : 0, net };
 }
 
@@ -406,6 +406,6 @@ export function dqfEffectiveSync(cfgFloors: DqfFloors): DqfFloors & { src: "dqf"
   return out;
 }
 
-// L2 fix — DQF_TRACKS/DQF_PROMOTE_EVERY/dqfPromoteScore đã XÓA: 3-track export
-// không ai import (dead code), khừ payload ∞. Nếu cần wire lại 3-track, khôi
-// phục từ git history trước commit này.
+// L2 fix — DQF_TRACKS/DQF_PROMOTE_EVERY/dqfPromoteScore already XOA: 3-track export
+// not ai import (dead code), khu payload ∞. Neu need wire lai 3-track, khoi
+// phuc tu git history before commit this.

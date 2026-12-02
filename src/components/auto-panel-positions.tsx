@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Square } from "lucide-react";
 import { trailRoiStopPrice } from "@/lib/autotrade";
 
-// M6 — margin đã khoá lúc mở = stakeAmt (single ledger). capitalBefore × stakePct
-// chỉ còn là fallback cho row legacy: capitalBefore trôi theo ví hiện hành nên
-// margin hiển thị từng sai sau mỗi lần đóng lệnh khác.
+// M6 — margin already khoa luc open = stakeAmt (single ledger). capitalBefore × stakePct
+// only con is fallback cho row legacy: capitalBefore troi theo vi current hanh should
+// margin hien thi tung wrong after each lan close trade different.
 function marginAmtOf(o: any, capitalNow?: number | null): number {
   const sa = Number(o?.stakeAmt ?? 0);
   if (Number.isFinite(sa) && sa > 0) return sa;
@@ -14,9 +14,9 @@ function marginAmtOf(o: any, capitalNow?: number | null): number {
 }
 
 // Tach tu auto-panel.tsx - POSITIONS OPENING (Card 1369). Props any de tsc khong ket type.
-// 0.3.12b — khối tóm tắt hiệu suất kiểu mockup: donut uROI (tỷ trọng margin
-// LONG/SHORT) + 4 hàng stats (Open · LONG/SHORT · WR đóng · uPnL) — toàn bộ số
-// thật từ opens + closedHist + tickers, không có lệnh thì vẽ vành đen + "—".
+// 0.3.12b — khoi tom tat hieu suat kieu mockup: donut uROI (ty trong margin
+// LONG/SHORT) + 4 hang stats (Open · LONG/SHORT · WR close · uPnL) — toan bo so
+// that tu opens + closedHist + tickers, not has trade then ve vanh den + "—".
 export function AutoPositions(props: any) {
   const { opens, open, tickers, cfg, capitalNow, lang, t, closeNow, closeOpen, fmtPrice, slPrice, tpPrice, trailStopPrice, trailMovePct, engineTrail, roiOf, rows, closedHist, leverage } = props;
   const closeFn = closeNow ?? closeOpen;
@@ -25,7 +25,7 @@ export function AutoPositions(props: any) {
       <CardHeader className="px-4 pb-2">
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-1.5 text-base font-semibold text-zinc-100">
-            {/* bar-chart icon — kiểu mockup */}
+            {/* bar-chart icon — kieu mockup */}
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
               <rect x="4" y="12" width="3.4" height="8" rx="0.8" fill="#22d3ee" fillOpacity="0.85" />
               <rect x="10.3" y="7" width="3.4" height="13" rx="0.8" fill="#22d3ee" fillOpacity="0.85" />
@@ -42,7 +42,7 @@ export function AutoPositions(props: any) {
         <p className="text-[11px] leading-relaxed text-zinc-500">{t(lang, "auto2.positionsSub")}</p>
       </CardHeader>
       <CardContent className="space-y-3 px-3 pt-0">
-        {/* ── TÓM TẮT HIỆU SUẤT — donut + 4 hàng stats (kiểu mockup, số thật) ── */}
+        {/* ── TOM TAT HIEU SUAT — donut + 4 hang stats (kieu mockup, so that) ── */}
         {(() => {
           const nOpen = opens.length;
           const longs = opens.filter((o: any) => o.side === "LONG");
@@ -61,7 +61,7 @@ export function AutoPositions(props: any) {
           const uRoi = marginSum > 0 ? roiWeighted / marginSum : null;
           const longMargin = longs.reduce((s: number, o: any) => s + marginOf(o), 0);
           const longFrac = marginSum > 0 ? longMargin / marginSum : 0;
-          // donut: vành tròn — xanh emerald = margin LONG, đỏ rose = margin SHORT
+          // donut: vanh tron — xanh emerald = margin LONG, do rose = margin SHORT
           const R = 30, C = 2 * Math.PI * R;
           const longLen = longFrac * C;
           const closed = (closedHist ?? []).filter((x: any) => x.status === "closed");
@@ -73,7 +73,7 @@ export function AutoPositions(props: any) {
                   <div className={`font-mono text-lg font-bold ${uRoi == null ? "text-zinc-600" : uRoi >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{uRoi == null ? "—" : `${uRoi >= 0 ? "+" : ""}${uRoi.toFixed(2)}%`}</div>
                   <div className="text-[8px] font-semibold uppercase leading-tight tracking-wide text-zinc-500">{t(lang, "auto2.perfUroi")}</div>
                 </div>
-              {/* 4 hàng stats */}
+              {/* 4 hang stats */}
               <dl className="grid min-w-0 flex-1 grid-cols-1 gap-y-1 font-mono text-[11px] sm:grid-cols-2 sm:gap-x-4">
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="font-sans text-zinc-500">{t(lang, "auto2.perfOpen")}</dt>
@@ -186,10 +186,10 @@ export function AutoPositions(props: any) {
                         🚉 Trail
                       </span>
                       {(() => {
-                        // peak + bộ thông số ĐÃ KHOÁ từ engine snapshot (id phải khớp
-                        // lệnh đang mở); trailAuto → act/dist là số đề xuất riêng cho
-                        // lệnh (ATR(pair×TF)×đòn bẩy), không phải cfg chung; engine
-                        // chưa tick lần nào thì fallback cfg như cũ
+                        // peak + bo thong so DA KHOA tu engine snapshot (id must khop
+                        // trade in progress open); trailAuto → act/dist is so de xuat rieng cho
+                        // trade (ATR(pair×TF)×don bay), not must cfg chung; engine
+                        // not yet tick lan nao then fallback cfg nhu old
                         const et = engineTrail && engineTrail.id === open.id ? engineTrail : null;
                         const markPx = tickers[open.symbol]?.price ?? open.entryPrice; const livePeak = open.side === "SHORT" ? Math.min(open.entryPrice, markPx) : Math.max(open.entryPrice, markPx); const basePeak = et && et.peak > 0 ? et.peak : livePeak; const peak = open.side === "SHORT" ? Math.min(basePeak, markPx) : Math.max(basePeak, markPx);
                         const act = et && et.act > 0 ? et.act : cfg.trailActPct;

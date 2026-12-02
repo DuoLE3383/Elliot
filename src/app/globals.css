@@ -174,15 +174,15 @@ html, body {
   }
 }
 
-/* ── 0.2.83 — TechBackground (nền circuit-tech toàn cục) ─────────────────── */
-/* Dòng điện chạy dọc đường mạch: dash 10px mỗi chu kỳ 292px, lùi offset để
-   dash trượt theo hướng vẽ path (từ mép vào tâm — trace được vẽ từ mép ra) */
+/* ── 0.2.83 — TechBackground (nen circuit-tech toan cuc) ─────────────────── */
+/* Dong dien chay doc duong mach: dash 10px moi chu ky 292px, lui offset de
+   dash truot theo huong ve path (tu mep vao tam — trace duoc ve tu mep ra) */
 @keyframes circuit-pulse {
   to {
     stroke-dashoffset: -292;
   }
 }
-/* Sao twinkle: mờ → sáng → mờ, hơi phồng nhẹ */
+/* Sao twinkle: mo → sang → mo, hoi phong nhe */
 @keyframes twinkle {
   0%, 100% {
     opacity: 0.12;
@@ -193,7 +193,7 @@ html, body {
     transform: scale(1.12);
   }
 }
-/* Node tròn cuối mạch nhấp nháy như đèn tín hiệu */
+/* Node tron cuoi mach nhap nhay nhu den tin hieu */
 @keyframes node-glow {
   0%, 100% {
     opacity: 0.3;
@@ -202,7 +202,7 @@ html, body {
     opacity: 1;
   }
 }
-/* Ô pixel giữa màn sáng mờ theo nhịp riêng (mỗi ô một delay) */
+/* O pixel giua man sang mo theo nhip rieng (moi o mot delay) */
 @keyframes mosaic-blink {
   0%, 100% {
     opacity: 0.08;
@@ -217,7 +217,7 @@ html, body {
 }
 .sparkle {
   animation: twinkle 3.6s ease-in-out infinite;
-  /* transform-origin quanh chính ô của path trong SVG (không phải góc viewBox) */
+  /* transform-origin quanh chinh o cua path trong SVG (khong phai goc viewBox) */
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -227,10 +227,10 @@ html, body {
 .mosaic-cell {
   animation: mosaic-blink 5.5s ease-in-out infinite;
 }
-/* ── 0.2.85 — PipeMap: sơ đồ chữ S + line điện chạy + halo node xử lý ─────── */
-/* Xung chạy dọc connector: dash trượt theo HƯỚNG VẼ path (nguồn→đích), cùng
-   ngôn ngữ "dòng điện" với nền circuit 0.2.83. dasharray 7+9=16 → offset -32
-   (đúng 2 chu kỳ để loop liền mạch) */
+/* ── 0.2.85 — PipeMap: so do chu S + line dien chay + halo node xu ly ─────── */
+/* Xung chay doc connector: dash truot theo HUONG VE path (nguon→dich), cung
+   ngon ngu "dong dien" voi nen circuit 0.2.83. dasharray 7+9=16 → offset -32
+   (dung 2 chu ky de loop lien mach) */
 @keyframes pipe-dash {
   to {
     stroke-dashoffset: -32;
@@ -240,7 +240,7 @@ html, body {
   stroke-dasharray: 7 9;
   animation: pipe-dash 1.1s linear infinite;
 }
-/* line VÀO node đang xử lý: dash dày + xung nhanh — điện đang đổ về đó */
+/* line VAO node dang xu ly: dash day + xung nhanh — dien dang do ve do */
 @keyframes pipe-dash-hot {
   to {
     stroke-dashoffset: -24;
@@ -250,7 +250,7 @@ html, body {
   stroke-dasharray: 6 6;
   animation: pipe-dash-hot 0.45s linear infinite;
 }
-/* halo bao node đang suy diễn: sáng lên rồi tan, lặp liên tục */
+/* halo bao node dang suy dien: sang len roi tan, lap lien tuc */
 @keyframes pipe-halo {
   0% {
     opacity: 0.85;
@@ -262,7 +262,7 @@ html, body {
 .pipe-halo {
   animation: pipe-halo 1.5s ease-out infinite;
 }
-/* Nhóm vừa được node trỏ tới: phát vòng sáng cyan rồi tắt trong 1.5s */
+/* Nhom vua duoc node tro toi: phat vong sang cyan roi tat trong 1.5s */
 @keyframes chapter-flash {
   0% {
     box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.65), 0 0 24px rgba(34, 211, 238, 0.3);
@@ -275,7 +275,7 @@ html, body {
   animation: chapter-flash 1.5s ease-out 1;
   border-radius: 1rem;
 }
-/* Tôn trọng người dùng tắt chuyển động */
+/* Ton trong nguoi dung tat chuyen dong */
 @media (prefers-reduced-motion: reduce) {
   .circuit-pulse,
   .sparkle,
@@ -291,7 +291,7 @@ html, body {
   }
 }
 
-/* ── 0.3.4 — ApmFlowMap (trang /stats layout APM): băng hover sáng lên ────── */
+/* ── 0.3.4 — ApmFlowMap (trang /stats layout APM): bang hover sang len ────── */
 .apm-band {
   transition: opacity 0.15s ease;
 }

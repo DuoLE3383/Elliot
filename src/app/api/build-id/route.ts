@@ -5,12 +5,12 @@ import path from "path";
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/build-id — id của bản build đang chạy trên server (runtime).
- * Tab trình duyệt so id này với <meta name="elliott-build"> được nướng vào
- * HTML lúc build; khác id → tab tự reload (src/components/build-reload.tsx).
- * Đọc public/build-id.txt — file được prebuild ghi lại cho MỖI lần build nên
- * nội dung luôn khớp với bản bundle trên đĩa (cwd chạy standalone là thư mục
- * chứa server.js hoặc root project — thử cả hai vị trí).
+ * GET /api/build-id — id of ban build in progress chay above server (runtime).
+ * Tab trinh duyet so id this voi <meta name="elliott-build"> is nuong enter
+ * HTML luc build; different id → tab tu reload (src/components/build-reload.tsx).
+ * Doc public/build-id.txt — file is prebuild write lai cho MOI lan build should
+ * noi dung luon khop voi ban bundle above dia (cwd chay standalone is thu muc
+ * chua server.js or root project — thu ca hai vi tri).
  */
 function readBuildId(): string {
   for (const p of [
@@ -21,7 +21,7 @@ function readBuildId(): string {
       const v = readFileSync(p, "utf8").trim();
       if (v) return v;
     } catch {
-      // thử vị trí kế tiếp
+      // thu vi tri ke tiep
     }
   }
   return "unknown";

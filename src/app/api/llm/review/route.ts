@@ -21,13 +21,13 @@ import { pval } from "@/lib/params";
 
 export const dynamic = "force-dynamic";
 
-// ⏱ BẰNG LLM_TIMEOUT_MS — llama 7B chạy CPU/GPU-một-phần cần 30-90s cho 1
-// verdict; timeout 10s cũ là "timeout chắc chắn" với phần cứng đó. Kẻ hặc
-// cũ "đỡ stall đường vào lệnh" KHÔNG còn đúng: engine gọi llmReview trực
-// tiếp (90s), route này chỉ phục vụ llmReviewViaApi (browser) — hai bên
-// phải cùng nhịp, nếu không browser chờ 95s trong khi server đã buông 10s.
-// Đọc pval TẠI LÚC GỌI (không cache module) — chỉnh LLM_TIMEOUT_MS trên
-// panel /ai có hiệu lực cho request kế tiếp, không cần restart.
+// ⏱ BANG LLM_TIMEOUT_MS — llama 7B chay CPU/GPU-mot-phan need 30-90s cho 1
+// verdict; timeout 10s old is "timeout chac chan" voi phan cung that. Ke hac
+// old "do stall duong enter trade" KHONG con correct: engine goi llmReview truc
+// tiep (90s), route this only phuc vu llmReviewViaApi (browser) — hai ben
+// must same nhip, if not browser cho 95s in when server already buong 10s.
+// Doc pval TAI LUC GOI (not cache module) — chinh LLM_TIMEOUT_MS above
+// panel /ai has hieu luc cho request ke tiep, not need restart.
 const attemptTimeoutMs = () => pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS);
 const BREAKER_TRIP = 3;
 const BREAKER_COOLDOWN_MS = 10 * 60_000;
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "bad_setup" }, { status: 400 });
   }
 
-  // endpoint resolution: env wins (LLM_URL hoặc bí danh LLAMA_SERVER_URL) →
+  // endpoint resolution: env wins (LLM_URL or bi danh LLAMA_SERVER_URL) →
   // client-passed (old panel config) → default
   const env = llmEnvEndpoint();
   const url =

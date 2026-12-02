@@ -1,13 +1,13 @@
 "use client";
 
-// ─── BuildReload — tab mở lâu ngày luôn chạy đúng bundle mới nhất ────────────
-// Toàn bộ vòng lặp auto (TOP-coin broadcast 5 phút, universe 8h, stats, cycle)
-// sống trong TAB TRÌNH DUYỆT, không phải trong process pm2. Vì thế khi server
-// được `npm run build && pm2 restart`, tab cũ vẫn giữ JS bundle cũ trong RAM
-// và cứ tiếp tục gửi template cũ — đúng lỗi "đã sửa template mà Telegram vẫn
-// báo bản cũ". Vá: layout nướng build id vào HTML lúc build
-// (<meta name="elliott-build">), component này hỏi /api/build-id (runtime) mỗi
-// 10 phút; hai id khác nhau → tab tự reload MỘT lần để nhận bundle mới.
+// ─── BuildReload — tab open lau ngay luon chay correct bundle new most ────────────
+// Toan bo vong lap auto (TOP-coin broadcast 5 phut, universe 8h, stats, cycle)
+// live in TAB TRINH DUYET, not must in process pm2. Vi the when server
+// is `npm run build && pm2 restart`, tab old still giu JS bundle old in RAM
+// and cu tiep tuc gui template old — correct error "already sua template that Telegram still
+// bao ban old". Va: layout nuong build id enter HTML luc build
+// (<meta name="elliott-build">), component this hoi /api/build-id (runtime) each
+// 10 phut; hai id different nhau → tab tu reload MOT lan to nhan bundle new.
 import { useEffect } from "react";
 
 const POLL_MS = 10 * 60_000;
@@ -15,9 +15,9 @@ const FIRST_POLL_DELAY_MS = 15_000;
 
 export default function BuildReload() {
   useEffect(() => {
-    if (process.env.NODE_ENV === "development") return; // dev đã có hot reload
+    if (process.env.NODE_ENV === "development") return; // dev already has hot reload
     const mine = document.querySelector('meta[name="elliott-build"]')?.getAttribute("content") ?? "";
-    if (!mine) return; // không có marker → không có gì để so sánh, không reload mù
+    if (!mine) return; // not has marker → not has gi to so sanh, not reload mu
     let dead = false;
 
     const poll = async () => {
@@ -28,15 +28,15 @@ export default function BuildReload() {
         if (dead || !id || id === "unknown" || id === mine) return;
         try {
           const key = "utp.build.reloaded";
-          if (sessionStorage.getItem(key) === id) return; // đã reload cho build này rồi
+          if (sessionStorage.getItem(key) === id) return; // already reload cho build this roi
           sessionStorage.setItem(key, id);
         } catch {
-          // storage bị chặn — vẫn reload (guard thôi mà)
+          // storage is block — still reload (guard thoi that)
         }
         console.log(`[build-reload] ${mine} → ${id} — reload page to get new bundle`);
         setTimeout(() => location.reload(), 800);
       } catch {
-        // server đang restart/chập chờn — đợi lần poll sau
+        // server in progress restart/chap chon — doi lan poll after
       }
     };
 

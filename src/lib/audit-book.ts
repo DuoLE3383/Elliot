@@ -1,28 +1,28 @@
-// ─── Audit-book — RÀ LẠI SỔ DRY-RUN, tính lại ROI từng lệnh đã đóng ───────────
+// ─── Audit-book — RA LAI SO DRY-RUN, compute lai ROI tung closed trade ───────────
 //
-// Bối cảnh (0.2.87): lịch sử dry-run là TÍCH của nhiều phiên bản công thức —
-// trước 0.2.77 ROI gross (không phí), thanh lý có lúc không ép −100, DCA ghi
-// entry bằng trung bình cộng (sai — bù cùng notional phải là trung bình điều
-// hoà, sửa cùng bản này). Sổ vì thế trộn lẫn các lệnh tính theo "luật cũ" với
-// lệnh tính theo "luật mới": thống kê win rate — nhất là phía SHORT, vốn hay
-// đi kèm bù DCA — không còn phản ánh đúng hiệu quả thật.
+// Boi canh (0.2.87): lich su dry-run is TICH of many phien ban cong thuc —
+// before 0.2.77 ROI gross (not phi), thanh ly has luc not ep −100, DCA write
+// entry bang trung binh cong (wrong — bu same notional must is trung binh dieu
+// hoa, sua same ban this). So because the tron lan cac trade compute theo "luat old" voi
+// trade compute theo "luat new": thong ke win rate — most is phia SHORT, von hay
+// di kem bu DCA — not con phan anh correct hieu qua that.
 //
-// Công cụ này KHÔNG đổi luật: nó áp ĐÚNG công thức chốt hiện hành (0.2.77+,
-// một nguồn với closeTradeDirect + PATCH /api/autotrade close) lên cặp
-// (entryPrice, exitPrice, leverage, exitKind) ĐÃ LƯU của từng lệnh, rồi:
-//   • audit  — liệt kê mọi dòng lệch (stored ≠ recomputed) + thống kê
-//              LONG/SHORT tách biệt trước & sau khi chuẩn hoá;
-//   • repair — ghi ROI đúng + TÍNH LẠI CHUỖI VỐN (capitalBefore/After chạy
-//              lại theo thời gian, stake% × ROI) — sửa một dòng mà không
-//              tái lập chuỗi vốn là book vẫn sai về equity.
+// Cong cu this KHONG change luat: no ap DUNG cong thuc chot current hanh (0.2.77+,
+// mot nguon voi closeTradeDirect + PATCH /api/autotrade close) up cap
+// (entryPrice, exitPrice, leverage, exitKind) DA LUU of tung trade, roi:
+//   • audit  — liet ke moi dong lech (stored = recomputed) + thong ke
+//              LONG/SHORT tach biet before & after when chuan hoa;
+//   • repair — write ROI correct + TINH LAI CHUOI VON (capitalBefore/After chay
+//              lai theo thoi gian, stake% × ROI) — sua mot dong that not
+//              tai lap chuoi von is book still wrong ve equity.
 //
-// Thuần (không IO) — API route đọc DB rồi truyền vào; test chạy trực tiếp.
+// Thuan (not IO) — API route read DB roi truyen enter; test chay truc tiep.
 
 import { feeRoi, clampStake } from "./params";
 import { fetchKlinesDirect } from "./klines-direct";
 import { combineClosePnl } from "./trade-mgmt";
 
-// ─── Kiểu đầu vào — struct tối thiểu, ăn khớp với AutoTradeRow ────────────────
+// ─── Kieu dau enter — struct toi thieu, an khop voi AutoTradeRow ────────────────
 
 export interface AuditTradeRow {
   id: string;
@@ -36,13 +36,13 @@ export interface AuditTradeRow {
   pnlPct: number | null;
   p1Pct?: number | null;
   p1Share?: number | null;
-  stakeAmt?: number | null; // H8/M7 — margin khoá lúc mở (single ledger)
+  stakeAmt?: number | null; // H8/M7 — margin khoa luc open (single ledger)
   capitalBefore: number | null;
   capitalAfter: number | null;
   createdAt: string | Date;
-  /** engine ghi lúc MỞ lệnh (0.3.55) — thiếu thì fallback createdAt */
+  /** engine write luc MO trade (0.3.55) — thieu then fallback createdAt */
   entryTime?: string | Date | null;
-  /** engine ghi lúc ĐÓNG lệnh (0.3.55) — thiếu thì fallback createdAt */
+  /** engine write luc DONG trade (0.3.55) — thieu then fallback createdAt */
   exitTime?: string | Date | null;
 }
 
@@ -64,7 +64,7 @@ export interface AuditSideStat {
   wins: number;
   winRate: number;
   netPnl: number;
-  /** số lệnh của phía này bị tính sai theo công thức hiện hành */
+  /** so trade of phia this is compute wrong theo cong thuc current hanh */
   mismatched: number;
 }
 
@@ -74,26 +74,26 @@ export interface AuditReport {
   checked: number;
   ok: number;
   issues: AuditRowIssue[];
-  /** thống kê theo phía — trước (book lưu) và sau (chuẩn hoá công thức hiện hành) */
+  /** thong ke theo phia — before (book luu) and after (chuan hoa cong thuc current hanh) */
   sides: { before: AuditSideStat[]; after: AuditSideStat[] };
-  /** tổng ROI toàn book: trước vs sau chuẩn hoá */
+  /** tong ROI toan book: before vs after chuan hoa */
   netBefore: number;
   netAfter: number;
 }
 
-// ─── Công thức chốt HIỆN HÀNH — một nguồn với closeTradeDirect / PATCH close ──
-// (entry/exit lấy TỪ DÒNG ĐÃ LƯU — audit không đoán lại giá vào/ra, chỉ tính
-// lại ROI đúng luật từ cùng cặp giá mà book ghi.)
+// ─── Cong thuc chot HIEN HANH — mot nguon voi closeTradeDirect / PATCH close ──
+// (entry/exit fetch TU DONG DA LUU — audit not doan lai gia enter/exit, only compute
+// lai ROI correct luat tu same cap gia that book write.)
 
-/** ROI % kỳ vọng của một lệnh đã đóng theo công thức hiện hành (0.2.77+):
- *  move% × đòn bẩy − phí round-trip; thanh lý (di chuyển bất lợi chạm
- *  100/lev %) ép −100; không bao giờ dưới −100.
- *  0.2.88 — VÁ BUG ĐẢO DẤU: trước đây `adverse = -movePct` cho SHORT khiến
- *  điều kiện `adverse <= -(100/lev)` bắn vào lệnh SHORT THẮNG lớn (move ≥
- *  100/lev %) thay vì lệnh THUA đến hạn thanh lý — một SHORT ×5 thắng ≥20%
- *  giá bị ghi −100 liều mạng. Giờ dùng thẳng movePct ≤ −(100/lev), một nguồn
- *  với liquidationHit() của engine (autotrade.ts) — kiểm thử hồi quy ở
- *  scripts/test-audit-book.mts chốt cả 4 góc LONG/SHORT × thắng/thua. */
+/** ROI % ky vong of mot closed trade theo cong thuc current hanh (0.2.77+):
+ *  move% × don bay − phi round-trip; thanh ly (di chuyen bat loi cham
+ *  100/lev %) ep −100; not bao gio below −100.
+ *  0.2.88 — VA BUG DAO DAU: before here `adverse = -movePct` cho SHORT khien
+ *  dieu kien `adverse <= -(100/lev)` ban enter trade SHORT THANG large (move ≥
+ *  100/lev %) thay because trade THUA den han thanh ly — mot SHORT ×5 win ≥20%
+ *  gia is write −100 lieu mang. Gio dung thang movePct ≤ −(100/lev), mot nguon
+ *  voi liquidationHit() of engine (autotrade.ts) — kiem thu hoi quy o
+ *  scripts/test-audit-book.mts chot ca 4 goc LONG/SHORT × win/loss. */
 export function expectedPnlPctOf(row: Pick<AuditTradeRow, "side" | "entryPrice" | "exitPrice" | "leverage" | "exitKind" | "p1Pct" | "p1Share">): number | null {
   const entry = row.entryPrice;
   const exit = row.exitPrice;
@@ -103,14 +103,14 @@ export function expectedPnlPctOf(row: Pick<AuditTradeRow, "side" | "entryPrice" 
   let rem = Math.round((movePct * lev - feeRoi(lev)) * 100) / 100;
   if (lev > 1 && movePct <= -(100 / lev)) rem = -100;
   else if (rem < -100) rem = -100;
-  // FIX 0.3.x — lệnh Runner đã bank TP1: tổng = combine(p1, rem), không phải rem trần.
-  // Đây là lý do XAUT/NEAR/ATOM lưu pnlPct = rem (thiếu phần bank) mà Audit cũ vẫn báo clean.
+  // FIX 0.3.x — trade Runner already bank TP1: tong = combine(p1, rem), not must rem tran.
+  // Day is ly do XAUT/NEAR/ATOM luu pnlPct = rem (thieu phan bank) that Audit old still bao clean.
   return combineClosePnl(row.p1Pct ?? null, row.p1Share ?? null, rem);
 }
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 
-/** Đợt kiểm tra — trả báo cáo đầy đủ, KHÔNG đụng DB. */
+/** Dot check — tra bao cao day du, KHONG dung DB. */
 export function auditBook(trades: AuditTradeRow[]): AuditReport {
   const closed = trades.filter((t) => t.status === "closed" && t.exitPrice != null && t.entryPrice > 0);
   const issues: AuditRowIssue[] = [];
@@ -166,7 +166,7 @@ export function auditBook(trades: AuditTradeRow[]): AuditReport {
   };
 }
 
-/** Thống kê theo phía — `fixed` = false dùng ROI đang lưu, true dùng ROI chuẩn. */
+/** Stats theo phia — `fixed` = false dung ROI in progress luu, true dung ROI chuan. */
 function sideStats(trades: AuditTradeRow[], fixed: boolean): AuditSideStat[] {
   const out: AuditSideStat[] = [];
   for (const side of ["LONG", "SHORT"] as const) {
@@ -191,12 +191,12 @@ function sideStats(trades: AuditTradeRow[], fixed: boolean): AuditSideStat[] {
   return out;
 }
 
-// ─── Repair — sửa ROI + tái lập CHUỖI VỐN theo thời gian ─────────────────────
+// ─── Repair — sua ROI + tai lap CHUOI VON theo thoi gian ─────────────────────
 
 export interface RepairUpdate {
   stakePct?: number;
   id: string;
-  /** ROI đã chuẩn hoá (chỉ xuất hiện khi khác số đang lưu) */
+  /** ROI already chuan hoa (only xuat current when different so in progress luu) */
   pnlPct?: number;
   capitalBefore?: number;
   capitalAfter?: number;
@@ -204,39 +204,39 @@ export interface RepairUpdate {
 
 export interface RepairPlan {
   updates: RepairUpdate[];
-  /** số dòng thực sự thay đổi ROI */
+  /** so dong thuc su thay change ROI */
   pnlFixed: number;
-  /** số dòng bị dán lại mốc vốn (chuỗi vốn chạy lại) */
+  /** so dong is dan lai moc von (chuoi von chay lai) */
   capitalRefixed: number;
-  /** vốn cuối chuỗi sau repair */
+  /** von cuoi chuoi after repair */
   finalCapital: number | null;
-  /** book có >1 lệnh mở — lệnh MỞ bị bỏ qua (không dán lại capitalBefore):
-   *  chuỗi vốn chỉ biết mốc tại thời điểm createdAt, ≥2 lệnh mở cùng kẹp
-   *  giữa hai lần close thì không có cách gán đúng cho cả hai — re-anchor
-   *  loại này sẽ làm méo margin/stake% đang chạy (guard V3). */
+  /** book has >1 trade open — trade MO is skip (not dan lai capitalBefore):
+   *  chuoi von only biet moc tai thoi diem createdAt, ≥2 trade open same kep
+   *  between hai lan close then not has cach gan correct cho ca hai — re-anchor
+   *  loai this will lam meo margin/stake% in progress chay (guard V3). */
   opensSkipped: number;
 }
 
 /**
- * Lập kế hoạch sửa toàn book — 0.3.55 RE-ANCHOR theo bất biến CAPITAL-AT-OPEN.
+ * Lap ke hoach sua toan book — 0.3.55 RE-ANCHOR theo bat bien CAPITAL-AT-OPEN.
  *
- * Bản ≤0.3.54 nối chuỗi TUẦN TỰ theo createdAt (cb kế thừa ca lệnh trước) —
- * đúng cho book tuần tự thuần, nhưng SAI bản chất cho book chồng vị thế (nhiều
- * lệnh chạy song song): cb của một lệnh là VỐN TẠI THỜI ĐIỂM MỞ (= base + Σ
- * pnl đã chốt trước lúc mở), không phải ca của lệnh close liền trước trong
- * thứ tự createdAt. Chạy repair cũ trên book chồng vị thế là dán sai cb cả hai
- * chiều + ghi lại delta sai — equity vẫn tự hợp lệ (ΣΔ không mất) nhưng từng mốc
- * vốn méo, audit báo "đứt" ồ ạt (46 dòng trên book B thật).
+ * Ban ≤0.3.54 noi chuoi TUAN TU theo createdAt (cb ke thua ca trade before) —
+ * correct cho book tuan tu thuan, but SAI ban chat cho book chong vi the (many
+ * trade chay song song): cb of mot trade is VON TAI THOI DIEM MO (= base + Σ
+ * pnl already chot before luc open), not must ca of trade close lien before in
+ * thu tu createdAt. Chay repair old above book chong vi the is dan wrong cb ca hai
+ * chieu + write lai delta wrong — equity still tu hop le (ΣΔ not mat) but tung moc
+ * von meo, audit bao "dut" o at (46 dong above book B that).
  *
- * Luật 0.3.55 (một nguồn với detector audit-capital-sync + engine ghi cb):
- *   • settle = lệnh đóng đủ dữ liệu, sắp theo thời điểm ĐÓNG (exitTime);
- *   • mốc neo = base ví (wallet-aware) > capitalBefore settle sớm nhất > 1000;
- *   • quét theo thời điểm MỞ tăng dần: cb = anchor + Σ delta các settle đã
- *     chốt với exitTime ≤ entryTime +2s (cửa book cùng tick đóng→mở);
- *   • delta = cb × stake% × ROI% (ROI chuẩn hiện hành), ca = cb + delta, bottom 0;
- *   • lệnh MỞ: chỉ dán cb khi book có ≤1 lệnh mở — ≥2 lệnh mở thì bỏ qua hết
- *     (guard V3, opensSkipped>0) để không méo margin/stake% đang chạy.
- * Chạy hai lần liền cho ra cùng kết quả (idempotent) — lần hai 0 cập nhật.
+ * Luat 0.3.55 (mot nguon voi detector audit-capital-sync + engine write cb):
+ *   • settle = closed trade du du lieu, sap theo thoi diem DONG (exitTime);
+ *   • moc neo = base vi (wallet-aware) > capitalBefore settle som most > 1000;
+ *   • quet theo thoi diem MO increase dan: cb = anchor + Σ delta cac settle already
+ *     chot voi exitTime ≤ entryTime +2s (cua book same tick close→open);
+ *   • delta = cb × stake% × ROI% (ROI chuan current hanh), ca = cb + delta, bottom 0;
+ *   • trade MO: only dan cb when book has ≤1 trade open — ≥2 trade open then skip het
+ *     (guard V3, opensSkipped>0) to not meo margin/stake% in progress chay.
+ * Chay hai lan lien cho exit same ket qua (idempotent) — lan hai 0 cap nhat.
  */
 export function repairBook(trades: AuditTradeRow[], base?: number): RepairPlan {
   const openCount = trades.filter((t) => t.status !== "closed").length;
@@ -247,10 +247,10 @@ export function repairBook(trades: AuditTradeRow[], base?: number): RepairPlan {
   const storedDelta = (t: AuditTradeRow): number | null =>
     t.capitalAfter != null && t.capitalBefore != null ? round2(t.capitalAfter - t.capitalBefore) : null;
 
-  // settle: mọi lệnh đóng đủ dữ liệu, sắp theo thời điểm ĐÓNG — trật tự tiền
-  // thật vào ví, KHÔNG phải createdAt (lệnh mở trước có thể đóng sau).
+  // settle: moi closed trade du du lieu, sap theo thoi diem DONG — trat tu tien
+  // that enter vi, KHONG must createdAt (trade open before has the close after).
   const settle = trades.filter(isSettle).sort((a, b) => tEx(a) - tEx(b));
-  // mốc neo: base ví (wallet-aware) > capitalBefore của settle sớm nhất > 1000
+  // moc neo: base vi (wallet-aware) > capitalBefore of settle som most > 1000
   const anchor =
     base != null && base > 0
       ? base
@@ -258,11 +258,11 @@ export function repairBook(trades: AuditTradeRow[], base?: number): RepairPlan {
         ? settle[0].capitalBefore ?? 1000
         : 1000;
 
-  // ROI chuẩn hiện hành của từng settle — cũng là ROI sẽ được ghi nếu lệch
+  // ROI chuan current hanh of tung settle — also is ROI will is write if lech
   const pnlOf = new Map<string, number>();
   for (const s of settle) pnlOf.set(s.id, expectedPnlPctOf(s) ?? s.pnlPct ?? 0);
 
-  const deltaAt = new Map<string, number>(); // delta chuẩn của settle đã quét
+  const deltaAt = new Map<string, number>(); // delta chuan of settle already quet
   const updates = new Map<string, RepairUpdate>();
   let sweep = 0;
   let pnlFixed = 0;
@@ -271,18 +271,18 @@ export function repairBook(trades: AuditTradeRow[], base?: number): RepairPlan {
 
   const chron = [...trades].sort((a, b) => tEn(a) - tEn(b));
   for (const t of chron) {
-    // nạp mọi settle đã CHỐT trước lúc MỞ lệnh này (+2s cho đóng/mở cùng tick)
+    // nap moi settle already CHOT before luc MO trade this (+2s cho close/open same tick)
     while (sweep < settle.length && tEx(settle[sweep]) <= tEn(t) + 2_000) {
       const s = settle[sweep];
-      if (s.id === t.id) break; // lệnh không tự chốt vào vốn lúc MỞ chính nó
+      if (s.id === t.id) break; // trade not tu chot enter von luc MO chinh no
       sweep += 1;
     }
     const u: RepairUpdate = { id: t.id };
     if (isSettle(t)) {
-      // M7 fix — KHÔNG còn viết capitalBefore/capitalAfter: chuỗi vốn đã chết
-      // sau migration single ledger, caller cũng bỏ 2 spread này. Repair chỉ
-      // ghi pnlPct + stakePct (hai thứ còn có nghĩa); capitalRefixed luôn 0 —
-      // toast/log không còn nói dối "đã dán lại N mốc vốn".
+      // M7 fix — KHONG con viet capitalBefore/capitalAfter: chuoi von already dead
+      // after migration single ledger, caller also skip 2 spread this. Repair only
+      // write pnlPct + stakePct (hai thu con has nghia); capitalRefixed luon 0 —
+      // toast/log not con noi doi "already dan lai N moc von".
       const pnl = pnlOf.get(t.id) ?? t.pnlPct ?? 0;
       if (Math.abs((t.pnlPct ?? 0) - pnl) > 0.005) {
         u.pnlPct = pnl;
@@ -290,14 +290,14 @@ export function repairBook(trades: AuditTradeRow[], base?: number): RepairPlan {
       }
       const stake = clampStake(t.stakePct ?? 10);
       if (stake !== (t.stakePct ?? 10)) u.stakePct = stake;
-      // delta báo cáo theo single ledger: stakeAmt × pnl/100 (chuỗi cb×stake×pnl
-      // chỉ đúng khi stake tính trên vốn-dòng — không còn đúng sau migration)
+      // delta bao cao theo single ledger: stakeAmt × pnl/100 (chuoi cb×stake×pnl
+      // only correct when stake compute above von-dong — not con correct after migration)
       const delta = round2(((t.stakeAmt ?? 0) * (pnl / 100)) * 100) / 100;
       deltaAt.set(t.id, delta);
       // finalCapital set after loop as wallet
     } else {
-      // lệnh MỞ (hoặc closed thiếu exitPrice): không có delta riêng — không ghi
-      // gì vào vốn (H8/M7). Vẫn kiểm stakePct lệch envelope để sửa.
+      // trade MO (or closed thieu exitPrice): not has delta rieng — not write
+      // gi enter von (H8/M7). Van kiem stakePct lech envelope to sua.
       const isOpen = t.status !== "closed";
       if (isOpen && openCount > 1) continue;
       const stake = clampStake(t.stakePct ?? 10);

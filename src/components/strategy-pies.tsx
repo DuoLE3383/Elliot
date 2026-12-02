@@ -7,9 +7,9 @@ import { PieChart } from "lucide-react";
 
 interface Props {
   lang: Lang;
-  /** 3 preset đã được server replay trên cùng nến (/api/view) — chỉ render */
+  /** 3 preset already is server replay above same klines (/api/view) — only render */
   pies: PieStat[];
-  /** số nến cửa book (server gửi kèm) */
+  /** so klines cua book (server gui kem) */
   n: number;
   leverage: number;
 }
@@ -81,11 +81,11 @@ function Donut({ slices, winRate, label, sub, subClass }: {
 }
 
 /**
- * Tiềm năng chiến lược — server replayed the paper engine on the CURRENT pair's
+ * Tiem nang chien luoc — server replayed the paper engine on the CURRENT pair's
  * klines under each strategy preset (user leverage kept) and split closed
  * trades into TP / SL / liquidation / reversal slices. Three donuts, one per
- * preset, let the user compare each strategy's win potential (0.2.35: tính ở
- * server qua /api/view — client chỉ vẽ).
+ * preset, let the user compare each strategy's win potential (0.2.35: compute o
+ * server qua /api/view — client only ve).
  */
 export function StrategyPies({ lang, pies, n, leverage }: Props) {
   const stats = pies;

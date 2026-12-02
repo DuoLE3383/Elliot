@@ -1,14 +1,14 @@
-// ─── /api/tune2 — "NÂNG CẤP CẤP 2": đề xuất RR + Quality floor cho 3 book ──────
-// GET              → đề xuất ĐÃ LƯU (db/tune2-proposal.json; lần đầu tự tính từ
-//                    số thật của cả ba book) + giá trị đang hiệu lực của các núm.
-//                    File có sẵn thì KHÔNG đụng DB — GET luôn nhẹ, không đốt DB
-//                    (bài học vụ integrity_check: poll không được quét DB).
-// POST refresh     → đo lại từ DB + sinh lại đề xuất (giữ trạng thái applied/
-//                    dismissed của cùng param), lưu file.
-// POST apply {book}→ ÁP các đề xuất pending của MỘT book: setOverride cho núm
+// ─── /api/tune2 — "NANG CAP CAP 2": de xuat RR + Quality floor cho 3 book ──────
+// GET              → de xuat DA LUU (db/tune2-proposal.json; lan dau tu compute tu
+//                    so that of ca ba book) + gia tri in progress hieu luc of cac num.
+//                    File has san then KHONG dung DB — GET luon nhe, not dot DB
+//                    (bai hoc vu integrity_check: poll not is quet DB).
+// POST refresh     → do lai tu DB + sinh lai de xuat (giu trang thai applied/
+//                    dismissed of same param), luu file.
+// POST apply {book}→ AP cac de xuat pending of MOT book: setOverride cho num
 //                    runtime (RR_TP_RATIO, VUL_*, WYC_*), syncEngine cho floor
-//                    book B (minScore/minAuc/minAcc); đánh dấu applied trong file.
-// POST dismiss {book} → bỏ qua các đề xuất pending của book đó (giữ file để xem lại).
+//                    book B (minScore/minAuc/minAcc); danh dau applied in file.
+// POST dismiss {book} → skip cac de xuat pending of book that (giu file to xem lai).
 
 import { NextResponse } from "next/server";
 import {
@@ -27,9 +27,9 @@ export const dynamic = "force-dynamic";
 
 const asBook = (v: unknown): BookId | null => (v === "a" || v === "b" || v === "c" ? v : null);
 
-/** Áp MỘT item. Trả về cfg patch book B (nếu có) để client đồng bộ localStorage. */
+/** Ap MOT item. Tra ve cfg patch book B (if has) to client dong bo localStorage. */
 function applyItem(item: Tune2Item): Record<string, number> {
-  // floor book B — sống trong cfg engine, KHÔNG phải param override
+  // floor book B — live in cfg engine, KHONG must param override
   if (item.book === "b" && item.kind === "floor") {
     const cfg: Record<string, number> = {};
     if (item.param === "minScore" && item.to !== item.from) cfg.minScore = item.to;
@@ -39,7 +39,7 @@ function applyItem(item: Tune2Item): Record<string, number> {
     if (Object.keys(cfg).length > 0) syncEngine({ cfg });
     return cfg;
   }
-  // mọi núm còn lại là param runtime (pval) — setOverride validates qua EDITABLE
+  // moi num con lai is param runtime (pval) — setOverride validates qua EDITABLE
   if (item.to !== item.from) setOverride(item.param, item.to);
   for (const e of item.extras) {
     if (e.to !== e.from) setOverride(e.param, e.to);
@@ -71,8 +71,8 @@ export async function POST(req: Request) {
     if (body.action === "refresh") {
       const prev = loadTune2File();
       const next = await computeTune2File();
-      // giữ trạng thái applied/dismissed của CÙNG (book, kind, param) — đề xuất
-      // cũ user đã áp/đã bỏ qua không bật lại thành pending vô explan
+      // giu trang thai applied/dismissed of CUNG (book, kind, param) — de xuat
+      // old user already ap/already skip not bat lai thanh pending vo explan
       if (prev) {
         const old = new Map(prev.items.filter((i) => i.status !== "pending").map((i) => [`${i.book}:${i.kind}:${i.param}`, i] as const));
         for (const item of next.items) {

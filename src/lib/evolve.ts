@@ -1,24 +1,24 @@
-// ─── EVOLVE — vòng "tự tiến hoá" chiến lược vào lệnh (0.2.54) ────────────────
+// ─── EVOLVE — vong "tu tien hoa" chien luoc enter trade (0.2.54) ────────────────
 //
-// Yêu cầu đặt ra: app TỰ tìm phương pháp vào lệnh tốt nhất → tự đo hiệu quả →
-// tự chỉnh/nâng cấp liên tục, thay vì phụ thuộc một công thức/chỉ báo cố định.
-// Xây trên nền đã có (không phát minh lại):
-//   • Strategy Lab (strategy-lab.ts): sinh ứng viên quanh cfg hiện tại + TỪ
-//     feature importance của champion XGBoost (34 yếu tố đang train — dữ liệu
-//     app đang tích hợp), backtest ĐÚNG thuật toán engine trên nến thật.
-//   • LLM proposer (llm.ts llmPropose): đọc bối cảnh tích hợp (metrics ứng
-//     viên, importance, các vòng thử trước, lệnh giấy gần nhất) → đề xuất
-//     THÊM 1 ứng viên ngoài lưới. LLM chết → vòng vẫn chạy (fail-open).
-//   • AutoTrade DB: lệnh giấy ĐÃ ĐÓNG — căn cứ đo hiệu quả THẬT sau khi áp.
+// Yeu cau dat exit: app TU tim phuong phap enter trade tot most → tu do hieu qua →
+// tu chinh/nang cap lien tuc, thay because phu thuoc mot cong thuc/only bao co dinh.
+// Xay above nen already has (not phat minh lai):
+//   • Strategy Lab (strategy-lab.ts): sinh ung vien quanh cfg current + TU
+//     feature importance of champion XGBoost (34 yeu to in progress train — du lieu
+//     app in progress tich hop), backtest DUNG thuat toan engine above klines that.
+//   • LLM proposer (llm.ts llmPropose): read boi canh tich hop (metrics ung
+//     vien, importance, cac vong thu before, trade giay gan most) → de xuat
+//     THEM 1 ung vien outside luoi. LLM dead → vong still chay (fail-open).
+//   • AutoTrade DB: trade giay DA DONG — can cu do hieu qua THAT after when ap.
 //
-// Một vòng (evolveRound): chọn combo đại diện → refresh lab → (tuỳ chọn) thêm
-// ứng viên LLM → chấm → nếu có ứng viên vượt mốc (expectancy + biên, DD không
-// sâu hơn hệ số cho phép, đủ số lệnh tối thiểu) thì ÁP vào settings engine →
-// ghi EvolveLog + tin Telegram. Sau khi áp, evolveWatch theo dõi n lệnh đóng
-// kế tiếp: tệ hơn mốc → TỰ HOÀN TÁC cfg cũ; qua được → ghi "confirm".
+// Mot vong (evolveRound): chon combo dai dien → refresh lab → (tuy chon) them
+// ung vien LLM → cham → if has ung vien exceed moc (expectancy + bien, DD not
+// sau hon he so cho phep, du so trade toi thieu) then AP enter settings engine →
+// write EvolveLog + tin Telegram. Sau when ap, evolveWatch theo doi n closed trade
+// ke tiep: te hon moc → TU HOAN TAC cfg old; qua is → write "confirm".
 //
-// Nhịp: 1 vòng/6h + theo dõi/30 phút (engine.ts đặt lịch). Vòng không import
-// engine.ts (tránh vòng lặp như strategy-lab) — engine truyền bridge vào.
+// Nhip: 1 vong/6h + theo doi/30 phut (engine.ts dat lich). Vong not import
+// engine.ts (tranh vong lap nhu strategy-lab) — engine truyen bridge enter.
 
 import { db } from "./db";
 import { fetchKlinesDirectResolved } from "./klines-direct";
@@ -32,15 +32,15 @@ import {
 } from "./strategy-lab";
 import type { EngineSettings } from "./types";
 
-// ─── Tuỳ chỉnh bằng env (đọc lúc gọi — đổi xong cần pm2 restart --update-env) ─
-// EVOLVE_ON=1            bật vòng (mặc định 1) — 0 để tắt hoàn toàn
-// EVOLVE_ROUND_MIN=240   chu kỳ vòng (phút) - 4h
-// EVOLVE_COOLDOWN_H=24   nghỉ tối thiểu giữa 2 lần ÁP (giờ)
-// EVOLVE_MIN_TRADES=10   ứng viên phải có ≥ n lệnh backtest mới đủ điều kiện (code default 10, comment cũ ghi 12 là sai)
-// EVOLVE_WATCH_N=15      số lệnh giấy đóng để chấm kết thúc theo dõi
-// EVOLVE_MARGIN=0.1      biên expectancy%/lệnh phải vượt mốc
-// EVOLVE_DD_FACTOR=1.5   DD ứng viên không sâu hơn 1.5× DD mốc
-// EVOLVE_LLM=1           bật lane đề xuất LLM (mặc định 1)
+// ─── Tuy chinh bang env (read luc goi — change xong need pm2 restart --update-env) ─
+// EVOLVE_ON=1            bat vong (mac dinh 1) — 0 to tat hoan toan
+// EVOLVE_ROUND_MIN=240   chu ky vong (phut) - 4h
+// EVOLVE_COOLDOWN_H=24   nghi toi thieu between 2 lan AP (gio)
+// EVOLVE_MIN_TRADES=10   ung vien must has ≥ n trade backtest new du dieu kien (code default 10, comment old write 12 is wrong)
+// EVOLVE_WATCH_N=15      so trade giay close to cham ket thuc theo doi
+// EVOLVE_MARGIN=0.1      bien expectancy%/trade must exceed moc
+// EVOLVE_DD_FACTOR=1.5   DD ung vien not sau hon 1.5× DD moc
+// EVOLVE_LLM=1           bat lane de xuat LLM (mac dinh 1)
 const envNum = (k: string, d: number): number => {
   const v = Number(process.env[k]);
   return Number.isFinite(v) && v > 0 ? v : d;
@@ -58,7 +58,7 @@ const DD_FACTOR = () => envNum("EVOLVE_DD_FACTOR", 1.5);
 
 export type EvolveDecision = "promote" | "keep" | "confirm" | "revert" | "error";
 
-/** Kết quả một vòng/quét theo dõi — trả cho API + log. */
+/** Ket qua mot vong/quet theo doi — tra cho API + log. */
 export interface EvolveOutcome {
   decision: EvolveDecision;
   combo: string;
@@ -66,21 +66,21 @@ export interface EvolveOutcome {
 }
 
 /**
- * Bridge engine → evolve. Engine giữ state (settings/persist/TG/LLM endpoint)
- * nên mọi đụng chạm state đi qua đây — evolve thuần dữ liệu + DB.
+ * Bridge engine → evolve. Engine giu state (settings/persist/TG/LLM endpoint)
+ * should moi dung cham state di qua here — evolve thuan du lieu + DB.
  */
 export interface EvolveBridge {
-  /** settings engine đang chạy (baseline) */
+  /** settings engine in progress chay (baseline) */
   settings(): EngineSettings;
-  /** pairs + runTf của engine — không gian chọn combo đại diện */
+  /** pairs + runTf of engine — not gian chon combo dai dien */
   universe(): { pairs: string[]; runTf: string[] };
-  /** vá settings engine bằng LabConfig thắng cuộc + persist */
+  /** va settings engine bang LabConfig win cuoc + persist */
   applyLab(cfg: LabConfig): void;
-  /** lệnh giấy đã đóng từ `at` — n + expectancy% (mean pnlPct) */
+  /** trade giay already close tu `at` — n + expectancy% (mean pnlPct) */
   closedSince(at: Date): Promise<{ n: number; expectancy: number }>;
-  /** endpoint LLM đã resolve (env thắng → cfg engine) + timeout ms */
+  /** endpoint LLM already resolve (env win → cfg engine) + timeout ms */
   llmEndpoint(): { url: string; model: string; timeoutMs: number };
-  /** tin Telegram (HTML) — engine tự kiểm tgReady */
+  /** tin Telegram (HTML) — engine tu kiem tgReady */
   tg(html: string): void;
   log(msg: string): void;
 }
@@ -124,7 +124,7 @@ const mLine = (m: LabMetrics | null): string =>
     ? `${m.trades} trades · expectancy ${r3(m.expectancy)}% per trade · win rate ${r1(m.winRate)}% · drawdown ${r2(m.maxDd)}%`
     : "—";
 
-/** Kẹp LLM proposal về vùng an toàn — ngưỡng khớp chính prompt trong llm.ts. */
+/** Kep LLM proposal ve vung an toan — nguong khop chinh prompt in llm.ts. */
 function clampProposal(
   p: { name: string; hypothesis: string; slPct: number; tpPct: number; atrKey: number; atrPeriod: number; smaFilter: boolean; smaPeriod: number },
 ): LabConfig {
@@ -162,7 +162,7 @@ async function logRow(
   });
 }
 
-/** promote gần nhất còn "hiệu lực" (chưa có confirm/revert sau nó). */
+/** promote gan most con "hieu luc" (not yet has confirm/revert after no). */
 export async function activePromotion(): Promise<{
   id: string;
   at: Date;
@@ -208,11 +208,11 @@ export async function activePromotion(): Promise<{
   };
 }
 
-// ─── Chọn combo đại diện ──────────────────────────────────────────────────────
+// ─── Chon combo dai dien ──────────────────────────────────────────────────────
 
-/** Combo có champion XGBoost tốt nhất (AUC) trong pairs × runTf của engine —
- *  fallback BTCUSDT 15m. Đây là combo mà quyết định SL/TP/UT/SMA ảnh hưởng
- *  rõ nhất, nên dùng nó làm sân backtest chung. */
+/** Combo has champion XGBoost tot most (AUC) in pairs × runTf of engine —
+ *  fallback BTCUSDT 15m. Day is combo that quyet dinh SL/TP/UT/SMA anh huong
+ *  ro most, should dung no lam san backtest chung. */
 async function wrongDirGlobal(): Promise<{ nSL: number; nWrong: number; nMid: number; nMaeThieu: number; nUnmeasured: number; nWinSkipped: number; rate: number; lossOnly: boolean; byRegime: Array<{ regime: string; nSL: number; nWrong: number; rate: number }> }> {
   const rows = await db.autoTrade.findMany({
     where: { status: "closed", exitKind: "sl", autopsy: { not: null } },
@@ -222,7 +222,7 @@ async function wrongDirGlobal(): Promise<{ nSL: number; nWrong: number; nMid: nu
   let nSL = 0, nWrong = 0, nMid = 0, nMaeThieu = 0, nUnmeasured = 0, nWinSkipped = 0;
   const byRegime = new Map<string, { nSL: number; nWrong: number }>();
   for (const r of rows) {
-    // LOSS-only: WIN (pnl>0, vd trail chốt lời nhưng exitKind=sl) -> winners_watch, KHONG tinh vao wrongDir
+    // LOSS-only: WIN (pnl>0, vd trail chot loi but exitKind=sl) -> winners_watch, KHONG tinh vao wrongDir
     if ((r as any).pnlPct != null && (r as any).pnlPct > 0) { nWinSkipped += 1; continue; }
     let ev: { mfePct?: number; maePct?: number; covered?: boolean; candles?: number; regime?: string } = {};
     try { ev = (JSON.parse(r.autopsy ?? "") as { ev?: typeof ev }).ev ?? {}; } catch { nUnmeasured += 1; continue; }
@@ -265,12 +265,12 @@ async function pickCombo(bridge: EvolveBridge): Promise<{ sym: string; itv: stri
     const arr = [...best.values()].sort((a, b) => b.auc - a.auc);
     if (arr[0]) return { sym: arr[0].sym, itv: arr[0].itv };
   } catch {
-    /* DB lỗi → fallback */
+    /* DB error → fallback */
   }
   return { sym: "BTCUSDT", itv: "15m" };
 }
 
-// ─── Một vòng tiến hoá ────────────────────────────────────────────────────────
+// ─── Mot vong tien hoa ────────────────────────────────────────────────────────
 
 
 // --- Audit previous decision: backtest cfgBefore vs cfgAfter on candles after decision ---
@@ -312,7 +312,7 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
     if (!evolveOn()) return { decision: "keep", combo: "—", note: "EVOLVE_ON=0 — evolution loop is disabled." };
     await auditPreviousDecision(bridge);
 
-    // 0 · cooldown giữa các lần ÁP — chống đun vỉ tham số
+    // 0 · cooldown between cac lan AP — chong dun vi tham so
     const lastPromote = await activePromotion();
     const lastAction = await db.evolveLog.findFirst({
       where: { decision: { in: ["promote", "revert"] } },
@@ -326,18 +326,18 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
       }
     }
 
-    // 1 · combo đại diện + klines (1 lần fetch, dùng chung mọi backtest)
+    // 1 · combo dai dien + klines (1 lan fetch, dung chung moi backtest)
     const combo = await pickCombo(bridge);
     const wrongG = await wrongDirGlobal().catch(() => null);
     const KLINE_LIMIT_EVOLVE = 500;
     const { klines } = await fetchKlinesDirectResolved(combo.sym, combo.itv, KLINE_LIMIT_EVOLVE);
 
-    // 2 · refresh lab — ứng viên mới từ grid + feature importance champion
+    // 2 · refresh lab — ung vien new tu grid + feature importance champion
     const before = labOf(bridge.settings());
     const beforeKey = configKey(before);
     await runStrategyLab(combo.sym, combo.itv, { klines, base: before });
 
-    // 3 · nạp lại bảng ứng viên vừa ghi
+    // 3 · nap lai bang ung vien vua write
     const since = new Date(Date.now() - 10 * 60_000);
     const raws = await db.strategyVariant.findMany({
       where: { symbol: combo.sym, interval: combo.itv, createdAt: { gte: since } },
@@ -350,7 +350,7 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
       try {
         config = JSON.parse(r.config) as LabConfig;
       } catch {
-        /* giữ baseline */
+        /* giu baseline */
       }
       if (r.metrics) {
         try {
@@ -364,7 +364,7 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
     const baselineRow = rows.find((r) => r.baseline) ?? null;
     const baseMetrics = baselineRow?.metrics ?? null;
 
-    // 4 · lane LLM (fail-open): đề xuất thêm ứng viên ngoài lưới, backtest như mọi ứng viên
+    // 4 · lane LLM (fail-open): de xuat them ung vien outside luoi, backtest nhu moi ung vien
     let llmNote = "";
     if (llmLaneOn()) {
       try {
@@ -399,7 +399,7 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
               .slice(0, 12)
               .map((x) => ({ name: x.name as string, gain: Math.round((x.gain as number) * 1000) / 1000 }));
           } catch {
-            /* importance hỏng → bỏ qua */
+            /* importance hong → skip */
           }
         }
         const ctx = JSON.stringify({
@@ -448,7 +448,7 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
       }
     }
 
-    // 5 · chấm + quyết định
+    // 5 · cham + quyet dinh
     const eligible = rows.filter((r) => !r.baseline && r.metrics && r.metrics.trades >= MIN_TRADES());
     // Guardrail v2: live chua du mau -> keep, khong promote
     const live = await bridge.closedSince(new Date(Date.now() - 30 * 24 * 3600_000)).catch(() => ({ n: 0, expectancy: 0 }));
@@ -465,13 +465,13 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
     const passApplied = !!best && !best.applied;
 
     if (best && baseMetrics && passMargin && passDd && passDiff && passApplied) {
-      // ÁP — quyền quyết định thuộc backtest trên nến thật, LLM/grid chỉ là người đề xuất
+      // AP — quyen quyet dinh thuoc backtest above klines that, LLM/grid only is nguoi de xuat
       bridge.applyLab(best.config);
       if (best.id) {
         try {
           await db.strategyVariant.update({ where: { id: best.id }, data: { applied: true, appliedAt: new Date() } });
         } catch {
-          /* đánh dấu là mốc kiểm toán — lỗi không ảnh hưởng việc áp cfg */
+          /* danh dau is moc kiem toan — error not anh huong viec ap cfg */
         }
       }
       const detail =
@@ -488,7 +488,7 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
       return { decision: "promote", combo: comboTag(combo), note: `${best.name} — ${detail}` };
     }
 
-    // Không đủ biên → ghi nhận để vòng sau học (LLM đọc recent_evolution)
+    // Not du bien → write nhan to vong after hoc (LLM read recent_evolution)
     const why = !best
       ? "no candidate reached the minimum trade count"
       : !passExp
@@ -509,13 +509,13 @@ export async function evolveRound(bridge: EvolveBridge): Promise<EvolveOutcome> 
     try {
       await logRow("—", "error", "", msg.slice(0, 400), null, null, null);
     } catch {
-      /* log lỗi cũng lỗi → bỏ qua */
+      /* log error also error → skip */
     }
     return { decision: "error", combo: "—", note: msg };
   }
 }
 
-// ─── Theo dõi sau khi áp — tự hoàn tác nếu tệ hơn mốc ─────────────────────────
+// ─── Theo doi after when ap — tu hoan tac if te hon moc ─────────────────────────
 
 export async function evolveWatch(bridge: EvolveBridge): Promise<EvolveOutcome> {
   try {
@@ -524,9 +524,9 @@ export async function evolveWatch(bridge: EvolveBridge): Promise<EvolveOutcome> 
     const w = await bridge.closedSince(active.at);
     if (w.n < WATCH_N()) return { decision: "keep", combo: active.combo, note: `Monitoring ${w.n}/${WATCH_N()} trades.` };
     const baseExp = active.metrics?.base?.expectancy ?? 0;
-    const eps = 0.1; // biên nhiễu — không hoàn tác vì khác nhau trong 0.1%/lệnh
+    const eps = 0.1; // bien nhieu — not hoan tac because different nhau in 0.1%/trade
     if (w.expectancy <= baseExp - eps) {
-      // TỰ HOÀN TÁC — cfg về như trước khi áp
+      // TU HOAN TAC — cfg ve nhu before when ap
       if (active.cfgBefore) bridge.applyLab(active.cfgBefore);
       const detail = `Monitoring complete: ${w.n} live trades, expectancy ${r3(w.expectancy)}% per trade — below the backtest baseline ${r3(baseExp)}; reverted to <code>${active.cfgBefore ? cfgShort(active.cfgBefore) : "—"}</code>.`;
       await logRow(active.combo, "revert", active.name, detail, active.cfgAfter, active.cfgBefore, { watch: w });
@@ -548,7 +548,7 @@ export async function evolveWatch(bridge: EvolveBridge): Promise<EvolveOutcome> 
   }
 }
 
-// ─── Thông tin cho API/UI ─────────────────────────────────────────────────────
+// ─── Thong tin cho API/UI ─────────────────────────────────────────────────────
 
 export interface EvolveInfo {
   on: boolean;

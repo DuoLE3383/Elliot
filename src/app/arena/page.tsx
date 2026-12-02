@@ -1,10 +1,10 @@
-// ─── /arena — SO SÁNH BỐN CHIẾN LƯỢC A/B/C/D (0.2.97) + trạng thái book LIVE ───
-// Server component đọc thẳng arenaSnapshot() (không cần client JS).
-//   A = Vulcan/Donchian (15m, lev 5) · B = Elliott XGB (đa khung) ·
-//   C = Wyckoff gốc 5 lớp (nến ngày, lev 1, long-only) ·
-//   D = Liquid (Wyckoff distribution SHORT) · Live = mirror thật
-//   của B khi LIVE bật. Bốn book dry-run cùng vốn xuất phát từ ví reset nên so
-//   trực tiếp được; live vốn là balance Binance thật.
+// ─── /arena — SO SANH BON CHIEN LUOC A/B/C/D (0.2.97) + trang thai book LIVE ───
+// Server component read thang arenaSnapshot() (not need client JS).
+//   A = Vulcan/Donchian (15m, lev 5) · B = Elliott XGB (da khung) ·
+//   C = Wyckoff goc 5 lop (klines ngay, lev 1, long-only) ·
+//   D = Liquid (Wyckoff distribution SHORT) · Live = mirror that
+//   of B when LIVE bat. Bon book dry-run same von xuat phat tu vi reset should so
+//   truc tiep is; live von is balance Binance that.
 
 import { arenaSnapshot, type ArenaSnapshot } from "@/lib/arena";
 import { AppHeader } from "@/components/app-header";
@@ -50,14 +50,14 @@ function StatCard({ title, sub, s, accent }: { title: string; sub: string; s: Ar
   );
 }
 
-function EquityChart({ aEquity, bEquity, cEquity, dEquity }: { aEquity: ArenaSnapshot["aEquity"]; bEquity: ArenaSnapshot["bEquity"]; cEquity: ArenaSnapshot["cEquity"]; dEquity: ArenaSnapshot["dEquity"] }) { // D — Liquid: line đã vẽ sẵn, thêm legend bên dưới
+function EquityChart({ aEquity, bEquity, cEquity, dEquity }: { aEquity: ArenaSnapshot["aEquity"]; bEquity: ArenaSnapshot["bEquity"]; cEquity: ArenaSnapshot["cEquity"]; dEquity: ArenaSnapshot["dEquity"] }) { // D — Liquid: line already ve san, them legend ben below
   const all = [...aEquity.map((p) => p.capital), ...bEquity.map((p) => p.capital), ...cEquity.map((p) => p.capital), ...dEquity.map((p) => p.capital)];
   if (all.length < 2) {
     return <div className="p-6 text-center text-sm text-white/40">Not enough closed trades to draw the equity curve — books are still accumulating.</div>;
   }
   const trueMin = Math.min(...all);
   const trueMax = Math.max(...all);
-  // SET CỨNG: Y-domain = [base*0.90 (-10%), base*1.50 (+50%)] — không auto-scale theo trade
+  // SET CUNG: Y-domain = [base*0.90 (-10%), base*1.50 (+50%)] — not auto-scale theo trade
   const base = aEquity[0]?.capital ?? bEquity[0]?.capital ?? cEquity[0]?.capital ?? dEquity[0]?.capital ?? 1000;
   const min = base * 0.90;
   const max = base * 1.50;
@@ -108,7 +108,7 @@ export default async function ArenaPage() {
   }
   return (
     <>
-      {/* nav dùng chung 5 trang — arena là server component, AppHeader là client */}
+      {/* nav dung chung 5 trang — arena is server component, AppHeader is client */}
       <AppHeader />
       <main className="mx-auto max-w-5xl space-y-4 p-4">
       <div>

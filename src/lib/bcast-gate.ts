@@ -1,11 +1,11 @@
-// ─── Bcast gate — MỘT thuật toán chấm chất lượng dùng chung ──────────────────
-// "phải dùng chung thuật toán và chung 1 database tại backend chứ!!"
+// ─── Bcast gate — MOT thuat toan cham chat luong dung chung ──────────────────
+// "must dung chung thuat toan and chung 1 database tai backend chu!!"
 //
-// Trước đây panel hiển thị mọi combo quét còn Telegram tự chấm theo cổng riêng
-// → hai bên nói hai thứ tiếng. Giờ đây mọi combo quét đều được chấm ĐÚNG MỘT
-// LẦN bằng gateRow() dưới đây — phán quyết upsert vào bảng BcastVerdict của
-// custom.db; Telegram chỉ đăng combo "pass", panel đọc cùng bảng đó qua
-// GET /api/engine → "bcast". Không thể lệch nhau vì không có thuật toán thứ hai.
+// Previous here panel hien thi moi combo quet con Telegram tu cham theo cong rieng
+// → hai ben noi hai thu tieng. Gio here moi combo quet deu is cham DUNG MOT
+// LAN bang gateRow() below here — phan quyet upsert enter bang BcastVerdict of
+// custom.db; Telegram only dang combo "pass", panel read same bang that qua
+// GET /api/engine → "bcast". Not the lech nhau because not has thuat toan thu hai.
 
 import type { ScanRow } from "./autotrade";
 import {
@@ -20,9 +20,9 @@ import {
   pval,
 } from "./params";
 
-// ── Tham số config của gate sống ở ./params — MỘT nguồn định nghĩa; re-export
-// để scan-broadcast/test import từ đây không đổi path (re-export không tạo
-// bản sao nên vẫn là một nguồn).
+// ── Tham so config of gate live o ./params — MOT nguon dinh nghia; re-export
+// to scan-broadcast/test import tu here not change path (re-export not tao
+// ban why should still is mot nguon).
 export {
   BCAST_ACC_MIN,
   BCAST_AUC_MIN,
@@ -35,7 +35,7 @@ export {
   PRESSURE_FLOOR_LONG,
 } from "./params";
 
-/** Bộ ba setpoint chung (engine truyền từ cfg — panel chỉnh một chỗ) */
+/** Bo ba setpoint chung (engine truyen tu cfg — panel chinh mot cho) */
 export interface QualSp {
   score: number;
   auc: number;
@@ -50,14 +50,14 @@ export function bcastRepeatLeftMs(lastMs: number | undefined, now = Date.now()):
 
 export interface GateCtx {
   now: number;
-  /** symbol → epoch-ms lần broadcast cuối (state scan-bcast.json) */
+  /** symbol → epoch-ms lan broadcast cuoi (state scan-bcast.json) */
   lastB: Record<string, number>;
-  /** top-N universe 8h — ngoài tập này là loại */
+  /** top-N universe 8h — outside tap this is loai */
   uniSyms?: Set<string>;
-  /** quoteVolume 24h từ ticker (khi có — pre-filter trước khi trả tiền fetch kline) */
+  /** quoteVolume 24h tu ticker (when has — pre-filter before when tra tien fetch kline) */
   tickerVol?: number;
-  /** ngưỡng chất lượng chung từ cfg — KHÔNG truyền → dùng BCAST_* mặc định.
-   *  Cùng bộ ba này còn được isTradeable() dùng lúc mở lệnh/bù DCA. */
+  /** nguong chat luong chung tu cfg — KHONG truyen → dung BCAST_* mac dinh.
+   *  Cung bo ba this con is isTradeable() dung luc open trade/bu DCA. */
   sp?: QualSp;
 }
 
@@ -68,10 +68,10 @@ export interface GateVerdict {
 }
 
 /**
- * Cổng DUY NHẤT cho broadcast. Thứ tự kiểm tra từ rẻ tới đắt:
- * universe → AUC → ACC → điểm → PL1 → volume → cooldown.
- * (Coherence EMA/MACD/áp lực nằm ở bước enrich có kline — passesCoherence()
- * cũng nằm trong module này nên vẫn là một nguồn.)
+ * Cong DUY NHAT cho broadcast. Thu tu check tu re toi dat:
+ * universe → AUC → ACC → diem → PL1 → volume → cooldown.
+ * (Coherence EMA/MACD/ap luc nam o buoc enrich has kline — passesCoherence()
+ * also nam in module this should still is mot nguon.)
  */
 export function gateRow(r: ScanRow, ctx: GateCtx): GateVerdict {
   const sp = ctx.sp ?? { score: pval("BCAST_SCORE_MIN", BCAST_SCORE_MIN), auc: pval("BCAST_AUC_MIN", BCAST_AUC_MIN), acc: pval("BCAST_ACC_MIN", BCAST_ACC_MIN) };
@@ -101,15 +101,15 @@ export interface CoherenceInput {
 }
 
 /**
- * Bộ lọc tín hiệu tự mâu thuẫn — trả về lý do loại, hoặc null khi đạt.
+ * Bo loc tin hieu tu mau thuan — tra ve ly do loai, or null when reach.
  *
- * 1) "Kéo dao rơi": BUY khi EMA stack downtrend MẠNH (9<21<50), hay SELL khi
- *    uptrend MẠNH — lệnh đâm thẳng vào trend đã thiết lập. Model có thể tìm
- *    edge mean-reversion, nhưng broadcast cho người đọc thì message khoe
- *    "Downtrend mạnh" cạnh gợi ý BUY chỉ đáng mất niềm tin (PEPE 15m 4:11,
- *    PEPE 1h 4:21 — hai chiều ngược nhau trong 10 phút).
- * 2) Áp lực mua bán nghịch cực đoan: BUY khi taker-bản chiếm ≥58% (pressure
- *    ≤42%) hay SELL khi taker-mua chiếm ≥58% — phe kia đang áp đảo hoàn toàn.
+ * 1) "Keo dao roi": BUY when EMA stack downtrend MANH (9<21<50), hay SELL when
+ *    uptrend MANH — trade dam thang enter trend already thiet lap. Model has the tim
+ *    edge mean-reversion, but broadcast cho nguoi read then message khoe
+ *    "Downtrend manh" canh goi y BUY only dang mat niem tin (PEPE 15m 4:11,
+ *    PEPE 1h 4:21 — hai chieu nguoc nhau in 10 phut).
+ * 2) Ap luc mua ban nghich cuc doan: BUY when taker-ban chiem ≥58% (pressure
+ *    ≤42%) hay SELL when taker-mua chiem ≥58% — phe that in progress ap dao hoan toan.
  */
 export function passesCoherence(i: CoherenceInput): string | null {
   const floorL = pval("PRESSURE_FLOOR_LONG", PRESSURE_FLOOR_LONG);

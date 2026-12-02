@@ -110,12 +110,12 @@ export function effectiveApiBase(): { base: string; source: "env" | "store" | "d
   return { base: TG_API_BASE_DEFAULT, source: "default" };
 }
 
-// Hint MỘT LẦN mỗi boot khi đường mạng tới api.telegram.org chết hẳn (ETIMEDOUT/
-// ENETUNREACH — pm2 log 01/11): chỉ ra ngay giải pháp đã có sẵn trong repo thay
-// vì để user đoán. Không lặp để không spam log mỗi tick phiên.
+// Hint MOT LAN each boot when duong mang toi api.telegram.org dead han (ETIMEDOUT/
+// ENETUNREACH — pm2 log 01/11): only exit ngay giai phap already has san in repo thay
+// because to user doan. Not lap to not spam log each tick phien.
 let tgProxyHinted = false;
 function hintTgProxyOnce(base: string, detail: string): void {
-  if (tgProxyHinted || base !== TG_API_BASE_DEFAULT) return; // env proxy tự lo
+  if (tgProxyHinted || base !== TG_API_BASE_DEFAULT) return; // env proxy tu lo
   tgProxyHinted = true;
   console.error(
     `[telegram] VPS cannot reach api.telegram.org (${detail}). Diagnose: curl -m 8 https://api.telegram.org/ from VPS. If it fails → deploy Worker proxy (deploy/tg-proxy-worker.js) then set TELEGRAM_API_BASE=https://<worker>.workers.dev in .env — see DEPLOY.md §6b.`,
@@ -194,8 +194,8 @@ export async function tgApi(
       const json = (await res.json().catch(() => null)) as TgApiJson | null;
       if (res.ok && json?.ok === true) return { json, status: res.status };
       if (TG_RETRIABLE.has(res.status) && i < attempts) {
-        const ra = json?.parameters?.retry_after; // 429: Telegram's own hint
-        const wait = typeof ra === "number" && ra > 0 ? Math.min(ra * 1000, 5000) : 600 * 3 ** (i - 1);
+        const exit = json?.parameters?.retry_after; // 429: Telegram's own hint
+        const wait = typeof exit === "number" && exit > 0 ? Math.min(exit * 1000, 5000) : 600 * 3 ** (i - 1);
         await sleep(wait);
         continue;
       }
@@ -237,7 +237,7 @@ const TG_TAG_RULES: Array<[RegExp, string]> = [
   [/Complete Trainer/, "#TRAINER"],
   [/VETO/i, "#VETO"],
 ];
-// Gắn hashtag vào DÒNG TIÊU ĐỀ (dòng đầu). Idempotent nhờ marker #ELLIOTT.
+// Gan hashtag enter DONG TIEU DE (dong dau). Idempotent nho marker #ELLIOTT.
 function withHashtags(text: string): string {
   const nl = text.indexOf("\n");
   const head = nl === -1 ? text : text.slice(0, nl);

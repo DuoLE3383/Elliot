@@ -170,7 +170,7 @@ export async function fetchChampionRun(symbol: string, interval: string): Promis
 }
 
 /**
- * "Chọn bản tốt nhất" — the server picks the combo's best-ever suggestion
+ * "Chon ban tot most" — the server picks the combo's best-ever suggestion
  * (auc → acc → newest), marks it applied and returns it; the caller loads its
  * SL/TP/ATR settings into the strategy. null = the combo has no suggestion yet.
  */
@@ -218,7 +218,7 @@ export async function resolveBatch(prices: Record<string, number>): Promise<numb
   }
 }
 
-// ─── CSV export (lịch sử đề xuất) ────────────────────────────────────────────
+// ─── CSV export (lich su de xuat) ────────────────────────────────────────────
 
 /** Stable column order for the suggestion-history CSV. */
 const CSV_COLUMNS: { key: string; get: (s: SuggestionRow) => string | number }[] = [
@@ -271,7 +271,7 @@ export function downloadCsv(filename: string, csv: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ─── Strategy Lab — ứng viên chiến lược A/B (0.2.36) ──────────────────────────
+// ─── Strategy Lab — ung vien chien luoc A/B (0.2.36) ──────────────────────────
 
 export interface LabConfigRow {
   slPct: number;
@@ -320,7 +320,7 @@ export async function fetchVariants(symbol: string, interval: string): Promise<V
   return json.variants;
 }
 
-/** Server sinh ứng viên mới (grid + feature-driven) + backtest hết → số lưu. */
+/** Server sinh ung vien new (grid + feature-driven) + backtest het → so luu. */
 export async function generateVariants(symbol: string, interval: string): Promise<number> {
   const res = await fetch("/api/strategies", {
     method: "POST",
@@ -332,7 +332,7 @@ export async function generateVariants(symbol: string, interval: string): Promis
   return json.count;
 }
 
-/** Đánh dấu biến thể đã áp dụng trong DB (config nạp settings ở caller). */
+/** Danh dau bien the already ap dung in DB (config nap settings o caller). */
 export async function markVariantApplied(id: string): Promise<boolean> {
   try {
     const res = await fetch("/api/strategies", {
@@ -346,7 +346,7 @@ export async function markVariantApplied(id: string): Promise<boolean> {
   }
 }
 
-/** Lịch sử các lần LLM dive đã lưu (GET /api/llm/stats-dive). */
+/** History cac lan LLM dive already luu (GET /api/llm/stats-dive). */
 export interface DiveReportRow {
   id: string;
   source: string;

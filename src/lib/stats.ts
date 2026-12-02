@@ -1,19 +1,19 @@
 import { fetchBinance } from "@/lib/bfetch";
-// ─── Thống kê toàn app — /api/stats + LLM phân tích nguyên nhân gốc ──────────────
-// Một nguồn duy nhất tổng hợp số liệu THẬT từ DB + engine cho:
-//   • trang /stats  — mỗi section kèm 3 dòng kiểm toán:
-//       CƠ SỞ LOGIC (số liệu từ đâu, công thức nào) — do server gắn nhãn;
-//       NHẤT QUÁN (state ok/warn/na + note — các kiểm chéo CHẠY THẬT: đối chiếu
-//       hai đường tính độc lập, tìm mẫu lệch outcome, trades treo, scan stale);
-//       CHUẨN XÁC ~% (Wilson 95% cận dưới cho mọi win-rate — thống kê trung thực
-//       với mẫu nhỏ thay vì "60% on 5 trades" nghe oai hơn thực tế).
-//   • /api/llm/stats-dive — chính snapshot JSON này được nhét vào prompt để
-//     LLM đối chiếu và chỉ ra điểm yếu. LLM KHÔNG được bịa: prompt cấm dùng
-//     số ngoài JSON.
+// ─── Stats toan app — /api/stats + LLM phan tich nguyen nhan goc ──────────────
+// Mot nguon duy most tong hop so lieu THAT tu DB + engine cho:
+//   • trang /stats  — each section kem 3 dong kiem toan:
+//       CO SO LOGIC (so lieu tu where, cong thuc nao) — do server gan nhan;
+//       NHAT QUAN (state ok/warn/na + note — cac kiem cheo CHAY THAT: doi chieu
+//       hai duong compute doc lap, tim mau lech outcome, trades treo, scan stale);
+//       CHUAN XAC ~% (Wilson 95% can below cho moi win-rate — thong ke trung thuc
+//       voi mau small thay because "60% on 5 trades" nghe oai hon thuc te).
+//   • /api/llm/stats-dive — chinh snapshot JSON this is nhet enter prompt to
+//     LLM doi chieu and only exit diem yeu. LLM KHONG is bia: prompt cam dung
+//     so outside JSON.
 // 0.2.68 — each metric includes an explanatory tooltip; each
-// section thêm accent (màu nhận diện theo luồng: thị trường → model → scan →
-// lệnh → lịch sử) + charts (dữ liệu thô để client vẽ SVG, không cần dependency).
-// Read-only 100% — không ghi gì vào DB.
+// section them accent (mau nhan dien theo luong: thi truong → model → scan →
+// trade → lich su) + charts (du lieu tho to client ve SVG, not need dependency).
+// Read-only 100% — not write gi enter DB.
 
 import { db } from "@/lib/db";
 import { engineSnapshot } from "@/lib/engine";
@@ -26,11 +26,11 @@ import { LESSON_WEIGHT, NOISE_BAND, SCAN_TTL, UNIVERSE_LOOKBACK_CANDLES, UNIVERS
 import { SESSIONS, sessionOf, sessionOneHot, sessionOverlap, type SessionKey } from "@/lib/market";
 import { UNIVERSE } from "@/lib/universe";
 
-// ─── Wilson 95% lower bound — độ tin cậy cận dưới của một tỉ lệ ─────────────
-// win-rate 60% on 5 trades có cận dưới ~14.5% — số "minimum confidence floor" ta
-// có thể TIN; trên 100 trades cận dưới ~50.4%. Đây là cách trả lời trung thực
-// cho câu "how confident is this rate": not computational accuracy of the
-// tính (phép tính luôn đúng 100%), mà là ĐỘ TIN CẬY của con số khi làm căn cứ.
+// ─── Wilson 95% lower bound — do tin cay can below of mot ti le ─────────────
+// win-rate 60% on 5 trades has can below ~14.5% — so "minimum confidence floor" ta
+// has the TIN; above 100 trades can below ~50.4%. Day is cach tra loi trung thuc
+// cho cau "how confident is this rate": not computational accuracy of the
+// compute (phep compute luon correct 100%), that is DO TIN CAY of con so when lam can cu.
 export function wilsonLB(wins: number, n: number, z = 1.96): number {
   if (n <= 0) return 0;
   const p = wins / n;
@@ -41,13 +41,13 @@ export function wilsonLB(wins: number, n: number, z = 1.96): number {
 }
 
 export type StatState = "ok" | "warn" | "na";
-/** 0.2.67 — màu ngữ nghĩa của GIÁ TRỊ một field: server gắn tone theo ngưỡng
- *  thật (ok xanh = tốt, warn vàng = cần chú ý, bad đỏ = xấu, info teal = mô
- *  tả/live, dim xám = không dữ liệu/chân trang) — client chỉ tô, KHÔNG tự suy
- *  từ chữ nên không bao giờ lệch giữa server và màn hình. */
+/** 0.2.67 — mau ngu nghia of GIA TRI mot field: server gan tone theo nguong
+ *  that (ok xanh = tot, warn vang = need chu y, bad do = xau, info teal = mo
+ *  ta/live, dim xam = not du lieu/chan trang) — client only to, KHONG tu suy
+ *  tu chu should not bao gio lech between server and man hinh. */
 export type StatTone = "ok" | "warn" | "bad" | "info" | "dim";
-/** 0.2.68 — màu nhận diện SECTION theo luồng xử lý. Các section nối tiếp nhau
- *  trong pipeline dùng màu để nhận ra "phần này nối vào phần nào":
+/** 0.2.68 — mau nhan dien SECTION theo luong xu ly. Cac section noi tiep nhau
+ *  in pipeline dung mau to nhan exit "phan this noi enter phan nao":
  *  market(cyan) → universe(sky) → combo(violet) → dock(amber) → auto(emerald)
  *  → open(rose) → hist(orange) / sg(indigo); journal(fuchsia), analysis(blue). */
 export type StatAccent =
@@ -58,35 +58,35 @@ export interface StatMetric {
   k: string; // Display label shared with /api/ai-info.
   v: string;
   sub?: string;
-  /** chiếm trọn cả hàng (sm:col-span-2) — dòng dài không bị cắt giữa chừng */
+  /** chiem tron ca hang (sm:col-span-2) — dong dai not is cat between chung */
   wide?: boolean;
-  /** 0.2.67 — tone màu cho giá trị (client tô theo bảng TONE_TEXT/TONE_EDGE) */
+  /** 0.2.67 — tone mau cho gia tri (client to theo bang TONE_TEXT/TONE_EDGE) */
   tone?: StatTone;
-  /** 0.2.68 — tooltip hover TIẾNG ANH giải thích field: công thức + nguồn */
+  /** 0.2.68 — tooltip hover TIENG ANH giai thich field: cong thuc + nguon */
   hint?: string;
 }
 
-/** 0.2.68 — dữ liệu thô cho biểu đồ; client vẽ SVG tay (stat-charts.tsx),
- *  KHÔNG thêm chart library nào — giữ bundle nhẹ và đồng bộ theme tối. */
+/** 0.2.68 — du lieu tho cho bieu do; client ve SVG tay (stat-charts.tsx),
+ *  KHONG them chart library nao — giu bundle nhe and dong bo theme toi. */
 export type StatChart =
   | {
-      /** đường vốn — x = thời điểm đóng lệnh (ms), y = vốn ảo sau lệnh */
+      /** duong von — x = thoi diem close trade (ms), y = von ao after trade */
       kind: "line";
       unit: string;
       points: { t: number; v: number }[];
       hint?: string;
     }
   | {
-      /** cột — v có thể âm (PnL) hoặc 0..max (win rate, score) */
+      /** cot — v has the am (PnL) or 0..max (win rate, score) */
       kind: "bars";
       unit: string;
-      items: { label: string; v: number; /** (0.2.91) dòng chi tiết hiện trong tooltip hover TỪNG cột */ sub?: string[] }[];
-      /** trần cố định trục Y (vd 100 cho win rate) — bỏ trống thì tự scale */
+      items: { label: string; v: number; /** (0.2.91) dong chi tiet current in tooltip hover TUNG cot */ sub?: string[] }[];
+      /** tran co dinh truc Y (vd 100 cho win rate) — skip trong then tu scale */
       max?: number;
       hint?: string;
     }
   | {
-      /** thanh xếp lớp một hàng + chú giải — phân bố kind/bias/outcome */
+      /** thanh xep lop mot hang + chu giai — phan bo kind/bias/outcome */
       kind: "stack";
       items: { label: string; n: number }[];
       hint?: string;
@@ -100,7 +100,7 @@ export type StatChart =
       hint?: string;
     }
   | {
-      /** timeline 24h của 4 phiên UTC + mốc "now" — client tự vẽ từ SESSIONS */
+      /** timeline 24h of 4 phien UTC + moc "now" — client tu ve tu SESSIONS */
       kind: "timeline";
       hint?: string;
     };
@@ -108,21 +108,21 @@ export type StatChart =
 export interface StatSection {
   key: string;
   state: StatState;
-  /** kiểm chéo đã chạy thật + kết luận nhất quán với logic engine */
+  /** kiem cheo already chay that + ket luan most quan voi logic engine */
   note: string;
-  /** độ tin cậy của con số: Wilson LB cho tỉ lệ, 100 cho số đếm/mô tả */
+  /** do tin cay of con so: Wilson LB cho ti le, 100 cho so dem/mo ta */
   accPct: number;
   accNote: string;
   metrics: StatMetric[];
-  /** 0.2.68 — màu nhận diện section (viền trên + tiêu đề + chấm màu) */
+  /** 0.2.68 — mau nhan dien section (vien above + tieu de + cham mau) */
   accent?: StatAccent;
-  /** 0.2.68 — các biểu đồ kèm section (client render dưới lưới field) */
+  /** 0.2.68 — cac bieu do kem section (client render below luoi field) */
   charts?: StatChart[];
 }
-/** 0.3.4 — khối số liệu THÔ cho layout APM của trang /stats (sơ đồ funnel
- *  Sankey + rail phải Events/Health/Scorecard + cột Net result). Tách khỏi
- *  metrics dạng chữ để client không phải parse string — mọi số đây là số
- *  nguyên/thật từ cùng nguồn DB + engine với các section. */
+/** 0.3.4 — khoi so lieu THO cho layout APM of trang /stats (so do funnel
+ *  Sankey + rail must Events/Health/Scorecard + cot Net result). Tach khoi
+ *  metrics dang chu to client not must parse string — moi so here is so
+ *  nguyen/that tu same nguon DB + engine voi cac section. */
 
 export type LedgerBook = { start: number; pnlClosed: number; closed: number; wins: number };
 export type Ledger = { perBook: Record<string, LedgerBook>; totalStart: number; pnlClosed: number; pnlOpen: number; totalPnl: number; totalEquity: number; wins: number; closed: number; open: number; winRate: number; netRoiClosed: number };
@@ -130,27 +130,27 @@ export interface StatsFlow {
   ledger: Ledger;
   totalEquity?: number;
   totalStartCapital?: number;
-  // ── funnel quét (trái sơ đồ) ──
-  universePool: number; // tổng cặp UNIVERSE (11 staples + mở rộng)
-  publishedTop: number; // cặp được chấm điểm lần re-rank gần nhất
-  uptrend: number; // trong đó đang uptrend
+  // ── funnel quet (trai so do) ──
+  universePool: number; // tong cap UNIVERSE (11 staples + open rong)
+  publishedTop: number; // cap is cham diem lan re-rank gan most
+  uptrend: number; // in that in progress uptrend
   universeAgeMin: number | null;
-  scanCombos: number; // combo quét lần scan gần nhất
+  scanCombos: number; // combo quet lan scan gan most
   scanAgeMin: number | null;
-  gatePass: number; // "GATE PASSED (RECENT)" — combo đang pass gate (BcastVerdict) chấm trong 24h gần nhất
-  directional: number; // combo có phía LONG/SHORT
-  neutral: number; // combo NEUTRAL (bỏ qua)
+  gatePass: number; // "GATE PASSED (RECENT)" — combo in progress pass gate (BcastVerdict) cham in 24h gan most
+  directional: number; // combo has phia LONG/SHORT
+  neutral: number; // combo NEUTRAL (skip)
   bcastPass: number;
   bcastTotal: number;
-  // ── book lệnh (giữa/phải sơ đồ) ──
+  // ── book trade (between/must so do) ──
   tradesTotal: number;
   openTrades: number;
   closedTrades: number;
   wins: number;
   winRate: number; // %
-  wilson: number; // Wilson 95% LB — độ tin cậy cận dưới
-  netRoi: number; // % tổng ROI ròng
-  avgRoi: number; // % ROI bình quân/lệnh
+  wilson: number; // Wilson 95% LB — do tin cay can below
+  netRoi: number; // % tong ROI rong
+  avgRoi: number; // % ROI binh quan/trade
   tp: number;
   sl: number;
   trail: number;
@@ -158,16 +158,16 @@ export interface StatsFlow {
   manual: number;
   unlabeled: number;
   last7d: number;
-  // ── dry-run vốn + lệnh đang mở ──
+  // ── dry-run von + trade in progress open ──
   autoOn: boolean;
   equity: number | null;
   open: { symbol: string; side: string; roi: number | null; ageH: number } | null;
   openPositions?: Array<{ symbol: string; side: string; roi: number | null; ageH: number }>;
-  // ── phiên ──
+  // ── phien ──
   activeSessions: string[];
   nextSession: string;
-  nextInMin: number; // đếm ngược mở phiên kế (phút)
-  // ── tình trạng kiểm chéo các section ──
+  nextInMin: number; // dem nguoc open phien ke (phut)
+  // ── tinh trang kiem cheo cac section ──
   ok: number;
   warn: number;
   na: number;
@@ -175,9 +175,9 @@ export interface StatsFlow {
 
 export interface StatsSnapshot {
   at: number;
-  /** 0.3.2 — công tắc DQF (sàn chất lượng động) — trang /stats dùng cho Switch */
+  /** 0.3.2 — cong tac DQF (san chat luong dong) — trang /stats dung cho Switch */
   dqfOn?: boolean;
-  /** 0.3.4 — số liệu thô cho sơ đồ APM (null = DB chết, trang vẫn render) */
+  /** 0.3.4 — so lieu tho cho so do APM (null = DB dead, trang still render) */
   flow?: StatsFlow | null;
   sections: StatSection[];
 }
@@ -193,7 +193,7 @@ const SESSION_VI: Record<SessionKey, string> = {
   newyork: "New York",
 };
 
-/** bọc một section — DB chết thì section đó "na" chứ cả trang không chết */
+/** boc mot section — DB dead then section that "na" chu ca trang not dead */
 async function safe(key: string, fn: () => Promise<Omit<StatSection, "key">>): Promise<StatSection> {
   try {
     return { key, ...(await fn()) };
@@ -211,12 +211,12 @@ async function safe(key: string, fn: () => Promise<Omit<StatSection, "key">>): P
 
 export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
   const now = Date.now();
-  const eng = engineSnapshot(); // không ném — tự catch bên trong qua try ở caller
+  const eng = engineSnapshot(); // not nem — tu catch ben in qua try o caller
   const cfg = eng.cfg;
 
-  // 0.3.4 — đọc trạng thái dry-run MỘT lần dùng chung cho 3 nơi (auto / open
-  // / flow) thay vì mỗi section tự đọc; DB chết → null, safe() từng section
-  // vẫn tự xử lý đúng
+  // 0.3.4 — read trang thai dry-run MOT lan dung chung cho 3 noi (auto / open
+  // / flow) thay because each section tu read; DB dead → null, safe() tung section
+  // still tu xu ly correct
   const st0 = await readAutoState().catch(() => null);
   // Flow hien du opens: B (st0.opens) + A/C/D (db truc tiep, giong /api/books-open)
   let booksOpens: any[] = [];
@@ -230,8 +230,8 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     booksOpens = [...aRows.map((r: any) => mapBook(r, 5)), ...cRows.map((r: any) => mapBook(r, 1)), ...dRows.map((r: any) => mapBook(r, 3))];
   } catch { booksOpens = []; }
   const allOpens: any[] = [...(st0?.opens ?? (st0?.open ? [st0.open] : [])), ...booksOpens];
-  // giá live cho lệnh đang mở — fetch MỘT lần dùng chung (trước đây open tự
-  // fetch; giờ flow + open chia sẻ, tiết kiệm 1 round-trip Binance mỗi poll)
+  // gia live cho trade in progress open — fetch MOT lan dung chung (before here open tu
+  // fetch; gio flow + open chia se, tiet kiem 1 round-trip Binance each poll)
   let livePrice: number | null = null;
   const priceMap: Record<string, number> = {};
   if (allOpens.length > 0) {
@@ -247,12 +247,12 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     if (st0?.open?.symbol && priceMap[st0.open.symbol] != null) livePrice = priceMap[st0.open.symbol];
   }
 
-  // ─── 1. Market Model — dự báo xu hướng (thay panel Trading sessions 0.2.68) ─
-  // Dự báo = TỔNG HỢP output các model đang chạy, không phải model mới:
-  //   • lean = (Σ prob LONG − Σ prob SHORT) / (Σ prob cả hai), bỏ NEUTRAL —
-  //     prob đã căn theo phía bias lúc scan nên cộng thẳng được.
-  //   • regime từ universe (tỉ lệ cặp uptrend) + vector phiên one-hot model
-  //     đang nhận + cửa book thanh khoản. Ngưỡng ±15% mới gọi là nghiêng hẳn.
+  // ─── 1. Market Model — du bao xu huong (thay panel Trading sessions 0.2.68) ─
+  // Du bao = TONG HOP output cac model in progress chay, not must model new:
+  //   • lean = (Σ prob LONG − Σ prob SHORT) / (Σ prob ca hai), skip NEUTRAL —
+  //     prob already can theo phia bias luc scan should cong thang is.
+  //   • regime tu universe (ti le cap uptrend) + vector phien one-hot model
+  //     in progress nhan + cua book thanh khoan. Nguong ±15% new goi is nghieng han.
   const market = await safe("market", async () => {
     const active = sessionOf(now);
     const ov = sessionOverlap(now);
@@ -260,7 +260,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     const minsNow = d.getUTCHours() * 60 + d.getUTCMinutes();
     const fmtDur = (m: number): string => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
 
-    // đếm ngược tới lúc PHIÊN KẾ mở (phút) — bỏ phiên đang mở (wait = 0)
+    // dem nguoc toi luc PHIEN KE open (phut) — skip phien in progress open (wait = 0)
     let nextInMin = 1440;
     let nextKey: SessionKey = "sydney";
     for (const s of SESSIONS) {
@@ -271,7 +271,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
       }
     }
 
-    // ── đồng thuận từ scan mới nhất (cùng nguồn với Signal dock) ──
+    // ── dong thuan tu scan new most (same nguon voi Signal dock) ──
     const scanRows: ScanRow[] = eng.scan?.rows ?? [];
     const age = eng.scan ? min(now - eng.scan.at) : null;
     const stale = !eng.scan || age == null || age > SCAN_TTL / 60_000;
@@ -285,7 +285,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     const dirShare = scanRows.length > 0 ? dirN / scanRows.length : 0;
     const best = [...longs, ...shorts].sort((a, b) => b.prob - a.prob)[0] ?? null;
 
-    // ── regime từ universe ──
+    // ── regime tu universe ──
     const uRows = eng.universe?.rows ?? [];
     const upN = uRows.filter((r) => r.trend > 0).length;
     const upShare = uRows.length > 0 ? upN / uRows.length : 0;
@@ -385,8 +385,8 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     const combos = comboStats(rows).slice(0, 6);
     const closed = rows.length;
     const wins = rows.filter((r) => (r.pnlPct ?? 0) > 0).length;
-    // kiểm chéo ĐỘC LẬP: đếm thắng bằng 1 query count riêng rồi đối với tổng
-    // wins do comboStats cộng tay — lệch ⇒ dữ liệu/công thức có vấn đề
+    // kiem cheo DOC LAP: dem win bang 1 query count rieng roi doi voi tong
+    // wins do comboStats cong tay — lech ⇒ du lieu/cong thuc has van de
     const winsByCount = await db.autoTrade.count({ where: { status: "closed", pnlPct: { gt: 0 } } });
     const match = winsByCount === wins;
     return {
@@ -407,20 +407,20 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
                 items: combos.map((c) => ({
                   label: `${c.symbol.replace("USDT", "")} ${c.interval}`,
                   v: c.winRate,
-                  // (0.2.91) chi tiết hover từng cột: số lệnh + ROI ròng
+                  // (0.2.91) chi tiet hover tung cot: so trade + ROI rong
                   sub: [`${c.closed} trades`, `net ${c.netPnlPct >= 0 ? "+" : ""}${c.netPnlPct.toFixed(2)}%`],
                 })),
                 hint: "Win rate per pair+timeframe (top 6 by closed trades, 0–100%). Bars ≥50% are green-tinted on the page. Hover a bar for trades count and net ROI.",
               },
               {
-                // (0.2.91) ROI trung bình MỖI LỆNH theo combo — WR cao mà avg
-                // âm là thắng ít nhưng lỗ to: chất lượng lệnh đằng sau WR
+                // (0.2.91) ROI trung binh MOI LENH theo combo — WR high that avg
+                // am is win few but lo to: chat luong trade dang after WR
                 kind: "bars" as const,
                 unit: "%",
                 items: combos.map((c) => ({
                   label: `${c.symbol.replace("USDT", "")} ${c.interval}`,
                   v: c.closed > 0 ? c.netPnlPct / c.closed : 0,
-                  sub: [`${c.closed} trades`, `WR ${c.winRate.toFixed(2)}%`, `net tổng ${c.netPnlPct >= 0 ? "+" : ""}${c.netPnlPct.toFixed(2)}%`],
+                  sub: [`${c.closed} trades`, `WR ${c.winRate.toFixed(2)}%`, `net tong ${c.netPnlPct >= 0 ? "+" : ""}${c.netPnlPct.toFixed(2)}%`],
                 })),
                 hint: "Average ROI per closed trade for each pair+timeframe (net ROI sum ÷ trades) — the trade QUALITY behind the win rate: 67% WR can still lose money when losses outweigh wins. Hover a bar for trades, WR and net sum.",
               },
@@ -435,7 +435,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
             k: `${c.symbol.replace("USDT", "")} ${c.interval}`,
             v: `${c.winRate.toFixed(2)}%`,
             sub: `${c.closed} trades · net ${c.netPnlPct >= 0 ? "+" : ""}${c.netPnlPct.toFixed(2)}%`,
-            // WR ≥50% xanh, ≥40% vàng, dưới đỏ — cùng ngưỡng với bảng theo cặp
+            // WR ≥50% xanh, ≥40% vang, below do — same nguong voi bang theo cap
             tone: c.winRate >= 50 ? "ok" : c.winRate >= 40 ? "warn" : "bad",
             hint: "Win rate of this pair+timeframe (win = ROI > 0). Tint: ≥50% green, 40–49% amber, <40% red. Sub shows trade count and net ROI sum.",
           }),
@@ -494,8 +494,8 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
   const auto = await safe("auto", async () => {
     const st = st0 ?? (await readAutoState());
     const lw = pval("LESSON_WEIGHT", LESSON_WEIGHT);
-    // H8 — chain check mới: MỌI lệnh đóng phải có stakeAmt > 0 (nguồn delta USDT
-    // duy nhất của single ledger). Chuỗi capitalBefore/capitalAfter đã chết.
+    // H8 — chain check new: MOI closed trade must has stakeAmt > 0 (nguon delta USDT
+    // duy most of single ledger). Chuoi capitalBefore/capitalAfter already dead.
     const closedCurve = await db.autoTrade.findMany({
       where: { status: "closed", exitTime: { not: null } },
       select: { exitTime: true, stakeAmt: true, pnlPct: true },
@@ -503,8 +503,8 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
       take: 300,
     });
     const chainOk = closedCurve.length === 0 || closedCurve.every((r) => (r.stakeAmt ?? 0) > 0);
-    // đường vốn: tái lập từ delta = stakeAmt × pnlPct/100, neo vào ví settled
-    // hiện hành — điểm cuối của đường luôn bằng số dư thật (không còn lệch UI/Telegram)
+    // duong von: tai lap tu delta = stakeAmt × pnlPct/100, neo enter vi settled
+    // current hanh — diem cuoi of duong luon bang so du that (not con lech UI/Telegram)
     const deltas = closedCurve.map((r) => ((r.stakeAmt ?? 0) * (r.pnlPct ?? 0)) / 100);
     const settledNow = (await readUnifiedSettled().catch(() => null))?.balance ?? null;
     let cum = settledNow != null ? Math.round((settledNow - deltas.reduce((s, x) => s + x, 0)) * 100) / 100 : 0;
@@ -620,14 +620,14 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     };
   });
 
-  // ─── 5. Signal dock — scan gần nhất + cổng chất lượng ────────────────────
+  // ─── 5. Signal dock — scan gan most + cong chat luong ────────────────────
   const dock = await safe("dock", async () => {
     const scan = eng.scan;
     const rows: ScanRow[] = scan?.rows ?? [];
     const age = scan ? min(now - scan.at) : null;
     const stale = !scan || age == null || age > SCAN_TTL / 60_000;
-    // đúng bộ lọc ứng viên của auto-cycle: isTradeable + không regressed +
-    // ngoài dải nhiễu NOISE_BAND — đây là hàng sẽ được xét vào trades
+    // correct bo loc ung vien of auto-cycle: isTradeable + not regressed +
+    // outside dai nhieu NOISE_BAND — here is hang will is xet enter trades
     const nb = pval("NOISE_BAND", NOISE_BAND);
     const cands = rows.filter(
       (r) => isTradeable(r, cfg.minAuc, cfg.minAcc, cfg.minScore) && !r.regressed && Math.abs(r.prob - 0.5) >= nb,
@@ -683,7 +683,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     }
     const durMs = now - new Date(o.entryTime).getTime();
     const durH = durMs / 3_600_000;
-    // giá live do buildStatsSnapshot fetch sẵn MỘT lần dùng chung với flow
+    // gia live do buildStatsSnapshot fetch san MOT lan dung chung voi flow
     const last: number | null = livePrice;
     const roi =
       last != null
@@ -700,7 +700,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
       accNote: "live price at request time (if Binance responds)",
       accent: "rose" as StatAccent,
       metrics: [
-        // LONG xanh / SHORT đỏ — đúng quy ước side của cả app (suggestions, auto-panel…)
+        // LONG xanh / SHORT do — correct quy uoc side of ca app (suggestions, auto-panel…)
         { k: "Position", v: `${o.side} ${o.symbol.replace("USDT", "")} ${o.interval}`, sub: `×${o.leverage} · stake ${o.stakePct ?? 100}%`, tone: o.side === "LONG" ? "ok" : "bad", hint: "The single dry-run position: side (green LONG / red SHORT), pair, timeframe; sub = leverage and % of virtual capital staked.",},
         { k: "Entry", v: String(o.entryPrice), sub: `${durH.toFixed(2)}h ago`, tone: "info", hint: "Entry price recorded when the trade opened; sub = age of the position in hours.",},
         ...(roi != null ? [{ k: "Unrealized ROI", v: `${roi >= 0 ? "+" : ""}${roi.toFixed(2)}%`, tone: (roi >= 0 ? "ok" : "bad") as StatTone, hint: "Floating ROI = price move toward the side × leverage, priced from the Binance futures ticker at request time — the same formula closeTradeDirect uses to settle.",}] : []),
@@ -788,8 +788,8 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     const totalUsd = closed.reduce((a, r) => a + pnlUsdOf(r), 0);
     const totalMargin = closed.reduce((a, r) => a + (Number((r as any).stakeAmt ?? 0) > 0 ? Number((r as any).stakeAmt) : 0), 0);
     const totalPnlPct = totalMargin > 0 ? (totalUsd / totalMargin) * 100 : null;
-    // PnL 20 lệnh đóng gần nhất (cũ → mới) — client vẽ cột xanh/đỏ
-    // (0.2.91) mỗi cột kèm chi tiết hover: phía · kiểu đóng + thời điểm
+    // PnL 20 closed trade gan most (old → new) — client ve cot xanh/do
+    // (0.2.91) each cot kem chi tiet hover: phia · kieu close + thoi diem
     const pnlBars = closed
       .slice(0, 20)
       .reverse()
@@ -823,8 +823,8 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
         hint: "How closed trades ended: TP = take-profit hit (green), SL = stop-loss (red), trail = trailing stop, flip = reversed signal, manual = closed by hand. Healthy mix leans green.",
       });
     }
-    // (0.2.91) win rate theo PHÍA — LONG vs SHORT lệch bền vững là tín hiệu
-    // model nghiêng sai một hướng hoặc regime bất lợi phía kia
+    // (0.2.91) win rate theo PHIA — LONG vs SHORT lech ben vung is tin hieu
+    // model nghieng wrong mot huong or regime bat loi phia that
     const sideBars = (["LONG", "SHORT"] as const).map((side) => {
       const rowsS = closed.filter((r) => r.side === side);
       const winsS = rowsS.filter((r) => (r.pnlPct ?? 0) > 0).length;
@@ -856,8 +856,8 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
       const totT = g.margin > 0 ? (g.sumUsd / g.margin) * 100 : 0;
       return [label, String(g.n), `${wr.toFixed(1)}%`, `${avgT >= 0 ? "+" : ""}${avgT.toFixed(2)}%`, `${totT >= 0 ? "+" : ""}${totT.toFixed(2)}%`, `${g.sumUsd >= 0 ? "+" : ""}$${g.sumUsd.toFixed(2)}`];
     });
-    // VOLUME (round-trip notional, Binance-style): notional mở + notional đóng.
-    // Chỉ hiển thị thêm; không đổi PnL / WR / ROI.
+    // VOLUME (round-trip notional, Binance-style): notional open + notional close.
+    // Chi hien thi them; not change PnL / WR / ROI.
     const volOf = (r: typeof closed[number]) => {
       const stake = Number((r as any).stakeAmt ?? 0);
       const lev = Number(r.leverage ?? 1);
@@ -884,7 +884,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
       if (!inner) { inner = new Map(); volByDayHour.set(d, inner); }
       inner.set(h, (inner.get(h) ?? 0) + volOf(r));
     }
-    // thêm cột Volume vào cuối row; khóa là phần tử đầu của row
+    // them cot Volume enter cuoi row; khoa is phan tu dau of row
     const withVol = (rows: any[][], m: Map<string, number>) =>
       rows.map((row) => [...row, Math.round(m.get(String(row[0])) ?? 0).toLocaleString("en-US")]);
     if (byHourMap.size > 0) charts.push({ kind: "table", columns: ["Hour", "Trades", "Win rate", "Avg PNL %", "Total PNL %", "PNL $", "Volume"], rows: withVol(toTableRows(byHourMap), volMap(hourKey)), hint: "Trade history by closing hour (Asia/Ho_Chi_Minh). PNL USD equals stakeAmt times pnlPct." });
@@ -903,7 +903,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
       ...(charts.length > 0 ? { charts } : {}),
       metrics: [
         { k: "Total trades", v: String(rows.length), sub: `${rows.length - closed.length} open · ${closed.length} closed`, tone: "info", hint: "Every AutoTrade row (newest 2000): sub shows how many are still open vs closed.",},
-        // TP nhiều hơn SL xanh, ngược lại đỏ — bằng nhau thì teal
+        // TP many hon SL xanh, nguoc lai do — bang nhau then teal
         { k: "TP / SL", v: `${kinds.tp} / ${kinds.sl}`, sub: `flip ${kinds.flip} · tay ${kinds.manual}`, tone: kinds.tp > kinds.sl ? "ok" : kinds.tp < kinds.sl ? "bad" : "info" },
         { k: "Trail", v: String(kinds.trail), sub: "Price returned to the trailing stop; separate from the original stop loss.", tone: "info", hint: "Trailing-stop closes. Separate from SL.",},
         { k: "Total PNL USD", v: `${totalUsd >= 0 ? "+" : ""}$${totalUsd.toFixed(2)}`, sub: totalPnlPct != null ? `total ${totalPnlPct >= 0 ? "+" : ""}${totalPnlPct.toFixed(2)}% on margin` : undefined, tone: (totalUsd > 0 ? "ok" : totalUsd < 0 ? "bad" : "dim") as StatTone, hint: "Sum of PNL USD across closed trades. PNL USD equals stakeAmt times pnlPct." },
@@ -925,8 +925,8 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     const win = res.filter((r) => r.outcome === "win").length;
     const loss = res.filter((r) => r.outcome === "loss").length;
     const flat = res.filter((r) => r.outcome === "flat").length;
-    // kiểm chéo logic: chấm lại outcome từ giá bằng outcomeOf() của history.ts
-    // (cùng hàm lúc resolve) — lệch ⇒ dữ liệu resolve cũ sai/công thức đổi
+    // kiem cheo logic: cham lai outcome tu gia bang outcomeOf() of history.ts
+    // (same ham luc resolve) — lech ⇒ du lieu resolve old wrong/cong thuc change
     let mismatch = 0;
     for (const r of res) {
       if (r.bias === "NEUTRAL" || r.exitPrice == null || !r.entryPrice) continue;
@@ -938,7 +938,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
         ? res.filter((r) => r.outcome !== "flat" && r.pnlPct != null).reduce((a, r) => a + (r.pnlPct ?? 0), 0) /
           res.filter((r) => r.outcome !== "flat" && r.pnlPct != null).length
         : null;
-    // (0.2.91) hit-rate theo bias — chỉ tính sides nào CÓ lệnh đã chấm (ex-flat)
+    // (0.2.91) hit-rate theo bias — only compute sides nao CO trade already cham (ex-flat)
     const biasBars = (["LONG", "SHORT"] as const)
       .map((b) => {
         const rowsB = res.filter((r) => r.bias === b && r.outcome !== "flat");
@@ -971,8 +971,8 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
                 ],
                 hint: "Outcome mix of resolved suggestions: win = price moved with the bias side (green), loss = against (red), flat = inside the dead zone (gray, excluded from hit-rate).",
               },
-              // (0.2.91) hit-rate theo bias LONG/SHORT — lệch hai phía cho biết
-              // model tốt hơn ở hướng nào
+              // (0.2.91) hit-rate theo bias LONG/SHORT — lech hai phia cho biet
+              // model tot hon o huong nao
               ...(biasBars.length > 0
                 ? [
                     {
@@ -997,8 +997,8 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
     };
   });
 
-  // ─── 0.3.4 — khối FLOW cho sơ đồ APM: 1 query book lệnh + số liệu đã có ──
-  // DB chết → flow = null, trang vẫn render các section bình thường.
+  // ─── 0.3.4 — khoi FLOW cho so do APM: 1 query book trade + so lieu already has ──
+  // DB dead → flow = null, trang still render cac section binh thuong.
   const flow = await (async (): Promise<StatsFlow | null> => {
     try {
       const rows = await db.autoTrade.findMany({ // lay full: can margin/entry/exit/leverage/p1Pct/p1Share de tinh PARTIAL
@@ -1047,7 +1047,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
       const cnt = { ok: 0, warn: 0, na: 0 };
       for (const s of [market, combo, universe, auto, dqfSec, dock, openPos, hist, sg]) cnt[s.state] += 1;
       // LEDGER DUY NHAT - moi card (TOTAL EQUITY / TOTAL PNL / NET ROI / WIN RATE / TOTAL TRADES / Flow / Recent Trades) deu xai cai nay
-      // NHÃN A/B KHỚP autostate.ts + reset endpoint (route.ts "B: AutoTrade, A: VulcanBook"):
+      // NHAN A/B KHOP autostate.ts + reset endpoint (route.ts "B: AutoTrade, A: VulcanBook"):
       // A=VulcanBook (base 1000), B=AutoTrade (base 1000), C=WyckoffBook (base 0), D=LiquidBook (base 0), E=LiveBook (base 0)
       // TOTAL START = wallet start. TOTAL EQUITY = start + realized + open net PnL (single source)
       const ledger = await (async () => {
@@ -1068,9 +1068,9 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
               if (r.status === "closed" || r.exitPrice != null) {
                 const pct = Number(r.pnlPct ?? r.roePct ?? NaN);
                 if (Number.isFinite(pct)) { c++; if (pct > 0) w++; }
-                // PnL$ CHUẨN single ledger (khớp settlement engine + section 7): S × pnlPct/100.
-                // stakeAmt thiếu (row cổ) → fallback chuỗi vốn THẬT của era cũ (khác null);
-                // đều không có → góp 0 USD, KHÔNG bịa (chặn bẫy Number(null)=0).
+                // PnL$ CHUAN single ledger (khop settlement engine + section 7): S × pnlPct/100.
+                // stakeAmt thieu (row co) → fallback chuoi von THAT of era old (different null);
+                // deu not has → gop 0 USD, KHONG bia (block bay Number(null)=0).
                 const s = Number(r.stakeAmt);
                 if (Number.isFinite(s) && s > 0 && Number.isFinite(pct)) { pc += (s * pct) / 100; continue; }
                 const before = r.capitalBefore ?? r.balanceBefore;
@@ -1085,18 +1085,18 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
           perBook[b.name] = { start: b.start, pnlClosed: Math.round(pc*100)/100, closed: c, wins: w };
           pnlClosed += pc; wins += w; closed += c;
         }
-        // Open net (da tru phi, da gom TP1) - dung allOpens, margin = stakeAmt thật lúc mở
+        // Open net (da tru phi, da gom TP1) - dung allOpens, margin = stakeAmt that luc open
         let pnlOpen = 0;
         const marginOfL = (r: any): number => {
           const s = Number(r.stakeAmt);
-          if (Number.isFinite(s) && s > 0) return s; // single ledger: stake đã lock lúc mở — nguồn chuẩn
-          const d = Number(r.margin ?? r.entryCapital ?? NaN); // legacy: margin ghi sẵn
+          if (Number.isFinite(s) && s > 0) return s; // single ledger: stake already lock luc open — nguon chuan
+          const d = Number(r.margin ?? r.entryCapital ?? NaN); // legacy: margin write san
           if (Number.isFinite(d) && d > 0) return d;
           const stakeRaw = Number(r.stakePct ?? r.stake ?? NaN);
-          const stake = Number.isFinite(stakeRaw) && stakeRaw > 0 ? stakeRaw : 10; // VulcanBook cổ không lưu stake → 10% (VULCAN_STAKE_PCT)
-          const base = r.capitalBefore != null ? Number(r.capitalBefore) : NaN; // chống Number(null)=0
+          const stake = Number.isFinite(stakeRaw) && stakeRaw > 0 ? stakeRaw : 10; // VulcanBook co not luu stake → 10% (VULCAN_STAKE_PCT)
+          const base = r.capitalBefore != null ? Number(r.capitalBefore) : NaN; // chong Number(null)=0
           if (Number.isFinite(base) && base > 0) return base * (stake / 100);
-          return 0; // không đoán — lệnh không đo được margin thì không góp open PnL
+          return 0; // not doan — trade not do is margin then not gop open PnL
         };
         for (const x of allOpens as any[]) {
           const m = marginOfL(x);
@@ -1117,9 +1117,9 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
         const totalStart = walletRow?.capital ?? 1000;
         return { perBook, totalStart, pnlClosed, pnlOpen, totalPnl: Math.round((pnlClosed+pnlOpen)*100)/100, totalEquity: Math.round((totalStart+pnlClosed+pnlOpen)*100)/100, wins, closed, open: (allOpens as any[]).length, winRate: closed ? wins/closed*100 : 0, netRoiClosed: totalStart ? pnlClosed/totalStart*100 : 0 };
       })();
-      // SỔ CÁI CHUẨN: PnL$ = Σ stakeAmt × pnlPct/100 (closed — đã trừ phí, đã gom TP1)
-      // + Σ open unrealized NET. Khối "totalPnlAllBooks" (bản sao chết treo trên
-      // capitalBefore/After, KHÔNG có reader nào) đã xóa — tiết kiệm 5 findMany × 5000 rows mỗi tick.
+      // SO CAI CHUAN: PnL$ = Σ stakeAmt × pnlPct/100 (closed — already tru phi, already gom TP1)
+      // + Σ open unrealized NET. Khoi "totalPnlAllBooks" (ban why dead treo above
+      // capitalBefore/After, KHONG has reader nao) already xoa — tiet kiem 5 findMany × 5000 rows each tick.
       return {
         universePool: UNIVERSE.length,
         publishedTop: uRows.length,
@@ -1127,14 +1127,14 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
         universeAgeMin: eng.universe ? min(now - eng.universe.at) : null,
         scanCombos: scanRows.length,
         scanAgeMin: eng.scan ? min(now - eng.scan.at) : null,
-        // "GATE PASSED (RECENT)" — đếm từ bảng BcastVerdict (gate DUY NHẤT panel + Telegram
-        // dùng, engine upsert mỗi tick 5p): combo được chấm trong 24h gần nhất và chất lượng
-        // còn đạt floor. Không phụ thuộc snapshot RAM eng.scan — sống qua restart, thị trường
-        // yên tĩnh vẫn giữ combo đã pass lần chấm gần nhất thay vì rớt về 0.
-        // Cooldown 3h/symbol (BCAST_REPEAT_MS) là luật anti-spam broadcast, KHÔNG phải lỗi
-        // chất lượng: gateRow (bcast-gate.ts) chấm cooldown CUỐI CÙNG nên reject "cooldown
-        // Nm left" đã qua đủ AUC/ACC/score/PL1/vol — tính cả nhóm này để số không tụt oan
-        // đúng lúc symbol đang hot. Riêng "outside top-30" là fail tầng universe → không tính.
+        // "GATE PASSED (RECENT)" — dem tu bang BcastVerdict (gate DUY NHAT panel + Telegram
+        // dung, engine upsert each tick 5p): combo is cham in 24h gan most and chat luong
+        // con reach floor. Not phu thuoc snapshot RAM eng.scan — live qua restart, thi truong
+        // yen tinh still giu combo already pass lan cham gan most thay because rot ve 0.
+        // Cooldown 3h/symbol (BCAST_REPEAT_MS) is luat anti-spam broadcast, KHONG must error
+        // chat luong: gateRow (bcast-gate.ts) cham cooldown CUOI CUNG should reject "cooldown
+        // Nm left" already qua du AUC/ACC/score/PL1/vol — compute ca nhom this to so not tut oan
+        // correct luc symbol in progress hot. Rieng "outside top-30" is fail tang universe → not compute.
         gatePass: bcast.filter(
           (b) =>
             now - new Date(b.at).getTime() < 24 * 3_600_000 &&

@@ -18,11 +18,11 @@ const SESSION_LABEL: Record<string, string> = {
 
 interface Props {
   lang: Lang;
-  /** analyze(klines) đã tính Ở SERVER (/api/view) */
+  /** analyze(klines) already compute O SERVER (/api/view) */
   a: Analysis;
-  /** sessionStats(klines) đã tính Ở SERVER */
+  /** sessionStats(klines) already compute O SERVER */
   stats: SessionStat[];
-  /** whaleDelta(klines) đã tính Ở SERVER */
+  /** whaleDelta(klines) already compute O SERVER */
   whale: WhaleDelta | null;
   openPaper?: Paper;
   /** newest CONFIRMED signal (closed candle) */
@@ -33,7 +33,7 @@ interface Props {
  * Right-rail context card — Elliott-style compact read-out:
  * status (position/signal side + EMA trend), open sessions with Bull%/drift,
  * and the whale (taker delta) summary. Pure read-only — no controls here.
- * 0.2.35: nhận kết quả tính sẵn từ /api/view, không còn chạy analyze trên nến.
+ * 0.2.35: nhan ket qua compute san tu /api/view, not con chay analyze above klines.
  */
 export function RailContext({ lang, a, stats, whale, openPaper, confirmed }: Props) {
   // SSR-safe clock

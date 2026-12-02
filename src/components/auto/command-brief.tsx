@@ -70,9 +70,12 @@ export function CommandBrief({ dryOn, liveOn }: { dryOn: boolean; liveOn: boolea
   }, []);
 
   useEffect(() => {
-    void load();
+    const initial = window.setTimeout(() => void load(), 0);
     const id = window.setInterval(() => void load(), 15_000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(id);
+    };
   }, [load]);
 
   const opens = useMemo(() => open?.opens ?? (open?.open ? [open.open] : []), [open]);

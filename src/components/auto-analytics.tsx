@@ -1,10 +1,10 @@
 "use client";
 
-// ─── AutoAnalytics (0.2.97) — phân tích chi tiết book B ở trang /auto ───────────
-// Nguồn: AutoState.analytics (tính server-side ở autostate.readAutoState — một
-// nguồn cho UI + Telegram). Vẽ: hàng KPI (net/WR/expectancy/PF/maxDD/hold
-// TB/streak), đường vốn SVG thuần, bảng theo lý do thoát / theo symbol / theo
-// khung / theo chiều, và 12 lệnh đóng gần nhất.
+// ─── AutoAnalytics (0.2.97) — phan tich chi tiet book B o trang /auto ───────────
+// Nguon: AutoState.analytics (compute server-side o autostate.readAutoState — mot
+// nguon cho UI + Telegram). Ve: hang KPI (net/WR/expectancy/PF/maxDD/hold
+// TB/streak), duong von SVG thuan, bang theo ly do thoat / theo symbol / theo
+// khung / theo chieu, and 12 closed trade gan most.
 
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -133,13 +133,13 @@ export function AutoAnalytics({ lang, auto }: { lang: Lang; auto: AutoState | nu
           ))}
         </div>
 
-        {/* đường vốn */}
+        {/* duong von */}
         <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2">
           <p className="mb-1 text-[10px] uppercase tracking-wide text-zinc-600">{t(lang, "ana.equity")}</p>
           <EquitySpark equity={a.equity} wallet={auto?.walletCapital ?? null} lang={lang} />
         </div>
 
-        {/* bảng phân nhóm */}
+        {/* bang phan nhom */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <p className="mb-1 text-[10px] uppercase tracking-wide text-zinc-600">{t(lang, "ana.byExit")}</p>
@@ -171,7 +171,7 @@ export function AutoAnalytics({ lang, auto }: { lang: Lang; auto: AutoState | nu
           </div>
         </div>
 
-        {/* 12 lệnh đóng gần nhất */}
+        {/* 12 closed trade gan most */}
         {closed.length > 0 && (
           <div>
             <p className="mb-1 text-[10px] uppercase tracking-wide text-zinc-600">{t(lang, "ana.recent")}</p>

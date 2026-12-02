@@ -36,32 +36,32 @@ const SCHEMA_SQL: string[] = [
   `CREATE TABLE IF NOT EXISTS "BcastVerdict" ("id" TEXT NOT NULL PRIMARY KEY, "symbol" TEXT NOT NULL, "interval" TEXT NOT NULL, "side" TEXT NOT NULL, "score" REAL NOT NULL, "auc" REAL NOT NULL, "acc" REAL NOT NULL, "verdict" TEXT NOT NULL, "reason" TEXT NOT NULL, "at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "BcastVerdict_symbol_interval_key" ON "BcastVerdict"("symbol", "interval")`,
   `CREATE INDEX IF NOT EXISTS "BcastVerdict_verdict_idx" ON "BcastVerdict"("verdict")`,
-  // 0.2.32 — đếm tích luỹ tín hiệu server đã quét thấy per combo (KPI "tổng")
+  // 0.2.32 — dem tich luy tin hieu server already quet thay per combo (KPI "tong")
   `CREATE TABLE IF NOT EXISTS "SignalTotal" ("symbol" TEXT NOT NULL, "interval" TEXT NOT NULL, "total" INTEGER NOT NULL DEFAULT 0, "updatedAt" DATETIME NOT NULL, PRIMARY KEY ("symbol", "interval"))`,
-  // 0.2.36 — lưu bài phân tích LLM (trước giờ dive chạy xong là mất)
+  // 0.2.36 — luu bai phan tich LLM (before gio dive chay xong is mat)
   `CREATE TABLE IF NOT EXISTS "DiveReport" ("id" TEXT NOT NULL PRIMARY KEY, "source" TEXT NOT NULL, "model" TEXT NOT NULL, "ok" BOOLEAN NOT NULL, "ms" INTEGER NOT NULL, "text" TEXT NOT NULL, "detail" TEXT, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE INDEX IF NOT EXISTS "DiveReport_source_createdAt_idx" ON "DiveReport"("source", "createdAt")`,
-  // 0.2.36 — Strategy Lab: ứng viên chiến lược A/B (grid + feature-driven)
+  // 0.2.36 — Strategy Lab: ung vien chien luoc A/B (grid + feature-driven)
   `CREATE TABLE IF NOT EXISTS "StrategyVariant" ("id" TEXT NOT NULL PRIMARY KEY, "symbol" TEXT NOT NULL, "interval" TEXT NOT NULL, "name" TEXT NOT NULL, "hypothesis" TEXT NOT NULL, "sourceFeature" TEXT NOT NULL DEFAULT '', "config" TEXT NOT NULL, "baseline" BOOLEAN NOT NULL DEFAULT false, "scored" BOOLEAN NOT NULL DEFAULT false, "metrics" TEXT, "applied" BOOLEAN NOT NULL DEFAULT false, "appliedAt" DATETIME, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "scoredAt" DATETIME)`,
   `CREATE INDEX IF NOT EXISTS "StrategyVariant_symbol_interval_createdAt_idx" ON "StrategyVariant"("symbol", "interval", "createdAt")`,
   // 0.2.52 — self-improve agent log
   `CREATE TABLE IF NOT EXISTS "ImproveEvent" ("id" TEXT NOT NULL PRIMARY KEY, "kind" TEXT NOT NULL, "methodId" TEXT NOT NULL DEFAULT '', "detail" TEXT NOT NULL, "note" TEXT NOT NULL DEFAULT '', "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE INDEX IF NOT EXISTS "ImproveEvent_kind_createdAt_idx" ON "ImproveEvent"("kind", "createdAt")`,
   `CREATE INDEX IF NOT EXISTS "ImproveEvent_createdAt_idx" ON "ImproveEvent"("createdAt")`,
-  // 0.2.54 — nhật ký vòng tự tiến hoá (promote/keep/confirm/revert)
+  // 0.2.54 — nhat ky vong tu tien hoa (promote/keep/confirm/revert)
   `CREATE TABLE IF NOT EXISTS "EvolveLog" ("id" TEXT NOT NULL PRIMARY KEY, "combo" TEXT NOT NULL, "decision" TEXT NOT NULL, "name" TEXT NOT NULL DEFAULT '', "detail" TEXT NOT NULL DEFAULT '', "cfgBefore" TEXT NOT NULL DEFAULT '', "cfgAfter" TEXT NOT NULL DEFAULT '', "metrics" TEXT, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE INDEX IF NOT EXISTS "EvolveLog_createdAt_idx" ON "EvolveLog"("createdAt")`,
-  // 0.2.86 — ví vốn dry-run (một dòng id "wallet"): vốn sau lần reset gần nhất,
-  // sống qua pm2 restart; readAutoState dùng làm fallback khi book lệnh trống
+  // 0.2.86 — vi von dry-run (mot dong id "wallet"): von after lan reset gan most,
+  // live qua pm2 restart; readAutoState dung lam fallback when book trade trong
   `CREATE TABLE IF NOT EXISTS "DryRunState" ("id" TEXT NOT NULL PRIMARY KEY, "capital" REAL NOT NULL, "resetAt" DATETIME NOT NULL, "note" TEXT NOT NULL DEFAULT '')`,
-  // 0.2.93 — book dry-run CHIẾN LƯỢC A (Vulcan/DonchianBreakout port) — tách bảng
-  // khỏi AutoTrade (book B) để hai engine không đụng chuỗi vốn của nhau
+  // 0.2.93 — book dry-run CHIEN LUOC A (Vulcan/DonchianBreakout port) — tach bang
+  // khoi AutoTrade (book B) to hai engine not dung chuoi von of nhau
   `CREATE TABLE IF NOT EXISTS "VulcanBook" ("id" TEXT NOT NULL PRIMARY KEY, "symbol" TEXT NOT NULL, "side" TEXT NOT NULL, "entryPrice" REAL NOT NULL, "entryTime" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "status" TEXT NOT NULL DEFAULT 'open', "stopPrice" REAL NOT NULL, "peak" REAL NOT NULL DEFAULT 0, "trailArmed" BOOLEAN NOT NULL DEFAULT false, "exitPrice" REAL, "exitTime" DATETIME, "exitKind" TEXT, "movePct" REAL, "roePct" REAL, "capitalBefore" REAL, "capitalAfter" REAL, "stakeAmt" REAL, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE INDEX IF NOT EXISTS "VulcanBook_symbol_status_idx" ON "VulcanBook"("symbol", "status")`,
   `CREATE INDEX IF NOT EXISTS "VulcanBook_status_entryTime_idx" ON "VulcanBook"("status", "entryTime")`,
-  // 0.3.0 — soi gương schema.prisma cho HAI model 0.2.97 còn thiếu (DB mới
-  // bootstrapped lúc trước không có bảng này → quét book C / book LIVE gãy
-  // "table does not exist" cho tới khi ai đó chạy prisma db push):
+  // 0.3.0 — soi guong schema.prisma cho HAI model 0.2.97 con thieu (DB new
+  // bootstrapped luc before not has bang this → quet book C / book LIVE gay
+  // "table does not exist" cho toi when ai that chay prisma db push):
   `CREATE TABLE IF NOT EXISTS "WyckoffBook" ("id" TEXT NOT NULL PRIMARY KEY, "symbol" TEXT NOT NULL, "side" TEXT NOT NULL, "trigger" TEXT NOT NULL, "score" REAL NOT NULL DEFAULT 0, "breadth" REAL, "entryPrice" REAL NOT NULL, "entryTime" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "status" TEXT NOT NULL DEFAULT 'open', "stopPrice" REAL NOT NULL, "stopKind" TEXT NOT NULL DEFAULT 'accum', "accumLow" REAL NOT NULL DEFAULT 0, "peak" REAL NOT NULL DEFAULT 0, "trailArmed" BOOLEAN NOT NULL DEFAULT false, "exitPrice" REAL, "exitTime" DATETIME, "exitKind" TEXT, "exitReason" TEXT, "movePct" REAL, "pnlPct" REAL, "capitalBefore" REAL, "capitalAfter" REAL, "stakeAmt" REAL, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE INDEX IF NOT EXISTS "WyckoffBook_symbol_status_idx" ON "WyckoffBook"("symbol", "status")`,
   `CREATE INDEX IF NOT EXISTS "WyckoffBook_status_entryTime_idx" ON "WyckoffBook"("status", "entryTime")`,
@@ -69,9 +69,9 @@ const SCHEMA_SQL: string[] = [
   `CREATE INDEX IF NOT EXISTS "LiquidBook_symbol_status_idx" ON "LiquidBook"("symbol", "status")`,
   `CREATE INDEX IF NOT EXISTS "LiquidBook_status_entryTime_idx" ON "LiquidBook"("status", "entryTime")`,
 
-  // C2 fix — bảng CapitalState (schema.prisma dòng 413) thiếu trong bootstrap:
-  // DB tự sinh không có bảng → mọi query capitalState gãy P2021. Mirror đúng
-  // model Prisma để bootstrap tạo DB khớp schema.prisma 1:1.
+  // C2 fix — bang CapitalState (schema.prisma dong 413) thieu in bootstrap:
+  // DB tu sinh not has bang → moi query capitalState gay P2021. Mirror correct
+  // model Prisma to bootstrap tao DB khop schema.prisma 1:1.
   `CREATE TABLE IF NOT EXISTS "CapitalState" ("id" TEXT NOT NULL PRIMARY KEY, "equity" REAL NOT NULL, "settled" REAL NOT NULL, "openMargin" REAL NOT NULL DEFAULT 0, "unrealized" REAL NOT NULL DEFAULT 0, "updatedAt" DATETIME NOT NULL)`,
 
   `CREATE TABLE IF NOT EXISTS "LiveBook" ("id" TEXT NOT NULL PRIMARY KEY, "symbol" TEXT NOT NULL, "side" TEXT NOT NULL, "entryPrice" REAL NOT NULL, "entryTime" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "status" TEXT NOT NULL DEFAULT 'open', "qty" REAL NOT NULL, "notional" REAL NOT NULL DEFAULT 0, "leverage" REAL NOT NULL DEFAULT 1, "binanceOrderId" TEXT, "dryRunTradeId" TEXT, "exitPrice" REAL, "exitTime" DATETIME, "exitKind" TEXT, "binanceExitOrderId" TEXT, "movePct" REAL, "roePct" REAL, "balanceBefore" REAL, "balanceAfter" REAL, "note" TEXT, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
@@ -79,15 +79,15 @@ const SCHEMA_SQL: string[] = [
   `CREATE INDEX IF NOT EXISTS "LiveBook_status_entryTime_idx" ON "LiveBook"("status", "entryTime")`,
 ];
 
-// ─── Thêm cột cho DB ĐÃ TỒN TẠI (0.2.28 autopsy) ────────────────────────────
-// CREATE IF NOT EXISTS không đụng bảng cũ → cột mới phải ALTER TABLE ADD
-// COLUMN. Deploy trên VPS chỉ là git pull + build + pm2 restart (không ai chạy
-// `prisma db push`), nên bootstrap tự chạy các ALTER dưới đây lúc boot.
-// SQLite ADD COLUMN là tức thời với cột nullable — không khoá bảng.
-// 0.2.31: hỏi `PRAGMA table_info` TRƯỚC để chỉ ALTER cột còn thiếu — cột đã
-// có là đúng như mong đợi, nhưng một ALTER thừa vẫn đủ để Prisma client in
-// `prisma:error … duplicate column name` đỏ chót trong log build/pm2 (logger
-// của client chạy TRƯỚC catch của ta). Không query thất bại ⇒ không log đỏ.
+// ─── Add cot cho DB DA TON TAI (0.2.28 autopsy) ────────────────────────────
+// CREATE IF NOT EXISTS not dung bang old → cot new must ALTER TABLE ADD
+// COLUMN. Deploy above VPS only is git pull + build + pm2 restart (not ai chay
+// `prisma db push`), should bootstrap tu chay cac ALTER below here luc boot.
+// SQLite ADD COLUMN is tuc thoi voi cot nullable — not khoa bang.
+// 0.2.31: hoi `PRAGMA table_info` TRUOC to only ALTER cot con thieu — cot already
+// has is correct nhu mong doi, but mot ALTER thua still du to Prisma client in
+// `prisma:error … duplicate column name` do chot in log build/pm2 (logger
+// of client chay TRUOC catch of ta). Not query that bai ⇒ not log do.
 const SCHEMA_COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: "AutoTrade", column: "llmVerdict", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "llmVerdict" TEXT` },
   { table: "AutoTrade", column: "llmReason", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "llmReason" TEXT` },
@@ -98,9 +98,9 @@ const SCHEMA_COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: "AutoTrade", column: "p1Share", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "p1Share" REAL` },
   { table: "AutoTrade", column: "tp2Pct", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "tp2Pct" REAL` },
   { table: "AutoTrade", column: "trailPct", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "trailPct" REAL` },
-  // C2 fix — 3 cột exit schema.prisma (dòng 109-111) thiếu trong bootstrap:
-  // closeTradeDirect ghi 3 trường này ở MỌI lần đóng — DB tự sinh thiếu cột là
-  // MỌI lần đóng gãy P2022 "column does not exist", lệnh tích kết không giới hạn.
+  // C2 fix — 3 cot exit schema.prisma (dong 109-111) thieu in bootstrap:
+  // closeTradeDirect write 3 truong this o MOI lan close — DB tu sinh thieu cot is
+  // MOI lan close gay P2022 "column does not exist", trade tich ket not gioi han.
   { table: "AutoTrade", column: "exitBasis", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitBasis" TEXT` },
   { table: "AutoTrade", column: "exitTriggerPrice", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitTriggerPrice" REAL` },
   { table: "AutoTrade", column: "exitFillPrice", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "exitFillPrice" REAL` },
@@ -109,7 +109,7 @@ const SCHEMA_COLUMNS: { table: string; column: string; ddl: string }[] = [
   // (test-db-migrate catches this).
   { table: "AutoTrade", column: "stakeAmt", ddl: `ALTER TABLE "AutoTrade" ADD COLUMN "stakeAmt" REAL` },
   // C2 fix — stakeAmt for 3 books A/C/D on DBs ALREADY EXISTING created before migration
-  // (DB mới đã có sẵn trong CREATE TABLE; DB cũ thiếu cột là settle/locked gãy).
+  // (DB new already has san in CREATE TABLE; DB old thieu cot is settle/locked gay).
   { table: "VulcanBook", column: "stakeAmt", ddl: `ALTER TABLE "VulcanBook" ADD COLUMN "stakeAmt" REAL` },
   { table: "WyckoffBook", column: "stakeAmt", ddl: `ALTER TABLE "WyckoffBook" ADD COLUMN "stakeAmt" REAL` },
   { table: "LiquidBook", column: "stakeAmt", ddl: `ALTER TABLE "LiquidBook" ADD COLUMN "stakeAmt" REAL` },
@@ -142,14 +142,14 @@ function ensureSqliteDir(url: string | undefined): void {
 let schemaReady: Promise<void> | null = null;
 
 // ─── 0.2.92 — DB HARDENING ──────────────────────────────────────────────────
-// WAL + busy_timeout giảm xung đột ghi giữa engine và luồng đọc dashboard;
-// integrity_check lúc boot phát hiện corrupt SỚM; VACUUM INTO mỗi ngày tạo
-// bản .db sạch (giữ 7 bản) trong <thư_mục_db>/backups — VACUUM INTO an toàn
-// khi app đang chạy, và tự fail với thông báo rõ nếu DB đã hỏng.
+// WAL + busy_timeout decrease xung dot write between engine and luong read dashboard;
+// integrity_check luc boot phat current corrupt SOM; VACUUM INTO each ngay tao
+// ban .db sach (giu 7 ban) in <thu_muc_db>/backups — VACUUM INTO an toan
+// when app in progress chay, and tu fail voi thong bao ro if DB already hong.
 
 let backupTimer: ReturnType<typeof setInterval> | null = null;
 
-/** Đường dẫn tuyệt đối của file SQLite từ DATABASE_URL (null nếu không phải file). */
+/** Duong dan tuyet doi of file SQLite tu DATABASE_URL (null if not must file). */
 function sqliteDbPath(): string | null {
   const url = process.env.DATABASE_URL;
   if (!url?.startsWith("file:")) return null;
@@ -165,23 +165,23 @@ async function hardenSqlite(base: PrismaClient): Promise<void> {
     for (const pragma of ["PRAGMA journal_mode=WAL", "PRAGMA busy_timeout=5000", "PRAGMA synchronous=NORMAL"]) {
       await base.$queryRawUnsafe(pragma);
     }
-    // 0.2.100 — next build mở 17 worker song song: integrity/backup chỉ có ý
-    // nghĩa ở RUNTIME. Build phase bỏ qua — hết spam lúc collect page data.
+    // 0.2.100 — next build open 17 worker song song: integrity/backup only has y
+    // nghia o RUNTIME. Build phase skip — het spam luc collect page data.
     if (process.env.NEXT_PHASE === "phase-production-build") return;
     const rows = await base
       .$queryRawUnsafe<Array<Record<string, unknown>>>("PRAGMA integrity_check")
       .catch(() => null);
     if (rows) {
-      // 0.2.100 — SỬA BÁO HỎNG ẢO: Prisma trả đúng tên cột SQLite là
-      // "integrity_check" (chứng thực bằng client thật), KHÔNG phải "integrity"
-      // như code cũ đọc → mọi row đều thành "lỗi" với chi tiết trống — DB khỏe
-      // cũng bị gào DATABASE CORRUPT sau mỗi lượt build/restart.
+      // 0.2.100 — SUA BAO HONG AO: Prisma tra correct ten cot SQLite is
+      // "integrity_check" (chung thuc bang client that), KHONG must "integrity"
+      // nhu code old read → moi row deu thanh "error" voi chi tiet trong — DB khoe
+      // also is gao DATABASE CORRUPT after each luot build/restart.
       const valOf = (r: Record<string, unknown>): unknown => r.integrity_check ?? r.integrity ?? Object.values(r)[0];
       const bad = rows.filter((r) => String(valOf(r) ?? "") !== "ok");
       if (bad.length > 0) {
         const sample = bad.slice(0, 2).map((r) => String(valOf(r))).join(" | ");
         console.error(
-          `[db] integrity_check — DATABASE CORRUPT (${bad.length} lỗi: ${sample}) — backup sẽ thất bại tới khi sửa: ${corruptDbHint(sqliteDbPath() ?? undefined)}`,
+          `[db] integrity_check — DATABASE CORRUPT (${bad.length} error: ${sample}) — backup will that bai toi when sua: ${corruptDbHint(sqliteDbPath() ?? undefined)}`,
         );
       } else {
         console.warn("[db] integrity_check — ok (WAL + busy_timeout enabled)");
@@ -196,7 +196,7 @@ async function hardenSqlite(base: PrismaClient): Promise<void> {
   }
 }
 
-/** Backup hằng ngày qua VACUUM INTO — 1 file/ngày, giữ 7 bản mới nhất. */
+/** Backup hang ngay qua VACUUM INTO — 1 file/ngay, giu 7 ban new most. */
 async function backupDatabase(base: PrismaClient): Promise<void> {
   try {
     const dbPath = sqliteDbPath();
@@ -216,7 +216,7 @@ async function backupDatabase(base: PrismaClient): Promise<void> {
       try {
         fs.unlinkSync(path.join(dir, f));
       } catch {
-        // file đang bị process khác đọc — bỏ qua, lượt sau dọn tiếp
+        // file in progress is process different read — skip, luot after don tiep
       }
     }
   } catch (e) {
@@ -229,7 +229,7 @@ async function backupDatabase(base: PrismaClient): Promise<void> {
 function scheduleDailyBackup(base: PrismaClient): void {
   if (backupTimer) return;
   backupTimer = setInterval(() => void backupDatabase(base), 24 * 3_600_000);
-  backupTimer.unref?.(); // không giữ process sống chỉ vì timer
+  backupTimer.unref?.(); // not giu process live only because timer
 }
 
 async function runBootstrap(base: PrismaClient): Promise<void> {
@@ -240,8 +240,8 @@ async function runBootstrap(base: PrismaClient): Promise<void> {
     ))?.map((r) => r.name) ?? [],
   );
   for (const stmt of SCHEMA_SQL) await base.$executeRawUnsafe(stmt);
-  // ALTER cho DB cũ — chỉ cột THIẾU (đã hỏi PRAGMA trước); catch giữ lại làm
-  // lưới an toàn cho race hiếm (2 process bootstrap cùng lúc)
+  // ALTER cho DB old — only cot THIEU (already hoi PRAGMA before); catch giu lai lam
+  // luoi an toan cho race hiem (2 process bootstrap same luc)
   const existingCols = new Map<string, Set<string>>();
   for (const { table } of SCHEMA_COLUMNS) {
     if (existingCols.has(table)) continue;
@@ -263,10 +263,10 @@ async function runBootstrap(base: PrismaClient): Promise<void> {
   }
   if (altered > 0)
     console.warn(`[db] schema bootstrap — added ${altered} missing column(s) to existing tables`);
-  // C2 fix (tiếp) — SQLite cho tạo index trên cột CHƯA tồn tại (không throw, tạo
-  // index rỗng) → CREATE INDEX trong SCHEMA_SQL chạy TRƯỚC ALTER trên DB legacy
-  // để lại index stale "row N missing from index" (integrity_check gào DATABASE
-  // HỎNG). REINDEX bảng vừa ALTER dựng lại index từ dữ liệu thật — tự lành.
+  // C2 fix (tiep) — SQLite cho tao index above cot CHUA ton tai (not throw, tao
+  // index rong) → CREATE INDEX in SCHEMA_SQL chay TRUOC ALTER above DB legacy
+  // to lai index stale "row N missing from index" (integrity_check gao DATABASE
+  // HONG). REINDEX bang vua ALTER dung lai index tu du lieu that — tu lanh.
   for (const table of alteredTables) {
     try {
       await base.$executeRawUnsafe(`REINDEX "${table}"`);
@@ -284,8 +284,8 @@ async function runBootstrap(base: PrismaClient): Promise<void> {
     console.warn(`[db] schema bootstrap — ok (all ${MODEL_TABLES.length} tables present, db: ${dbPath})`);
   }
   await hardenSqlite(base);
-  // 0.2.100 — backup VACUUM INTO chỉ chạy ở runtime (build phase: 17 worker
-  // cùng mở DB — không ai cần backup, cũng đừng hẹn timer backup trong worker)
+  // 0.2.100 — backup VACUUM INTO only chay o runtime (build phase: 17 worker
+  // same open DB — not ai need backup, also do not hen timer backup in worker)
   if (process.env.NEXT_PHASE !== "phase-production-build") {
     void backupDatabase(base);
     scheduleDailyBackup(base);

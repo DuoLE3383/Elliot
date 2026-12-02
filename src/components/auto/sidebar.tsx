@@ -1,18 +1,18 @@
 "use client";
 
-// ─── AutoSidebar (v0.3.12) — thanh trái của trang /auto redesign ──────────────
-// Theo mockup "Elliott AI Trading Engine": logo tam giác cyan, tên engine +
-// version (đúng số package.json — không bịa), nav tới các trang THẬT của app
+// ─── AutoSidebar (v0.3.12) — thanh trai of trang /auto redesign ──────────────
+// Theo mockup "Elliott AI Trading Engine": logo tam giac cyan, ten engine +
+// version (correct so package.json — not bia), nav toi cac trang THAT of app
 // (/auto active, / dashboard, /stats analytics, /arena, /ai), badge
-// QUANTITATIVE STRATEGY, chân thanh: System Online + đồng hồ UTC+7 tick 1s.
-// Ẩn dưới lg (chỉ desktop) — mobile dùng header thu gọn của Topbar.
+// QUANTITATIVE STRATEGY, chan thanh: System Online + dong ho UTC+7 tick 1s.
+// An below lg (only desktop) — mobile dung header thu gon of Topbar.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Activity, Bot, LineChart, Swords, BrainCircuit } from "lucide-react";
 
-/** version hiển thị — giữ đồng bộ package.json (prepush tự bump). */
+/** version hien thi — giu dong bo package.json (prepush tu bump). */
 export const APP_VERSION = "v0.3.54";
 
 const NAV = [
@@ -20,11 +20,11 @@ const NAV = [
   { href: "/stats", key: "Analytics", icon: LineChart, accent: "text-zinc-400" },
   { href: "/arena", key: "Arena", icon: Swords, accent: "text-zinc-400" },
   { href: "/ai", key: "AI Lab", icon: BrainCircuit, accent: "text-zinc-400" },
-  // Auto Trading dời xuống CUỐI nav + đổi tên "AI Revolution" (yêu cầu user)
+  // Auto Trading doi down CUOI nav + change ten "AI Revolution" (yeu cau user)
   { href: "/auto", key: "AI Revolution", icon: Bot, accent: "text-sky-400" },
 ] as const;
 
-/** Logo tam giác xếp lớp kiểu mockup — thuần SVG, không ảnh. */
+/** Logo tam giac xep lop kieu mockup — thuan SVG, not anh. */
 function LogoMark() {
   return (
     <svg viewBox="0 0 48 48" className="h-11 w-11" aria-hidden>
@@ -45,7 +45,7 @@ export function AutoSidebar() {
   const pathname = usePathname();
   const [now, setNow] = useState<string>("");
 
-  // đồng hồ UTC+7 — tick mỗi giây, chỉ chạy client-side
+  // dong ho UTC+7 — tick each giay, only chay client-side
   useEffect(() => {
     const tick = () => {
       const d = new Date();
@@ -61,7 +61,7 @@ export function AutoSidebar() {
 
   return (
     <aside className="sticky top-9 hidden h-[calc(100dvh-2.25rem)] w-[218px] shrink-0 flex-col border-r border-[#1e2d4d]/70 bg-[#080d1a]/95 lg:flex">
-      {/* logo + tên engine */}
+      {/* logo + ten engine */}
       <div className="flex items-center gap-3 px-4 pb-4 pt-5">
         <div className="rounded-xl border border-cyan-800/40 bg-[#0b1424] p-1.5 shadow-[0_0_18px_rgba(34,211,238,0.18)]">
           <LogoMark />
@@ -73,7 +73,7 @@ export function AutoSidebar() {
         </div>
       </div>
 
-      {/* nav — link tới trang thật của app */}
+      {/* nav — link toi trang that of app */}
       <nav className="flex flex-col gap-1 px-3" aria-label="Main">
         {NAV.map((item) => {
           const active = pathname === item.href;
@@ -100,7 +100,7 @@ export function AutoSidebar() {
       {/* badge QUANTITATIVE STRATEGY */}
       <div className="mx-3 mt-6 overflow-hidden rounded-xl border border-amber-700/40 bg-gradient-to-b from-[#161207] to-[#0b0d16] p-3 shadow-[0_0_16px_rgba(234,179,8,0.08)]">
         <div className="flex items-center gap-2">
-          {/* vương miện */}
+          {/* vuong mien */}
           <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden>
             <path d="M3 8 L7 12 L12 5 L17 12 L21 8 L19 18 H5 Z" fill="#eab308" fillOpacity="0.9" stroke="#facc15" strokeWidth="1" strokeLinejoin="round" />
             <circle cx="12" cy="14.5" r="1.4" fill="#fef08a" />
@@ -110,7 +110,7 @@ export function AutoSidebar() {
             <p className="text-[9px] font-bold uppercase leading-tight tracking-[0.22em] text-amber-500/80">Strategy AI Engine</p>
           </div>
         </div>
-        {/* bò vàng silhouette */}
+        {/* bo vang silhouette */}
         <svg viewBox="0 0 120 44" className="mt-2 w-full" aria-hidden>
           <defs>
             <linearGradient id="bull-g" x1="0" y1="0" x2="0" y2="1">
@@ -130,7 +130,7 @@ export function AutoSidebar() {
 
       <div className="flex-1" />
 
-      {/* chân: system online + clock */}
+      {/* chan: system online + clock */}
       <div className="m-3 rounded-xl border border-emerald-900/50 bg-[#0a1410]/80 px-3 py-2.5">
         <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
           <span className="relative flex h-2 w-2" aria-hidden>

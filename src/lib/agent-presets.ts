@@ -1,8 +1,8 @@
-// ─── AGENT PRESETS — nguồn duy nhất cho UI + engine + digest Telegram ────────
-// Trước đây HERCULES lệch giữa auto-panel.tsx và engine.ts
-// → panel set gate 66/0.78/76 trong khi backend chạy 55/0.72/68. Một nguồn
-// hết lệch sync. Chỉnh agent ở đây là cả panel, applyAgentPreset, hourly
-// header cùng số.
+// ─── AGENT PRESETS — nguon duy most cho UI + engine + digest Telegram ────────
+// Previous here HERCULES lech between auto-panel.tsx and engine.ts
+// → panel set gate 66/0.78/76 in when backend chay 55/0.72/68. Mot nguon
+// het lech sync. Chinh agent o here is ca panel, applyAgentPreset, hourly
+// header same so.
 
 export type AgentId = "ATHENA" | "HERCULES" | "ZEUS" | "OLYMPUS";
 
@@ -19,7 +19,7 @@ export interface AgentPreset {
   slConfirmTicks: number;
 }
 
-/** Preset vận hành — engine apply khi user chọn Agent (OLYMPUS lock riêng). */
+/** Preset van hanh — engine apply when user chon Agent (OLYMPUS lock rieng). */
 export const AGENT_PRESETS: Record<AgentId, AgentPreset> = {
   ATHENA: {
     riskPct: 10,
@@ -33,7 +33,7 @@ export const AGENT_PRESETS: Record<AgentId, AgentPreset> = {
     runnerTrailLock: 0.7,
     slConfirmTicks: 2,
   },
-  // Balanced — khớp gate đang chạy live / Telegram (55/0.72/68)
+  // Balanced — khop gate in progress chay live / Telegram (55/0.72/68)
   HERCULES: {
     riskPct: 10,
     minAuc: 0.74,

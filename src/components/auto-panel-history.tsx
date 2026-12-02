@@ -15,7 +15,7 @@ export function AutoHistory(props: any) {
       <CardHeader className="px-4 pb-2">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-1.5 text-base font-semibold text-zinc-100">
-            {/* list icon — kiểu mockup */}
+            {/* list icon — kieu mockup */}
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
               <path d="M8 6 H21 M8 12 H21 M8 18 H21" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" />
               <circle cx="4" cy="6" r="1.4" fill="#38bdf8" />
@@ -29,7 +29,7 @@ export function AutoHistory(props: any) {
           )}
         </div>
       </CardHeader>
-      {/* L6 — đếm MỌI book (ALL), không chỉ book B */}
+      {/* L6 — dem MOI book (ALL), not only book B */}
       <CycleStatus trades={auto?.recentByBook?.ALL ?? auto?.trades ?? []} />
       <GateTicker />
       <CardContent className="space-y-3 px-3 pt-0">
@@ -87,8 +87,8 @@ export function AutoHistory(props: any) {
             </div>
           )}
           <div className="flex-1 overflow-x-auto rounded-lg border border-zinc-800">
-              {/* cột số co đúng nội dung (kể cả nhãn vi "HƯỚNG"), PAIR (1fr)
-                  nhận toàn bộ phần còn lại — hết cảnh whitespace-normal leading-snug "XMR…" */}
+              {/* cot so co correct noi dung (ke ca nhan vi "HUONG"), PAIR (1fr)
+                  nhan toan bo phan con lai — het canh whitespace-normal leading-snug "XMR…" */}
               <div className="grid grid-cols-[170px_40px_52px_60px_44px_54px_50px_64px] min-w- gap-x-0.5 border-b border-zinc-800 bg-zinc-950/60 px-1.5 py-1 text-[9px] font-semibold uppercase tracking-wide text-zinc-500">
                 <span>{t(lang, "auto.col.pair")}</span>
                 <span>{t(lang, "auto.col.tf")}</span>
@@ -197,8 +197,8 @@ export function AutoHistory(props: any) {
               )}
             </div>
             <p className="text-[10px] leading-snug text-zinc-600">{t(lang, "auto.rank.hint")}</p>
-            {/* 0.3.2 — sàn HIỆU LỰC engine đang lọc: DQF tự học thì hiện rõ để
-                user thấy bảng đổi màu theo sàn động, không nhầm với cfg panel */}
+            {/* 0.3.2 — san HIEU LUC engine in progress loc: DQF tu hoc then current ro to
+                user thay bang change mau theo san dong, not nham voi cfg panel */}
             {ef.src === "dqf" && (
               <p
                 className="mt-0.5 text-[10px] font-medium text-teal-400"
@@ -249,9 +249,9 @@ export function AutoHistory(props: any) {
           </div>
         )}
 
-        {/* broadcast verdicts — MỘT thuật toán gate (bcast-gate.gateRow) upsert
-            vào bảng BcastVerdict của custom.db; Telegram chỉ đăng combo "pass"
-            của CÙNG bảng này nên panel và TG không thể lệch nhau */}
+        {/* broadcast verdicts — MOT thuat toan gate (bcast-gate.gateRow) upsert
+            enter bang BcastVerdict of custom.db; Telegram only dang combo "pass"
+            of CUNG bang this should panel and TG not the lech nhau */}
         {bcastSnap && bcastSnap.total > 0 && (
           <div className="border-t border-zinc-800 pt-2">
             <div className="flex items-center justify-between">
@@ -290,16 +290,16 @@ export function AutoHistory(props: any) {
           </div>
         )}
 
-        {/* 0.2.97 — universe đã DỜI sang Watchlist (dashboard): "universe không
-            phải nằm trong auto mà nằm ở watch list mới đúng". Panel auto chỉ
-            còn trade: rank/scan/bcast/vị thế. */}
+        {/* 0.2.97 — universe already DOI sang Watchlist (dashboard): "universe not
+            must nam in auto that nam o watch list new correct". Panel auto only
+            con trade: rank/scan/bcast/vi the. */}
         <p className="border-t border-zinc-800 pt-2 text-[10px] leading-snug text-zinc-600">{t(lang, "auto.noiseBand", { band: NOISE_BAND })}</p>
 
-        {/* RÀ SỔ + WIN RATE THEO PHÍA (0.2.87) — lịch sử dry-run trộn nhiều phiên
-            bản công thức (trước 0.2.77 gross ROI, DCA ghi entry trung bình cộng
-            sai) → WR phía SHORT/LONG có thể sai. Nút "Rà book" tính lại ROI mọi
-            lệnh closed theo công thức hiện hành, thống kê LONG/SHORT tách biệt
-            trước/sau; "Sửa book" ghi số đúng + chạy lại chuỗi vốn. */}
+        {/* RA SO + WIN RATE THEO PHIA (0.2.87) — lich su dry-run tron many phien
+            ban cong thuc (before 0.2.77 gross ROI, DCA write entry trung binh cong
+            wrong) → WR phia SHORT/LONG has the wrong. Nut "Ra book" compute lai ROI moi
+            trade closed theo cong thuc current hanh, thong ke LONG/SHORT tach biet
+            before/after; "Edit book" write so correct + chay lai chuoi von. */}
         <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <p className="text-[10px] uppercase tracking-wide text-zinc-500">{t(lang, "auto.sides.title")}</p>
@@ -370,7 +370,7 @@ export function AutoHistory(props: any) {
                   })}
                 </p>
               )}
-              {/* LONG/SHORT theo book ĐẦY ĐỦ (server rà cả lịch sử, không chỉ 200 lệnh) */}
+              {/* LONG/SHORT theo book DAY DU (server ra ca lich su, not only 200 trade) */}
               <div className="grid grid-cols-2 gap-1.5 font-mono">
                 {auditRes.report.sides.after.map((s) => {
                   const b = auditRes.report!.sides.before.find((x) => x.side === s.side);
@@ -427,9 +427,9 @@ export function AutoHistory(props: any) {
           )}
         </div>
 
-        {/* RESET VỐN DRY-RUN — HIDDEN theo yêu cầu: ẩn nút Reset capital + dialog
-            Wipe & reset để không bấm nhầm mất book. API reset_capital vẫn giữ
-            nguyên, rollback chỉ cần bỏ "hidden" ở div dưới. */}
+        {/* RESET VON DRY-RUN — HIDDEN theo yeu cau: an nut Reset capital + dialog
+            Wipe & reset to not bam nham mat book. API reset_capital still giu
+            nguyen, rollback only need skip "hidden" o div below. */}
         <div className="hidden flex flex-wrap items-center gap-2">
           {!resetOpen ? (
             <>

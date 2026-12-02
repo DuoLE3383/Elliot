@@ -1,9 +1,9 @@
 // ─── Session-open Telegram broadcast — server-side, zero UI ──────────────────
-// "Mỗi đầu phiên, gửi TRƯỚC 5 phút" — for every global session open
+// "Moi dau phien, gui TRUOC 5 phut" — for every global session open
 // (Sydney 21:00, Tokyo 00:00, London 07:00, New York 12:00 UTC) the scheduler
 // started by instrumentation.ts fires one message into the .env Telegram
 // channel 5 minutes BEFORE the open (window: open−5m … open+10m), mirroring
-// the "Phiên giao dịch" panel: Bull% / drift per session + the forecast lean
+// the "Phien giao dich" panel: Bull% / drift per session + the forecast lean
 // of the session about to open, computed from BTCUSDT 1h closed candles
 // fetched straight from Binance (same hosts the /api/klines relay uses).
 //
@@ -46,12 +46,12 @@ import {
   pval,
 } from "./params";
 
-/** Binance USDT-M Futures host cũ — đã thay bằng binanceHosts() (KLINES_HOSTS
- *  override + failover) dùng chung với klines-direct.ts. Không khai lại HOSTS
- *  cứng ở đây nữa. */
+/** Binance USDT-M Futures host old — already thay bang binanceHosts() (KLINES_HOSTS
+ *  override + failover) dung chung voi klines-direct.ts. Not khai lai HOSTS
+ *  cung o here nua. */
 
-// symbol tham chiếu cho radar đòn bẩy (squeeze report) trong tin session —
-// bị mất khai báo khi refactor params.ts (a4a8e64) → ReferenceError lúc chạy
+// symbol tham chieu cho radar don bay (squeeze report) in tin session —
+// is mat khai bao when refactor params.ts (a4a8e64) → ReferenceError luc chay
 const BCAST_SYMBOL = "BTCUSDT";
 
 const NAME: Record<SessionKey, string> = { sydney: "Sydney", tokyo: "Tokyo", london: "London", newyork: "New York" };
@@ -61,12 +61,12 @@ const pad2 = (n: number): string => String(n).padStart(2, "0");
 // ─── Binance klines (server-side, host-fallback) ──────────────────────────────
 
 async function fetchKlinesDirect(symbol: string, interval: string, limit: number): Promise<Kline[]> {
-  // 2 vòng host-fallback: đường tới Binance trên VPS có lúc bị NGẮT GIỮA response
-  // (fetch 200 nhưng body rỗng/cắt cụt — pm2 log "Unexpected end of JSON input"
-  // 01/11) và thường sống lại sau vài giây. Vòng 2 sau 1.2s tăng cơ hội tin
-  // phiên −5p kịp gửi đúng giờ; binanceJson() biến body cắt cụt thành lỗi rõ
-  // host + triệu chứng thay vì JSON.parse cryptic.
-  const hosts = binanceHosts(); // KLINES_HOSTS env override (proxy) → mặc định fapi*.binance.com
+  // 2 vong host-fallback: duong toi Binance above VPS has luc is NGAT GIUA response
+  // (fetch 200 but body rong/cat cut — pm2 log "Unexpected end of JSON input"
+  // 01/11) and thuong live lai after vai giay. Vong 2 after 1.2s increase co hoi tin
+  // phien −5p kip gui correct gio; binanceJson() bien body cat cut thanh error ro
+  // host + trieu chung thay because JSON.parse cryptic.
+  const hosts = binanceHosts(); // KLINES_HOSTS env override (proxy) → mac dinh fapi*.binance.com
   let lastErr: unknown = null;
   for (let pass = 0; pass < 2; pass++) {
     if (pass > 0) await new Promise((r) => setTimeout(r, 1200));
@@ -101,7 +101,7 @@ async function fetchKlinesDirect(symbol: string, interval: string, limit: number
   throw lastErr instanceof Error ? lastErr : new Error("kline fetch failed");
 }
 
-// ─── Message builder — mirrors the "Phiên giao dịch" panel ────────────────────
+// ─── Message builder — mirrors the "Phien giao dich" panel ────────────────────
 
 const driftTxt = (v: number | null | undefined): string =>
   v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
@@ -112,27 +112,27 @@ function inLabel(min: number): string {
 }
 
 /**
- * Chiều hướng phiên tới từ bullPct lịch sử — 3 vùng 60/40: chỉ dám gọi
- * LONG/SHORT khi lệch rõ (≥60% / ≤40% nến tăng), giữa là SIDEWAYS. P hiển
- * thị luôn khớp chiều (LONG → %nến tăng, SHORT → %nến giảm) — hết kiểu
- * "SIDEWAYS mà P≈50%" dễ đọc nhầm là tín hiệu.
+ * Chieu huong phien toi tu bullPct lich su — 3 vung 60/40: only dam goi
+ * LONG/SHORT when lech ro (≥60% / ≤40% klines increase), between is SIDEWAYS. P hien
+ * thi luon khop chieu (LONG → %klines increase, SHORT → %klines decrease) — het kieu
+ * "SIDEWAYS that P≈50%" de read nham is tin hieu.
  */
 export function sessionDirection(bullPct: number): { dir: "LONG" | "SHORT" | "SIDEWAYS"; pPct: number; pTxt: string } {
   const b = bullPct;
-  // 0.2.60: ngưỡng 60/40 đọc pval — chỉnh được trên panel /ai (nhóm Universe / sessions)
+  // 0.2.60: nguong 60/40 read pval — chinh is above panel /ai (nhom Universe / sessions)
   if (b >= pval("SESS_BULL_LONG_MIN", SESS_BULL_LONG_MIN)) return { dir: "LONG", pPct: b, pTxt: `P≈${b.toFixed(2)}% bullish candles` };
   if (b <= pval("SESS_BULL_SHORT_MAX", SESS_BULL_SHORT_MAX)) return { dir: "SHORT", pPct: 100 - b, pTxt: `P≈${(100 - b).toFixed(2)}% bearish candles` };
   return { dir: "SIDEWAYS", pPct: Math.max(b, 100 - b), pTxt: `${b.toFixed(2)}% bullish candles — no clear lean` };
 }
 
 /**
- * LEAN message — chỉ thứ trader cần (bỏ bảng 4 phiên + thống kê chu kỳ lịch
- * vốn khiến tin dài và khó đọc):
- *   1. tên phiên + giờ mở (GMT+7/UTC) + đếm ngược nếu báo trước
- *   2. phiên mở: Bull % · drift BTC · trạng thái
- *   3. phiên kế tiếp: mở sau bao lâu + Chiều Hướng (LONG/SHORT/SIDEWAYS) + P + n
- *   4. ⛓ sức ép đòn bẩy (OI + long/short + taker + funding) — radar dump/squeeze
- *   5. chú thích nguồn dữ liệu
+ * LEAN message — only thu trader need (skip bang 4 phien + thong ke chu ky lich
+ * von khien tin dai and kho read):
+ *   1. ten phien + gio open (GMT+7/UTC) + dem nguoc if bao before
+ *   2. phien open: Bull % · drift BTC · trang thai
+ *   3. phien ke tiep: open after bao lau + Chieu Huong (LONG/SHORT/SIDEWAYS) + P + n
+ *   4. ⛓ suc ep don bay (OI + long/short + taker + funding) — radar dump/squeeze
+ *   5. chu thich nguon du lieu
  */
 export function buildSessionOpenMessage(
   opened: SessionKey,
@@ -175,7 +175,7 @@ export function buildSessionOpenMessage(
     }
   }
 
-  // 🧭 composite verdict (0.2.60) — 9 yếu tố gộp một điểm; caller tính sẵn
+  // 🧭 composite verdict (0.2.60) — 9 yeu to gop mot diem; caller compute san
   lines.push("");
   if (verdict) {
     lines.push(
@@ -185,9 +185,9 @@ export function buildSessionOpenMessage(
     if (tf) lines.push(`🔍 <i>Top factors:</i> ${tf}`);
   }
 
-  // ⛓ radar đòn bẩy — dữ liệu gốc Binance Futures (nguồn Coinglass tổng hợp):
-  // OI + long/short + taker + funding → cảnh báo dump / short-squeeze TRƯỚC
-  // khi giá chạy. Lỗi fetch → bỏ khối, không cản tin phiên.
+  // ⛓ radar don bay — du lieu goc Binance Futures (nguon Coinglass tong hop):
+  // OI + long/short + taker + funding → canh bao dump / short-squeeze TRUOC
+  // when gia chay. Error fetch → skip khoi, not can tin phien.
   if (sq) lines.push(squeezeLine(sq));
 
   lines.push("");
@@ -232,7 +232,7 @@ export interface TickResult {
  * One scheduler pass. Fires at most one message per session per open UTC date,
  * inside the window [open − EARLY_MIN, open + LATE_WINDOW_MIN] — normally the
  * pre-open announcement (−5 min); a boot later in the window sends the
- * "VỪA MỞ" catch-up instead. Never throws — callers may fire-and-forget.
+ * "VUA MO" catch-up instead. Never throws — callers may fire-and-forget.
  */
 export async function tickSessionBroadcast(now = Date.now()): Promise<TickResult> {
   if (!effectiveToken().token || !effectiveChatId().id) {
@@ -266,16 +266,16 @@ export async function tickSessionBroadcast(now = Date.now()): Promise<TickResult
     console.error(`[session-bcast] kline fetch failed: ${e instanceof Error ? e.message : e}`);
     return { due: due.map((x) => x.key), sent: [], reason: "kline_fetch_failed" };
   }
-  // radar đòn bẩy chạy song song kiến thức phiên — fail thì bỏ khối ⛓
+  // radar don bay chay song song kien thuc phien — fail then skip khoi ⛓
   const sq = await getSqueezeReport(BCAST_SYMBOL).catch(() => null);
-  // composite verdict 10 yếu tố (0.2.69: radar liquidation lên thành phiếu bầu
-  // w=SESS_LIQ_WEIGHT) — fail-soft, thiếu thì tin vẫn đi không dòng 🧭
+  // composite verdict 10 yeu to (0.2.69: radar liquidation up thanh phieu bau
+  // w=SESS_LIQ_WEIGHT) — fail-soft, thieu then tin still di not dong 🧭
   const verdict = await buildSessionVerdict({
     symbol: pval("SESS_SYMBOL", SESS_SYMBOL),
     klines,
     sessStats: sessionStats(klines),
     whale: whaleDelta(klines),
-    squeeze: sq, // dùng lại radar vừa fetch cho dòng ⛓ — không fetch 2 lần
+    squeeze: sq, // dung lai radar vua fetch cho dong ⛓ — not fetch 2 lan
   }).catch(() => null);
 
   const sent: SessionKey[] = [];

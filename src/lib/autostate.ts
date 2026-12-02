@@ -7,9 +7,9 @@ import { db } from "@/lib/db";
 import { readUnifiedSettled } from "@/lib/unified-balance";
 import { comboStats, type AutoAnalytics, type AutoState, type BookKey, type BookRecent } from "@/lib/autotrade";
 
-// ─── Analytics chi tiết (0.2.97) — hàm thuần, test được độc lập ──────────────
-// Input: MỌI lệnh đóng xếp CŨ → MỚI (đúng chiều thời gian thoát) + vốn gốc ví
-// (sau reset gần nhất) để đường vốn có điểm xuất phát khi book còn trống.
+// ─── Analytics chi tiet (0.2.97) — ham thuan, test is doc lap ──────────────
+// Input: MOI closed trade xep CU → MOI (correct chieu thoi gian thoat) + von goc vi
+// (after reset gan most) to duong von has diem xuat phat when book con trong.
 
 export function analyticsFromClosed(
   closedAsc: Array<{ symbol: string; interval: string; side: string; pnlPct: number | null; exitKind: string | null; entryTime: Date; exitTime: Date | null; stakeAmt: number | null; capitalAfter?: number | null; capitalBefore?: number | null }>,
@@ -23,12 +23,12 @@ export function analyticsFromClosed(
   const sumWin = wins.reduce((s, x) => s + x, 0);
   const sumLoss = Math.abs(losses.reduce((s, x) => s + x, 0));
 
-  // H8 fix — delta USDT mỗi lệnh = stakeAmt × pnlPct/100 (single ledger: S khoá
-  // lúc mở, ROI tính trên S). Chuỗi capitalAfter−capitalBefore đã chết sau
-  // migration (không writer nào) — đường vốn từng đứng yên/số 0 trên UI.
+  // H8 fix — delta USDT each trade = stakeAmt × pnlPct/100 (single ledger: S khoa
+  // luc open, ROI compute above S). Chuoi capitalAfter−capitalBefore already dead after
+  // migration (not writer nao) — duong von tung dung yen/so 0 above UI.
   const deltaOf = (t: { pnlPct: number | null; stakeAmt: number | null }): number =>
     Math.round(((t.stakeAmt ?? 0) * (t.pnlPct ?? 0)) / 100 * 100) / 100;
-  // max drawdown % từ đỉnh vốn trên chuỗi lệnh đóng (fallback = ví gốc)
+  // max drawdown % tu dinh von above chuoi closed trade (fallback = vi goc)
   const equity: Array<{ t: string; capital: number; pnl?: number; symbol?: string; side?: string; exitKind?: string | null }> = [];
   let runCapital = walletCapital ?? 0;
   if (walletCapital != null && walletCapital > 0) equity.push({ t: closedAsc.at(0)?.entryTime.toISOString() ?? new Date().toISOString(), capital: walletCapital });
@@ -44,7 +44,7 @@ export function analyticsFromClosed(
     if (peak > 0) maxDD = Math.max(maxDD, ((peak - p.capital) / peak) * 100);
   }
 
-  // streak — đi từ MỚI về CŨ cho chuỗi hiện tại; từ CŨ → MỚI cho kỷ lục
+  // streak — di tu MOI ve CU cho chuoi current; tu CU → MOI cho ky luc
   let current = 0;
   let currentKind: "win" | "loss" | "none" = "none";
   for (let i = n - 1; i >= 0; i--) {
@@ -133,7 +133,7 @@ export type TradeRow = {
   acc: number | null;
   auc: number | null;
   score: number | null;
-  stakeAmt: number | null; // M6 — margin khoá lúc mở (single ledger), null = row legacy
+  stakeAmt: number | null; // M6 — margin khoa luc open (single ledger), null = row legacy
   capitalBefore: number | null;
   capitalAfter: number | null;
   llmVerdict: string | null;
@@ -200,7 +200,7 @@ export const serialize = (r: {
   acc: r.acc,
   auc: r.auc,
   score: r.score,
-  stakeAmt: (r as any).stakeAmt ?? null, // M6 — margin đã khoá lúc mở, UI đọc trước capitalBefore
+  stakeAmt: (r as any).stakeAmt ?? null, // M6 — margin already khoa luc open, UI read before capitalBefore
   capitalBefore: r.capitalBefore,
   capitalAfter: r.capitalAfter,
   llmVerdict: r.llmVerdict,
@@ -214,10 +214,10 @@ export const serialize = (r: {
   createdAt: r.createdAt.toISOString(),
 });
 
-// ─── Wallet — vốn gốc của book dry-run (0.2.86) ────────────────────────────
-// Một dòng id "wallet" trong bảng DryRunState: vốn sau lần reset gần nhất.
-// Trước đây vốn chỉ sống trong chuỗi capitalAfter của các lệnh — xoá book là
-// vốn thành null (UI hiện "?") và lệnh kế phải đoán lại từ cfg của panel.
+// ─── Wallet — von goc of book dry-run (0.2.86) ────────────────────────────
+// Mot dong id "wallet" in bang DryRunState: von after lan reset gan most.
+// Previous here von only live in chuoi capitalAfter of cac trade — xoa book is
+// von thanh null (UI current "?") and trade ke must doan lai tu cfg of panel.
 
 export interface WalletState {
   capital: number | null;
@@ -225,12 +225,12 @@ export interface WalletState {
 }
 
 export async function readWallet(): Promise<WalletState> {
-  // H7 fix — bỏ nhánh CapitalState: bảng này chỉ được tạo MỘT lần với equity
-  // = capitalAfter (cột đã chết) ?? 1000 rồi KHÔNG BAO GIỜ cập nhật lại (không
-  // có writer nào), nhưng readWallet ưu tiên nó → mọi mốc vốn (analytics,
-  // reset_capital default, engine stake basis) dùng con số đóng băng thay vì
-  // ví single-ledger thật. Nguồn duy nhất: DryRunState "wallet" (vốn gốc sau
-  // reset gần nhất) — số hiệu quả hiện hành nằm ở "wallet-settled".
+  // H7 fix — skip nhanh CapitalState: bang this only is tao MOT lan voi equity
+  // = capitalAfter (cot already dead) ?? 1000 roi KHONG BAO GIO cap nhat lai (not
+  // has writer nao), but readWallet uu tien no → moi moc von (analytics,
+  // reset_capital default, engine stake basis) dung con so close bang thay because
+  // vi single-ledger that. Nguon duy most: DryRunState "wallet" (von goc after
+  // reset gan most) — so hieu qua current hanh nam o "wallet-settled".
   try {
     const row = await db.dryRunState.findUnique({ where: { id: "wallet" } });
     return { capital: row?.capital ?? null, resetAt: row?.resetAt?.toISOString() ?? null };
@@ -252,7 +252,7 @@ function equityAll(events: Array<{ book: BookKey; exitTime: Date | null; entryTi
   const evs = events.sort((a, b) => ((a.exitTime ?? a.entryTime).getTime() - (b.exitTime ?? b.entryTime).getTime()));
   let total = Math.round(seedTotal * 100) / 100;
   for (const e of evs) {
-    // H8 — delta single ledger: stakeAmt × pnlPct/100 (chuỗi capitalAfter đã chết)
+    // H8 — delta single ledger: stakeAmt × pnlPct/100 (chuoi capitalAfter already dead)
     const delta = Math.round((((e.stakeAmt ?? 0) * (e.pnlPct ?? 0)) / 100) * 100) / 100;
     total = Math.round((total + delta) * 100) / 100;
     out.push({ t: (e.exitTime ?? e.entryTime).toISOString(), capital: total, pnl: delta, symbol: e.symbol, side: e.side, exitKind: e.exitKind });
@@ -268,7 +268,7 @@ export async function readAutoState(): Promise<AutoState> {
     select: { symbol: true, interval: true, status: true, pnlPct: true },
   });
   // 0.2.97 — analytics needs the full closed history (old -> new); H8: stakeAmt
-  // là nguồn delta USDT duy nhất còn sống sau migration single ledger
+  // is nguon delta USDT duy most con live after migration single ledger
   const closedAsc = await db.autoTrade.findMany({
     where: { status: "closed" },
     orderBy: { exitTime: "asc" },
@@ -316,11 +316,11 @@ export async function readAutoState(): Promise<AutoState> {
   const opens = trades.filter((t) => t.status === "open");
   const pendings = trades.filter((t) => t.status === "pending");
   const open = opens[0] ?? null;
-  // equity = vốn gốc ví (sau Reset vốn gần nhất — 0.2.86) + Σ delta MỌI lệnh
-  // đã đóng trong lịch sử (không trần 200). Base hardcode 1000 đã bị BỎ: nó
+  // equity = von goc vi (after Reset von gan most — 0.2.86) + Σ delta MOI trade
+  // already close in lich su (not tran 200). Base hardcode 1000 already is BO: no
   // made reset_capital cosmetic - Telegram reported "capital reset to X" but engine opened
-  // lệnh kế với capitalBefore=1000. Σ delta phải lấy từ closedAsc (TOÀN BỘ
-  // lịch sử) chứ không phải `closed` (take 200) — book >200 lệnh thì thiếu.
+  // trade ke voi capitalBefore=1000. Σ delta must fetch tu closedAsc (TOAN BO
+  // lich su) chu not must `closed` (take 200) — book >200 trade then thieu.
   // Single wallet: settled is the only capital. Old code used Book B chain only
   // (1000 + sum B = 1601.74), ignoring Vulcan loss, so UI showed 1601.74
   // while Telegram showed settled 1590.20.
@@ -344,9 +344,9 @@ export async function readAutoState(): Promise<AutoState> {
     analyticsByBook: byBook,
     recentByBook,
     stats: {
-      // TOÀN BỘ lịch sử đóng (closedAsc) — trước đây `closed` cắt ở take 200
-      // khiến "Track record" trên Telegram trần 200 lệnh trong khi website đếm
-      // take 2000 (lệch dần khi book dài). closedAsc đầy đủ + có capital cb/ca.
+      // TOAN BO lich su close (closedAsc) — before here `closed` cat o take 200
+      // khien "Track record" above Telegram tran 200 trade in when website dem
+      // take 2000 (lech dan when book dai). closedAsc day du + has capital cb/ca.
       closed: closedAsc.length,
       wins,
       winRate: closedAsc.length ? (wins / closedAsc.length) * 100 : 0,

@@ -1,9 +1,9 @@
-// Trail duy nhất: ROI NET (đã trừ phí). Không dùng ATR, không dùng % giá thô.
+// Trail duy most: ROI NET (already tru phi). Not dung ATR, not dung % gia tho.
 import { feeRoi } from "./params";
 
-/** Sau TP1: trail chỉ kích hoạt khi ROI net > 3% (đo net, đã trừ phí). */
+/** Sau TP1: trail only kich hoat when ROI net > 3% (do net, already tru phi). */
 export const RUNNER_ARM_NET = 3;
-/** Sau TP1: trail chỉ kích hoạt khi ROI net > 3% (đo net, đã trừ phí). */
+/** Sau TP1: trail only kich hoat when ROI net > 3% (do net, already tru phi). */
 
 export interface TrailRoiInput {
   side: string;
@@ -25,14 +25,14 @@ export interface TrailRoiResult {
   hit: boolean;
 }
 
-/** ROI net = % biến động giá × lev − feeRoi(lev). */
+/** ROI net = % bien dong gia × lev − feeRoi(lev). */
 export function netRoiAt(side: string, entry: number, price: number, lev: number): number {
   if (!entry || !price || !lev) return 0;
   const move = side === "SHORT" ? (entry - price) / entry : (price - entry) / entry;
   return move * 100 * lev - feeRoi(lev);
 }
 
-/** Giá tương ứng một mức ROI net. */
+/** Gia tuong ung mot muc ROI net. */
 export function priceAtNetRoi(side: string, entry: number, netRoi: number, lev: number): number {
   const grossRoi = netRoi + feeRoi(lev);
   const m = grossRoi / lev / 100;

@@ -1,11 +1,11 @@
-// vulcan.ts — CHIẾN LƯỢC A: port TypeScript của DonchianBreakout (VulcanTrader)
-// Nguồn: user_data/strategies/DonchianBreakout.py (thuonghoi3-stack/VulcanTrader)
-// Vai trò trong app: engine A chạy book dry-run riêng (bảng VulcanBook), đối trọng
-// với chiến lược Elliott hiện tại (book B, bảng AutoTrade). ROI/fee tính ĐỒNG
-// NHẤT theo công thức Elliot: roi = movePct × lev − FEE_PCT × lev × 2.
-// Hai lớp chống ồn Thêm so với gốc (khai báo rõ, chỉnh được): cooldownBars
-// (nghỉ N nến sau MỌI lần thoát) và minHoldBars (tín hiệu thoát mid/rsi chỉ
-// áp dụng sau N nến — stop/ROI/trailing luôn active).
+// vulcan.ts — CHIEN LUOC A: port TypeScript of DonchianBreakout (VulcanTrader)
+// Nguon: user_data/strategies/DonchianBreakout.py (thuonghoi3-stack/VulcanTrader)
+// Vai tro in app: engine A chay book dry-run rieng (bang VulcanBook), doi trong
+// voi chien luoc Elliott current (book B, bang AutoTrade). ROI/fee compute DONG
+// NHAT theo cong thuc Elliot: roi = movePct × lev − FEE_PCT × lev × 2.
+// Hai lop chong on Add so voi goc (khai bao ro, chinh is): cooldownBars
+// (nghi N klines after MOI lan thoat) and minHoldBars (tin hieu thoat mid/rsi only
+// ap dung after N klines — stop/ROI/trailing luon active).
 
 export interface Candle {
   t: number; // open time (ms)
@@ -17,26 +17,26 @@ export interface Candle {
 }
 
 export interface VulcanParams {
-  donPeriod: number; // 20  — chu kỳ kênh Donchian
-  rsiLongMin: number; // 50  — LONG cần RSI > ngưỡng
-  rsiShortMax: number; // 50  — SHORT cần RSI < ngưỡng
-  rsiOverbought: number; // 70  — thoát LONG khi RSI vượt
-  rsiOversold: number; // 30  — thoát SHORT khi RSI dưới
-  volFactor: number; // 1.5 — volume phải ≥ volMA20 × hệ số
+  donPeriod: number; // 20  — chu ky kenh Donchian
+  rsiLongMin: number; // 50  — LONG need RSI > nguong
+  rsiShortMax: number; // 50  — SHORT need RSI < nguong
+  rsiOverbought: number; // 70  — thoat LONG when RSI exceed
+  rsiOversold: number; // 30  — thoat SHORT when RSI below
+  volFactor: number; // 1.5 — volume must ≥ volMA20 × he so
   volMaPeriod: number; // 20
-  atrPeriod: number; // 14 (cố định theo Rust bridge gốc)
+  atrPeriod: number; // 14 (co dinh theo Rust bridge goc)
   atrStopMult: number; // 2.0 — stop = entry ∓ mult×ATR
-  maxStopDistPct: number; // 5   — stop không rộng hơn −5% giá (tương đương stoploss gốc −0.05)
-  roiLadder: Array<{ afterMin: number; movePct: number }>; // bậc chốt lời theo % GIÁ
-  trailTriggerPct: number; // 2.0 — kích hoạt trailing khi lãi ≥ 2% giá
-  trailGivebackPct: number; // 1.0 — trailing giữ lại phần lãi, nhường tối đa 1%
-  trailArmRoi: number; // 4 — ARM trail khi ROI >= 4%
+  maxStopDistPct: number; // 5   — stop not rong hon −5% gia (tuong duong stoploss goc −0.05)
+  roiLadder: Array<{ afterMin: number; movePct: number }>; // bac chot loi theo % GIA
+  trailTriggerPct: number; // 2.0 — kich hoat trailing when lai ≥ 2% gia
+  trailGivebackPct: number; // 1.0 — trailing giu lai phan lai, nhuong toi da 1%
+  trailArmRoi: number; // 4 — ARM trail when ROI >= 4%
   trailGapRoi: number; // 2 — trail gap 2% ROI
   trailLockRoi: number; // 2 — lock toi thieu 2% ROI
-  leverage: number; // 5   — chiến lược gốc trả min(5, max_leverage)
-  feePctSide: number; // 0.05 — % mỗi bên, khớp FEE_PCT của Elliot
-  cooldownBars: number; // 3   — [chống ồn] nghỉ N nến sau khi đóng lệnh
-  minHoldBars: number; // 2   — [chống ồn] thoát tín hiệu chỉ sau N nến
+  leverage: number; // 5   — chien luoc goc tra min(5, max_leverage)
+  feePctSide: number; // 0.05 — % each ben, khop FEE_PCT of Elliot
+  cooldownBars: number; // 3   — [chong on] nghi N klines after when close trade
+  minHoldBars: number; // 2   — [chong on] thoat tin hieu only after N klines
 }
 
 export const VULCAN_DEFAULTS: VulcanParams = {
@@ -67,7 +67,7 @@ export const VULCAN_DEFAULTS: VulcanParams = {
   minHoldBars: 2,
 };
 
-// ── Chỉ báo (Wilder, khớp fast_indicators của Rust bridge gốc) ───────────────
+// ── Chi bao (Wilder, khop fast_indicators of Rust bridge goc) ───────────────
 
 export function rsiWilder(closes: number[], period = 14): number[] {
   const n = closes.length;
@@ -163,14 +163,14 @@ export function computeIndicators(c: Candle[], p: VulcanParams): VulcanIndicator
   return { rsi: rsiWilder(closes, p.atrPeriod), atr: atrWilder(c, p.atrPeriod), donUpper, donLower, donMid, volRatio };
 }
 
-/** Tín hiệu vào lệnh trên nến đóng thứ i (band lấy từ nến i−1 như shift(1) gốc). */
+/** Tin hieu enter trade above klines close thu i (band fetch tu klines i−1 nhu shift(1) goc). */
 export function entrySignalAt(c: Candle[], ind: VulcanIndicators, i: number, p: VulcanParams): "LONG" | "SHORT" | null {
   if (i < p.donPeriod + 1 || i < p.volMaPeriod || i <= p.atrPeriod) return null;
   const volOk = ind.volRatio[i] >= p.volFactor && c[i].v > 0;
   if (!volOk) return null;
-  // TREND FILTER — Donchian breakout 15m ngược trend là fake-out (lỗi Vulcan sáng nay: SHORT trong sóng tăng)
-  // LONG chỉ khi giá > MA200 và MA50 > MA200 (uptrend). SHORT chỉ khi giá < MA200 và MA50 < MA200 (downtrend).
-  // Chưa đủ 200 nến thì fallback MA50.
+  // TREND FILTER — Donchian breakout 15m nguoc trend is fake-out (error Vulcan sang nay: SHORT in song increase)
+  // LONG only when gia > MA200 and MA50 > MA200 (uptrend). SHORT only when gia < MA200 and MA50 < MA200 (downtrend).
+  // Chua du 200 klines then fallback MA50.
   const price = c[i].c;
   let ma50 = NaN, ma200 = NaN;
   if (i >= 49) {
@@ -203,7 +203,7 @@ export interface VulcanTrade {
   exitT: number;
   entry: number;
   exit: number;
-  movePct: number; // % giá (dương = đúng hướng)
+  movePct: number; // % gia (duong = correct huong)
   roePct: number; // movePct × lev − fee round-trip
   bars: number;
   reason: string; // stop | roi_* | trail | mid_exit | rsi_exit | end
@@ -232,7 +232,7 @@ function exitRoi(pos: OpenPos, exitPrice: number, p: VulcanParams): { movePct: n
   return { movePct: Math.round(movePct * 100) / 100, roePct };
 }
 
-/** Backtest đơn giản trên chuỗi nến đóng — dùng cho smoke test + so tinh engine live. */
+/** Backtest don gian above chuoi klines close — dung cho smoke test + so tinh engine live. */
 export function backtestDonchian(symbol: string, c: Candle[], params?: Partial<VulcanParams>): BacktestResult {
   const p: VulcanParams = { ...VULCAN_DEFAULTS, ...params };
   const ind = computeIndicators(c, p);

@@ -1,5 +1,5 @@
-// GET /api/audit-replay?id=<tradeId> — CHỈ ĐỌC, KHÔNG GHI DB.
-// Lấy lệnh closed + cfg live hiện tại + nến lịch sử (startTime) rồi chạy replayExit().
+// GET /api/audit-replay?id=<tradeId> — CHI DOC, KHONG GHI DB.
+// Lay trade closed + cfg live current + klines lich su (startTime) roi chay replayExit().
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { engineSnapshot } from "@/lib/engine";
@@ -7,7 +7,7 @@ import { binanceHosts } from "@/lib/klines-direct";
 import { replayExit, type ReplayKline } from "@/lib/audit-replay";
 
 async function fetchRange(symbol: string, interval: string, startMs: number, endMs: number): Promise<ReplayKline[]> {
-  // Binance klines với startTime/endTime — fetchKlinesDirect hiện chỉ lấy N nến mới nhất nên không dùng được cho lệnh cũ.
+  // Binance klines voi startTime/endTime — fetchKlinesDirect current only fetch N klines new most should not dung is cho trade old.
   const out: ReplayKline[] = [];
   let start = startMs;
   while (start < endMs) {
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
       const n = Number(m[1]); const u = m[2];
       return n * (u === "m" ? 60_000 : u === "h" ? 3_600_000 : u === "d" ? 86_400_000 : 604_800_000);
     })();
-    // 100 nến trước entry để tính ATR lúc vào lệnh + nến entry→exit (+1 nến đệm cho SL confirm)
+    // 100 klines before entry to compute ATR luc enter trade + klines entry→exit (+1 klines dem cho SL confirm)
     const before = await fetchRange(row.symbol, row.interval, entryMs - 100 * intervalMs, entryMs);
     const after = await fetchRange(row.symbol, row.interval, entryMs, exitMs + intervalMs);
     const result = replayExit(

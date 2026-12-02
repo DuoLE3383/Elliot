@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 
 interface Props {
   lang: Lang;
-  /** analyze(klines) đã tính Ở SERVER (/api/view) — client chỉ render */
+  /** analyze(klines) already compute O SERVER (/api/view) — client only render */
   a: Analysis;
   smaFilter: boolean;
   smaPeriod: number;

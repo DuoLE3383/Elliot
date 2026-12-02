@@ -1,11 +1,11 @@
-// ─── /api/llm/stats-dive — LLM phân tích nguyên nhân gốc trên thống kê thật ──
+// ─── /api/llm/stats-dive — LLM phan tich nguyen nhan goc above thong ke that ──
 // POST (no body) → LlmTextResult { ok, text, detail, ms, url, model, prompt }.
-// Gom StatsSnapshot (cùng nguồn với /api/stats — MỘT nguồn không thể lệch),
+// Gom StatsSnapshot (same nguon voi /api/stats — MOT nguon not the lech),
 // Prompt is English-only long-form RCA. Does not touch engine state.
 // Timeout floor 300s (up to 600s) — deeper generation than go/skip verdicts.
-// 0.2.36: kết quả dive — kể cả fail — được LƯU vào bảng DiveReport (trước giờ
-// chạy xong chỉ hiện trên UI rồi mất, không so sánh dọc được). POST trả ngay,
-// việc lưu chạy nền; GET ?limit → lịch sử các lần dive đã lưu.
+// 0.2.36: ket qua dive — ke ca fail — is LUU enter bang DiveReport (before gio
+// chay xong only current above UI roi mat, not so sanh doc is). POST tra ngay,
+// viec luu chay nen; GET ?limit → lich su cac lan dive already luu.
 
 import { NextRequest, NextResponse } from "next/server";
 import { engineSnapshot } from "@/lib/engine";
@@ -16,8 +16,8 @@ import { pval } from "@/lib/params";
 
 export const dynamic = "force-dynamic";
 
-/** endpoint: env LLM_URL/LLAMA_SERVER_URL thắng → cfg engine → default —
- *  cùng thứ tự ưu tiên với /api/llm/test và /api/llm/review */
+/** endpoint: env LLM_URL/LLAMA_SERVER_URL win → cfg engine → default —
+ *  same thu tu uu tien voi /api/llm/test and /api/llm/review */
 function resolveEndpoint(): { url: string; model: string } {
   const { url: envUrl, model: envModel } = llmEnvEndpoint();
   let cfgUrl = "";
@@ -27,7 +27,7 @@ function resolveEndpoint(): { url: string; model: string } {
     cfgUrl = snap.cfg.llmUrl ?? "";
     cfgModel = snap.cfg.llmModel ?? "";
   } catch {
-    // engine chưa init — vẫn gọi được với default
+    // engine not yet init — still goi is voi default
   }
   return {
     url: envUrl || cfgUrl || LLM_URL_DEFAULT,
@@ -55,8 +55,8 @@ export async function POST() {
   }
   const r = await llmStatsDive(url, model, JSON.stringify(snap), timeoutMs);
   // (OpenRouter) giu nguyen Actions — model lon + du sample thi actions co gia tri, khong strip nhu thoi local 7B
-  // lưu bài phân tích vào DB — fire-and-forget, kể cả !ok (lỗi LLM cũng là dữ
-  // kiện đáng nhớ: "hôm đó nó chết, không audit được"); lỗi lưu chỉ log.
+  // luu bai phan tich enter DB — fire-and-forget, ke ca !ok (error LLM also is du
+  // kien dang nho: "hom that no dead, not audit is"); error luu only log.
   const modelName = (r.model ?? model ?? "").slice(0, 80);
   void db.diveReport
     .create({
@@ -73,8 +73,8 @@ export async function POST() {
   return NextResponse.json(r);
 }
 
-// GET ?limit=10 → lịch sử các lần dive đã lưu (mới trước) — UI /ai hiển thị
-// "đợt trước LLM kết luận gì" để đối chiếu sự thay đổi kết luận theo thời gian.
+// GET ?limit=10 → lich su cac lan dive already luu (new before) — UI /ai hien thi
+// "dot before LLM ket luan gi" to doi chieu su thay change ket luan theo thoi gian.
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const n = Number(sp.get("limit"));
@@ -97,7 +97,7 @@ export async function GET(req: NextRequest) {
       })),
     });
   } catch {
-    // bảng chưa có (DB cũ chưa bootstrap xong) → lịch sử rỗng, UI vẫn chạy
+    // bang not yet has (DB old not yet bootstrap xong) → lich su rong, UI still chay
     return NextResponse.json({ reports: [] });
   }
 }

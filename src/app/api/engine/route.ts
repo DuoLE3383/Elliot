@@ -89,9 +89,9 @@ export async function POST(req: NextRequest) {
         void j.promise.catch(() => undefined);
         return NextResponse.json({ ok: true, coalesced: j.coalesced });
       }
-      // 0.2.97 — LIVE: start yêu cầu key Binance đã lưu + test OK; stop luôn OK.
-      // UI phải xác nhận hai bước (nhập LIVE) trước khi gọi — route không trao
-      // đổi thêm, ai gọi được endpoint là chủ app.
+      // 0.2.97 — LIVE: start yeu cau key Binance already luu + test OK; stop luon OK.
+      // UI must xac nhan hai buoc (nhap LIVE) before when goi — route not trao
+      // change them, ai goi is endpoint is chu app.
       case "liveStart": {
         const r = await engineLiveStart();
         if (r.ok) {

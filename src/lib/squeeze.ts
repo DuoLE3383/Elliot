@@ -1,29 +1,29 @@
-// ─── Squeeze radar — sức ép đòn bẩy, dự báo sớm dump/pump ────────────────────
-// Nghiên cứu từ coinglass.com/liquidations: bảng liquidation/đòn bẩy của
-// Coinglass được TỔNG HỢP từ dữ liệu sàn — Coinglass API thì trả phí 100%
-// (4 gói, không có free tier), nhưng các endpoint GỐC của Binance Futures là
-// public miễn phí và cho cùng lớp dữ liệu:
-//   /futures/data/openInterestHist            — Open Interest 5m (≤ 500 điểm)
-//   /futures/data/globalLongShortAccountRatio — tỷ lệ tài khoản long/short
+// ─── Squeeze radar — suc ep don bay, du bao som dump/pump ────────────────────
+// Nghien cuu tu coinglass.com/liquidations: bang liquidation/don bay of
+// Coinglass is TONG HOP tu du lieu san — Coinglass API then tra phi 100%
+// (4 goi, not has free tier), but cac endpoint GOC of Binance Futures is
+// public mien phi and cho same lop du lieu:
+//   /futures/data/openInterestHist            — Open Interest 5m (≤ 500 diem)
+//   /futures/data/globalLongShortAccountRatio — ty le tai khoan long/short
 //   /futures/data/takerlongshortRatio         — buy/sell volume taker
-//   /fapi/v1/premiumIndex                     — funding rate hiện tại (graceful)
+//   /fapi/v1/premiumIndex                     — funding rate current (graceful)
 //
-// Ý nghĩa dự báo (những gì Coinglass gọi là "cascading effect"):
-//   • Crowd LONG (LS cao) + funding dương + giá rơi  → DUMP: đám đông kẹt long,
-//     OI rơi cùng giá = bơm tháo dần, thanh khoản bị bốc cột.
-//   • Crowd SHORT (LS thấp) + funding âm + giá tăng  → SHORT SQUEEZE: shorts
-//     bị đốt, đẩy giá lên nhanh.
-//   • Giá↓ + OI↓ nhanh                               → cascade đang CHẠY, xu
-//     hướng giảm chưa chắc hết.
+// Y nghia du bao (nhung gi Coinglass goi is "cascading effect"):
+//   • Crowd LONG (LS high) + funding duong + gia roi  → DUMP: dam dong ket long,
+//     OI roi same gia = bom thao dan, thanh khoan is boc cot.
+//   • Crowd SHORT (LS low) + funding am + gia increase  → SHORT SQUEEZE: shorts
+//     is dot, day gia up fast.
+//   • Gia↓ + OI↓ fast                               → cascade in progress CHAY, xu
+//     huong decrease not yet chac het.
 //
-// Toàn bộ fetch có host-fallback + timeout, funding lỗi → null (không cản
-// report). Report được cache 3 phút theo symbol để nhiều caller xài chung.
+// Toan bo fetch has host-fallback + timeout, funding error → null (not can
+// report). Report is cache 3 phut theo symbol to many caller xai chung.
 
 import type { Kline } from "./types";
 import { aliasFuturesSymbol } from "./types";
 import { binanceHosts, binanceJson } from "./klines-direct";
 
-const TTL_MS = 180_000; // 3 phút — dữ liệu 5m, không cần dày hơn
+const TTL_MS = 180_000; // 3 phut — du lieu 5m, not need day hon
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -42,7 +42,7 @@ export interface SqueezeInputs {
 }
 
 export interface SqueezeRisk {
-  /** 0..100 — cường độ sức ép đòn bẩy của bên yếu thế */
+  /** 0..100 — cuong do suc ep don bay of ben yeu the */
   score: number;
   lean: "dump" | "pump" | "calm";
   label: string;
@@ -62,30 +62,30 @@ export interface SqueezeReport {
   risk: SqueezeRisk;
 }
 
-// ─── Pure scorer — unit-test được, không fetch ───────────────────────────────
+// ─── Pure scorer — unit-test is, not fetch ───────────────────────────────
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const num = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
 
-/** Điểm dump 0..100 — đám đông long + funding dương + bán đẩy + cascade.
- * Cân chỉnh: kịch bản dump kinh điển (LS ≥ 2.4, taker ≤ 0.6, giá −4%/4h,
- * OI −6%/4h) phải chạm 85+ → nhãn CAO; hỗn hợp yếu thì ở vùng nhẹ. */
+/** Diem dump 0..100 — dam dong long + funding duong + ban day + cascade.
+ * Can chinh: kich ban dump kinh dien (LS ≥ 2.4, taker ≤ 0.6, gia −4%/4h,
+ * OI −6%/4h) must cham 85+ → nhan CAO; hon hop yeu then o vung nhe. */
 export function dumpPressure(i: SqueezeInputs): number {
   let s = 0;
   const p4 = i.priceChgPct.h4;
   const o4 = i.oiChgPct.h4;
-  if (num(i.lsRatio) && i.lsRatio > 1.3) s += 30 * clamp01((i.lsRatio - 1.3) / 1.1); // crowd long (đỉnh ~2.4)
+  if (num(i.lsRatio) && i.lsRatio > 1.3) s += 30 * clamp01((i.lsRatio - 1.3) / 1.1); // crowd long (dinh ~2.4)
   if (num(i.fundingRatePct) && i.fundingRatePct > 0.015) s += 10 * clamp01((i.fundingRatePct - 0.015) / 0.085);
-  if (num(i.takerBuySell) && i.takerBuySell < 0.95) s += 25 * clamp01((0.95 - i.takerBuySell) / 0.35); // bán áp đảo (bottom ~0.60)
-  if (num(p4) && p4 < -0.5) s += 20 * clamp01((-0.5 - p4) / 3.5); // giá đang rơi (−4%/4h bão hòa)
-  if (num(p4) && num(o4) && p4 < -0.2 && o4 < -2) s += 20 * clamp01((-2 - o4) / 4); // giá↓ + OI↓ = cascade
+  if (num(i.takerBuySell) && i.takerBuySell < 0.95) s += 25 * clamp01((0.95 - i.takerBuySell) / 0.35); // ban ap dao (bottom ~0.60)
+  if (num(p4) && p4 < -0.5) s += 20 * clamp01((-0.5 - p4) / 3.5); // gia in progress roi (−4%/4h bao hoa)
+  if (num(p4) && num(o4) && p4 < -0.2 && o4 < -2) s += 20 * clamp01((-2 - o4) / 4); // gia↓ + OI↓ = cascade
   else if (num(p4) && num(o4) && p4 > 0.2 && o4 > 3 && num(i.lsRatio) && i.lsRatio >= 1.5)
-    s += 20 * clamp01((o4 - 3) / 4); // OI↑ vào rally + crowd long = nhiên liệu dump
+    s += 20 * clamp01((o4 - 3) / 4); // OI↑ enter rally + crowd long = nhien lieu dump
   return Math.round(Math.min(100, s));
 }
 
-/** Điểm short-squeeze 0..100 — đám đông short + funding âm + mua đẩy.
- * Đối xứng với dumpPressure: kịch bản squeeze kinh điển phải chạm 70+. */
+/** Diem short-squeeze 0..100 — dam dong short + funding am + mua day.
+ * Doi xung voi dumpPressure: kich ban squeeze kinh dien must cham 70+. */
 export function pumpPressure(i: SqueezeInputs): number {
   let s = 0;
   const p4 = i.priceChgPct.h4;
@@ -94,13 +94,13 @@ export function pumpPressure(i: SqueezeInputs): number {
   if (num(i.fundingRatePct) && i.fundingRatePct < -0.015) s += 10 * clamp01((-0.015 - i.fundingRatePct) / 0.085);
   if (num(i.takerBuySell) && i.takerBuySell > 1.05) s += 25 * clamp01((i.takerBuySell - 1.05) / 0.35);
   if (num(p4) && p4 > 0.5) s += 20 * clamp01((p4 - 0.5) / 3.5);
-  if (num(p4) && num(o4) && p4 > 0.2 && o4 < -2) s += 20 * clamp01((-2 - o4) / 4); // giá↑ + OI↓ = đốt shorts
+  if (num(p4) && num(o4) && p4 > 0.2 && o4 < -2) s += 20 * clamp01((-2 - o4) / 4); // gia↑ + OI↓ = dot shorts
   else if (num(p4) && num(o4) && p4 > 0.2 && o4 > 3 && num(i.lsRatio) && i.lsRatio < 0.7)
     s += 20 * clamp01((o4 - 3) / 4);
   return Math.round(Math.min(100, s));
 }
 
-/** Tổng hợp dump vs pump → lean + nhãn tiếng Việt + các bằng chứng. */
+/** Tong hop dump vs pump → lean + nhan tieng Viet + cac bang chung. */
 export function scoreSqueeze(i: SqueezeInputs): SqueezeRisk {
   const dump = dumpPressure(i);
   const pump = pumpPressure(i);
@@ -165,7 +165,7 @@ interface PremiumIndex {
 
 const chgPct = (now: number, old: number): number => ((now - old) / old) * 100;
 
-/** % thay đổi của chuỗi OI so với 1h/4h/24h trước (5m điểm). */
+/** % thay change of chuoi OI so voi 1h/4h/24h before (5m diem). */
 function oiChanges(points: OiPoint[]): SqueezeChg {
   const n = points.length;
   const at = (back: number): number | null => (n > back ? Number(points[n - 1 - back].sumOpenInterestValue) : null);
@@ -177,7 +177,7 @@ function oiChanges(points: OiPoint[]): SqueezeChg {
   return { h1: c(h1), h4: c(h4), h24: c(h24) };
 }
 
-/** mean của trường string số trong N điểm mới nhất. */
+/** mean of truong string so in N diem new most. */
 const meanOf = (rows: Array<Record<string, string>>, field: string, n: number): number | null => {
   const slice = rows.slice(-n).map((r) => Number(r[field])).filter((v) => Number.isFinite(v));
   return slice.length > 0 ? slice.reduce((a, b) => a + b, 0) / slice.length : null;
@@ -197,7 +197,7 @@ async function buildReport(symbol: string): Promise<SqueezeReport> {
     getJson<PremiumIndex>(`/fapi/v1/premiumIndex?symbol=${symbol}`),
   ]);
 
-  // giá: nến 1h đóng gần nhất
+  // gia: klines 1h close gan most
   let price: number | null = null;
   let priceChgPct: SqueezeChg = { h1: null, h4: null, h24: null };
   if (klines.status === "fulfilled" && Array.isArray(klines.value) && klines.value.length >= 3) {
@@ -222,8 +222,8 @@ async function buildReport(symbol: string): Promise<SqueezeReport> {
   const fundingRatePct = premium.status === "fulfilled" && premium.value?.lastFundingRate != null ? Number(premium.value.lastFundingRate) * 100 : null;
 
   const risk = scoreSqueeze({ priceChgPct, oiChgPct, lsRatio, takerBuySell, fundingRatePct });
-  // mọi nguồn cùng chết (Binance không trả lời gì) → ném lỗi để caller bỏ khối
-  // ⛓ thay vì gửi tin với toàn "—"
+  // moi nguon same dead (Binance not tra loi gi) → nem error to caller skip khoi
+  // ⛓ thay because gui tin voi toan "—"
   if (price == null && oiValueUsd == null && lsRatio == null && takerBuySell == null && fundingRatePct == null) {
     throw new Error("binance_unreachable");
   }
@@ -231,8 +231,8 @@ async function buildReport(symbol: string): Promise<SqueezeReport> {
 }
 
 /**
- * Report squeeze cho 1 symbol — cache 3 phút, gọi dồn đồng thời chỉ fetch 1 lần.
- * Ném lỗi khi Binance không trả được dữ liệu nền (klines + OI cùng fail).
+ * Report squeeze cho 1 symbol — cache 3 phut, goi don dong thoi only fetch 1 lan.
+ * Nem error when Binance not tra is du lieu nen (klines + OI same fail).
  */
 export async function getSqueezeReport(symbolRaw: string): Promise<SqueezeReport> {
   const alias = aliasFuturesSymbol(symbolRaw.toUpperCase());
@@ -251,7 +251,7 @@ export async function getSqueezeReport(symbolRaw: string): Promise<SqueezeReport
   return p;
 }
 
-/** Một dòng "⛓ Đòn bẩy: …" cho Telegram (HTML) — rỗng khi chưa có dữ liệu. */
+/** Mot dong "⛓ Leverage: …" cho Telegram (HTML) — rong when not yet has du lieu. */
 export function squeezeLine(sq: SqueezeReport): string {
   return `⛓ Leverage: <b>${sq.risk.label}</b> (${sq.risk.score}/100) — ${sq.risk.drivers.join(" · ")}`;
 }

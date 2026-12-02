@@ -37,10 +37,10 @@ import {
 } from "./params";
 import { agentGateTuple, agentIconOf, agentPresetOf } from "./agent-presets";
 
-// Knob sống ở ./params — MỘT nguồn config; re-export cho chỗ cũ không đổi path.
-// feeRoi định nghĩa ở ./params từ 0.2.78 (llm.ts cần chính công thức đó mà không
-// được import autotrade — autotrade đã import llm → vòng); re-export để
-// engine/tg-msgs/route giữ nguyên import cũ.
+// Knob live o ./params — MOT nguon config; re-export cho cho old not change path.
+// feeRoi dinh nghia o ./params tu 0.2.78 (llm.ts need chinh cong thuc that that not
+// is import autotrade — autotrade already import llm → vong); re-export to
+// engine/tg-msgs/route giu nguyen import old.
 export { CONF_W, NEAR_FRAC, REGRESS_EPS, feeRoi } from "./params";
 import { fmtPrice } from "./i18n";
 
@@ -79,8 +79,8 @@ export interface ScanRow {
  *   (auc − 0.5) × 100   rank quality beyond a coin flip
  * + (acc − 50)          validation accuracy beyond a coin flip
  * + confidence × CONF_W how decisively the model leans at the last candle
- * (CONF_W = 15 trong params.ts §7 — prob đầu vào đã qua calibration §6c,
- *  nên "confidence" là số trung thực, không còn kiểu 86% chỉ để rồi thắng 60%.)
+ * (CONF_W = 15 in params.ts §7 — prob dau enter already qua calibration §6c,
+ *  should "confidence" is so trung thuc, not con kieu 86% only to roi win 60%.)
  */
 export const scoreFrom = (auc: number, acc: number, confidence: number): number =>
   Math.round(((auc - 0.5) * 100 + (acc - 50) + confidence * pval("CONF_W", CONF_W)) * 10) / 10;
@@ -114,10 +114,10 @@ export function rowOf(res: XgbResult, symbol: string, interval: string, scanPric
   };
 }
 
-/** Cổng tradeable dùng chung MỌI tầng: mở lệnh, bù DCA, best-pick. minScore = 0
- *  nghĩa là không chấm điểm (giữ backward-compat cho test); engine luôn truyền
- *  ngưỡng chung cfg.minScore. Model dưới ngưỡng nào trong ba (AUC/ACC/Điểm) thì đứng
- *  ngoài — một setpoint duy nhất, không có ngưỡng riêng thứ hai. */
+/** Cong tradeable dung chung MOI tang: open trade, bu DCA, best-pick. minScore = 0
+ *  nghia is not cham diem (giu backward-compat cho test); engine luon truyen
+ *  nguong chung cfg.minScore. Model below nguong nao in ba (AUC/ACC/Diem) then dung
+ *  outside — mot setpoint duy most, not has nguong rieng thu hai. */
 export const isTradeable = (r: ScanRow, minAuc: number, minAcc: number, minScore = 0): boolean =>
   r.bias !== "NEUTRAL" && r.auc >= minAuc && r.acc >= minAcc && (minScore <= 0 || r.score >= minScore);
 
@@ -127,12 +127,12 @@ export const bestTradeable = (rows: ScanRow[], minAuc: number, minAcc: number, m
   rankRows(rows.filter((r) => isTradeable(r, minAuc, minAcc, minScore)))[0] ?? null;
 
 /**
- * Chọn setup THẬT cho nút "Duyệt thử" (test LLM) thay vì setup giả mid-strength:
- * ứng viên tốt nhất hiện có trong scan gần nhất của engine, lọc ĐÚNG như
- * auto-cycle (gate minAuc/minAcc/minScore + không regressed + noise band).
- * Không ứng viên nào đạt gate → rơi về top scan có hướng LONG/SHORT, kèm nhãn
- * "CHƯA đạt gate" để user biết engine thực tế sẽ KHÔNG gửi combo này đi.
- * Scan rỗng/toàn NEUTRAL → null (caller dùng setup giả mẫu làm phương án cuối).
+ * Chon setup THAT cho nut "Duyet thu" (test LLM) thay because setup gia mid-strength:
+ * ung vien tot most current has in scan gan most of engine, loc DUNG nhu
+ * auto-cycle (gate minAuc/minAcc/minScore + not regressed + noise band).
+ * Not ung vien nao reach gate → roi ve top scan has huong LONG/SHORT, kem nhan
+ * "CHUA reach gate" to user biet engine thuc te will KHONG gui combo this di.
+ * Scan rong/toan NEUTRAL → null (caller dung setup gia mau lam phuong an cuoi).
  */
 export function llmTestSetup(
   rows: ScanRow[],
@@ -156,15 +156,15 @@ export function llmTestSetup(
     slPct: cfg.tpMode === "manual" ? cfg.slPct : pick.slPct,
     tpPct: cfg.tpMode === "manual" ? cfg.tpPct : pick.tpPct,
     leverage,
-    // RISK ENVELOPE — “Duyệt thử” thấy stake engine THỰC SỰ sẽ cam (sau kẹp
-    // cap RISK_MAX_STAKE), cùng con số prompt Risk Officer đang duyệt.
+    // RISK ENVELOPE — “Duyet thu” thay stake engine THUC SU will cam (after kep
+    // cap RISK_MAX_STAKE), same con so prompt Risk Officer in progress duyet.
     stakePct: clampStake(cfg.riskPct),
     horizon: pick.horizon,
     samples: pick.samples,
     score: pick.score,
     gatePassed: gated,
-    // champion–challenger — "Duyệt thử" nhìn thấy Y HỆT những gì engine gửi:
-    // kể cả khoảng cách tới đỉnh best-ever của cặp này (champ_check)
+    // champion–challenger — "Duyet thu" nhin thay Y HET nhung gi engine gui:
+    // ke ca khoang cach toi dinh best-ever of cap this (champ_check)
     ...(pick.champAuc ? { champAuc: pick.champAuc, champAcc: pick.champAcc } : {}),
   };
   const id = `${pick.symbol} ${pick.interval}`;
@@ -176,29 +176,29 @@ export function llmTestSetup(
   };
 }
 
-// ─── Confluence pooling — các model train riêng của CÙNG symbol vote chung ───
-// Trước đây mỗi combo (symbol × khung) là một hòn đảo: BTC 15m và BTC 1h train
-// riêng, chấm riêng, không biết nhau tồn tại. Nhưng chúng là những bằng chứng
-// về CÙNG chiều giá — ghép lại bằng log-odds pooling (Naive-Bayes):
+// ─── Confluence pooling — cac model train rieng of CUNG symbol vote chung ───
+// Previous here each combo (symbol × khung) is mot hon dao: BTC 15m and BTC 1h train
+// rieng, cham rieng, not biet nhau ton tai. Nhung chung is nhung bang chung
+// ve CUNG chieu gia — ghep lai bang log-odds pooling (Naive-Bayes):
 //
 //   p_pool = sigmoid( ( w_self·logit(p_self) + Σ λ·wⱼ·logit(pⱼ) ) / ( w_self + Σ λ·wⱼ ) )
-//   wᵢ = max(0.2, (aucᵢ − 0.5) × 4)    model yếu → phiếu nhẹ
-//   phiếu từ khung KHÁC × λ = 0.5       các khung correlate, không độc lập hoàn toàn
+//   wᵢ = max(0.2, (aucᵢ − 0.5) × 4)    model yeu → phieu nhe
+//   phieu tu khung KHAC × λ = 0.5       cac khung correlate, not doc lap hoan toan
 //
-// prob LUÔN là P(giá đi lên) nên dấu logit tự mã hóa hướng — pool thô trong
-// một hệ quy chiếu duy nhất, KHÔNG map theo phía từng row. Các khung cùng
-// hướng → |logit| cộng dồn → Prob tổng đội lên thật sự; lệch hướng → các
-// logit triệt tiêu nhau → xả về 0.5 → bias NEUTRAL → không trade. Model
-// NEUTRAL (prob ≈ 0.5) tự động bỏ phiếu trắng vì logit(0.5) = 0. An toàn:
-// bất đồng quá mức có thể kéo prob vắt qua 0.5 → kẹp về đúng 0.5 (KHÔNG lật
-// chiều call của model gốc — hội đồng bất đồng thì đứng ngoài), và prob cuối
-// kẹp [0.05, 0.95] — bỏ phiếu correlate không được biến thành tuyệt đối.
-// prob/confidence/bias/score sau ghép dùng ĐÚNG công thức gốc (biasFrom,
-// |p−0.5|×2, scoreFrom) — vẫn chỉ một thuật toán. SIBLING_DISCOUNT + PROB_CAP
-// sống ở ./params (nhóm CONFLUENCE) để finetune một chỗ.
+// prob LUON is P(gia di up) should dau logit tu ma hoa huong — pool tho in
+// mot he quy chieu duy most, KHONG map theo phia tung row. Cac khung same
+// huong → |logit| cong don → Prob tong doi up that su; lech huong → cac
+// logit triet tieu nhau → xa ve 0.5 → bias NEUTRAL → not trade. Model
+// NEUTRAL (prob ≈ 0.5) tu dong skip phieu trang because logit(0.5) = 0. Safe:
+// bat dong too muc has the keo prob vat qua 0.5 → kep ve correct 0.5 (KHONG lat
+// chieu call of model goc — hoi dong bat dong then dung outside), and prob cuoi
+// kep [0.05, 0.95] — skip phieu correlate not is bien thanh tuyet doi.
+// prob/confidence/bias/score after ghep dung DUNG cong thuc goc (biasFrom,
+// |p−0.5|×2, scoreFrom) — still only mot thuat toan. SIBLING_DISCOUNT + PROB_CAP
+// live o ./params (nhom CONFLUENCE) to finetune mot cho.
 
 const logitC = (p: number): number => {
-  const q = Math.min(0.98, Math.max(0.02, p)); // chống ±∞ ở đầu mút
+  const q = Math.min(0.98, Math.max(0.02, p)); // chong ±∞ o dau mut
   return Math.log(q / (1 - q));
 };
 const sigmoid = (x: number): number => 1 / (1 + Math.exp(-x));
@@ -213,11 +213,11 @@ export function confluenceBlend(rows: ScanRow[]): ScanRow[] {
   const out = rows.map((r) => ({ ...r }));
   const outByKey = new Map(out.map((r) => [`${r.symbol}|${r.interval}`, r]));
   for (const group of bySym.values()) {
-    if (group.length < 2) continue; // không có anh em cùng symbol → giữ nguyên
+    if (group.length < 2) continue; // not has anh em same symbol → giu nguyen
     for (const r of group) {
       const dev = r.prob - 0.5;
       const band = pval("NOISE_BAND", NOISE_BAND);
-      if (Math.abs(dev) < band) continue; // row tự thân coin-flip → không mượn phiếu
+      if (Math.abs(dev) < band) continue; // row tu than coin-flip → not muon phieu
       const side = dev > 0 ? 1 : -1;
       const wSelf = Math.max(0.2, (r.auc - 0.5) * 4);
       let num = wSelf * logitC(r.prob);
@@ -225,12 +225,12 @@ export function confluenceBlend(rows: ScanRow[]): ScanRow[] {
       for (const s of group) {
         if (s === r) continue;
         const w = Math.max(0.2, (s.auc - 0.5) * 4) * pval("SIBLING_DISCOUNT", SIBLING_DISCOUNT);
-        num += w * logitC(s.prob); // dấu logit tự mã hóa hướng — pool thô
+        num += w * logitC(s.prob); // dau logit tu ma hoa huong — pool tho
         den += w;
       }
       const pooled = sigmoid(num / den);
-      // bất đồng quá mức có thể kéo prob vắt qua 0.5 — không bao giờ lật chiều
-      // call của model gốc: kẹp về đúng 0.5 → bias NEUTRAL → đứng ngoài cuộc
+      // bat dong too muc has the keo prob vat qua 0.5 — not bao gio lat chieu
+      // call of model goc: kep ve correct 0.5 → bias NEUTRAL → dung outside cuoc
       const kept = side > 0 ? Math.max(pooled, 0.5) : Math.min(pooled, 0.5);
       const cap = pval("PROB_CAP", PROB_CAP);
       const row = outByKey.get(`${r.symbol}|${r.interval}`)!;
@@ -243,9 +243,9 @@ export function confluenceBlend(rows: ScanRow[]): ScanRow[] {
   return out;
 }
 
-// ─── CONFLUENCE TABLE — Multi-TF đồng thuận / xung đột ───
-// Đọc từ ScanRow[] đã blend. Không đổi prob/score, chỉ tổng hợp để hiển thị.
-// Verdict: STRONG (4/4) · LEAN (3/4, khung lệch là khung nhỏ) · CONFLICT (2/2 hoặc khung lớn lệch)
+// ─── CONFLUENCE TABLE — Multi-TF dong thuan / xung dot ───
+// Doc tu ScanRow[] already blend. Not change prob/score, only tong hop to hien thi.
+// Verdict: STRONG (4/4) · LEAN (3/4, khung lech is khung small) · CONFLICT (2/2 or khung large lech)
 export function confluenceTable(rows: ScanRow[]): Array<{
   symbol: string; tfs: Record<string, { side: string; score: number; prob: number }>;
   longW: number; shortW: number; agree: string; verdict: "STRONG" | "LEAN" | "CONFLICT"; action: string;
@@ -267,14 +267,14 @@ export function confluenceTable(rows: ScanRow[]): Array<{
       if (side === "LONG") { longW += w; shortW += 0; nLong++; }
       else if (side === "SHORT") { shortW += w; nShort++; }
     }
-    const total = group.length; // mọi khung, kể cả NEUTRAL
+    const total = group.length; // moi khung, ke ca NEUTRAL
     const nNeutral = total - nLong - nShort;
     let verdict: "STRONG" | "LEAN" | "CONFLICT" = "CONFLICT";
     let agree = `${Math.max(nLong, nShort)}/${total || 1}`;
     let action = "Stand aside — conflict";
     if (total >= 3 && nNeutral === 0 && (nLong === total || nShort === total)) { verdict = "STRONG"; action = nLong ? "Favor LONG" : "Favor SHORT"; }
     else if (total >= 3 && nNeutral === 0 && Math.max(nLong, nShort) === total - 1) {
-      // 3/4 — chỉ LEAN nếu khung lệch là khung nhỏ (5m/1m), khung lớn lệch → CONFLICT
+      // 3/4 — only LEAN if khung lech is khung small (5m/1m), khung large lech → CONFLICT
       // NEUTRAL = FLAT cu, biasFrom khong bao gio tra FLAT
       const minority = group.find((r) => biasFrom(r.prob) !== (nLong > nShort ? "LONG" : "SHORT") && (biasFrom(r.prob) !== "NEUTRAL"));
       if (!minority || (TF_W[minority.interval] ?? 1) <= 1) { verdict = "LEAN"; action = nLong > nShort ? "Lean LONG" : "Lean SHORT"; }
@@ -319,14 +319,14 @@ export function lastSlExit(
 }
 
 /**
- * FLIP cooldown — phút còn lại trước khi cho phép lật chiều lại trên cùng combo.
- * Anti-churn: model đảo chiều liên tục trong thị trường nhiễu có thể lật lệnh
- * mỗi 5 phút (mỗi cycle), mỗi lần trả spread + reset SL/TP. Cooldown chặn nhịp
- * lật dày quá — flip là luận điểm MỚI nên phải đợi đủ thời gian để luận điểm cũ
- * thực sự thanh lý. 0 = tắt (giữ hành vi cũ). trades phải newest-first.
+ * FLIP cooldown — phut con lai before when cho phep lat chieu lai above same combo.
+ * Anti-churn: model dao chieu lien tuc in thi truong nhieu has the lat trade
+ * each 5 phut (each cycle), each lan tra spread + reset SL/TP. Cooldown block nhip
+ * lat day too — flip is luan diem MOI should must doi du thoi gian to luan diem old
+ * thuc su thanh ly. 0 = tat (giu hanh vi old). trades must newest-first.
  *
- * Pha 1 (control-plane fix): knob tĩnh + self-improve agent (src/lib/self-improve)
- * sẽ nắn `flipCooldownMin` theo flip-expectancy thật sau đủ mẫu.
+ * Pha 1 (control-plane fix): knob tinh + self-improve agent (src/lib/self-improve)
+ * will nan `flipCooldownMin` theo flip-expectancy that after du mau.
  */
 export function flipCooldownLeft(
   trades: AutoTradeRow[],
@@ -345,7 +345,7 @@ export function flipCooldownLeft(
 }
 
 /**
- * Chase guard — the "SL xong vào lại giá cao hơn" blocker.
+ * Chase guard — the "SL xong enter lai gia high hon" blocker.
  * After an SL exit on the SAME combo, a same-side re-entry is only allowed
  * once the price has reversed back through the exit level (SHORT: price is
  * back BELOW the level that stopped us; LONG: back ABOVE it). Re-entering a
@@ -368,7 +368,7 @@ export function passesChaseGuard(
 }
 
 /** AUC drop vs the combo's champion that marks a retrain as a regression —
- *  giá trị sống ở ./params (re-export đầu file). */
+ *  gia tri live o ./params (re-export dau file). */
 
 /** Attach the combo's champion metrics to a fresh scan row (+ regression flag). */
 export function withChampion(r: ScanRow, champAuc: number, champAcc: number): ScanRow {
@@ -380,23 +380,23 @@ export function withChampion(r: ScanRow, champAuc: number, champAcc: number): Sc
   };
 }
 
-/** 0.3.1 — funnel vào lệnh phải NÓI RA lý do: đếm số scan rows bị TỪNG cổng
- *  chặn (phân loại theo cổng trượt ĐẦU TIÊN — một dòng chỉ đếm một lần, đúng
- *  thứ tự engine kiểm tra). Client vẽ tooltip từng dòng, server ghép vào status
- *  "no tradeable combo (…)" — hết cảnh bảng có signal mà không hiểu vì sao
- *  dry-run đứng yên. */
+/** 0.3.1 — funnel enter trade must NOI RA ly do: dem so scan rows is TUNG cong
+ *  block (phan loai theo cong truot DAU TIEN — mot dong only dem mot lan, correct
+ *  thu tu engine check). Client ve tooltip tung dong, server ghep enter status
+ *  "no tradeable combo (…)" — het canh bang has signal that not hieu because why
+ *  dry-run dung yen. */
 export interface GateBlocked {
-  /** sàn chất lượng: bias NEUTRAL hoặc AUC/ACC/Điểm dưới cfg.minAuc/minAcc/minScore */
+  /** san chat luong: bias NEUTRAL or AUC/ACC/Diem below cfg.minAuc/minAcc/minScore */
   floor: number;
-  /** train mới AUC tụt dưới champion (champion–challenger) */
+  /** train new AUC tut below champion (champion–challenger) */
   regress: number;
-  /** whale filter: nến khối lượng cuối ≥4σ */
+  /** whale filter: klines khoi luong cuoi ≥4σ */
   whale: number;
-  /** noise band XGBoost: |P−0.5| < NOISE_BAND (model chưa dứt khoát) */
+  /** noise band XGBoost: |P−0.5| < NOISE_BAND (model not yet dut khoat) */
   band: number;
-  /** sàn SHORT: 1−prob < SHORT_PROB_MIN */
+  /** san SHORT: 1−prob < SHORT_PROB_MIN */
   shortMin: number;
-  /** EV gate: kỳ vọng ROI (prob·tp − (1−prob)·sl)·lev − phí < EV_GATE_MIN */
+  /** EV gate: ky vong ROI (prob·tp − (1−prob)·sl)·lev − phi < EV_GATE_MIN */
   ev: number;
 }
 
@@ -409,9 +409,9 @@ export function bestTradeableAvoid(
   whaleFilter = true,
   /** XGBoost noise band — skip coin-flip probs (|P−0.5| < band); 0 = off */
   noiseBand = pval("NOISE_BAND", NOISE_BAND),
-  /** ngưỡng điểm của cùng bộ setpoint chung — 0 = không chấm điểm */
+  /** nguong diem of same bo setpoint chung — 0 = not cham diem */
   minScore = 0,
-  /** đòn bẩy cấu hình cho EV gate (0.2.89) — 0 = tắt gate (test cũ dùng 0) */
+  /** don bay cau hinh cho EV gate (0.2.89) — 0 = tat gate (test old dung 0) */
   lev = 0,
 ): { best: ScanRow | null; allInCooldown: boolean; cands: ScanRow[]; regressedCount: number; blocked: GateBlocked } {
   // whaleFilter (default on) skips combos whose last closed candle is a full
@@ -420,32 +420,32 @@ export function bestTradeableAvoid(
   // XGBoost denoiser: an undecided model is statistical noise, not a signal.
   // regressed combos (this retrain measurably worse than the combo's champion)
   // never trade — no gambling on a bad roll.
-  // 0.2.87 — SHORT_CHỌN LỌC: vào lệnh SHORT MỚI phải chắc chắn theo phía ngắn
-  // tối thiểu SHORT_PROB_MIN (1−prob ≥ ngưỡng; 0.6 = prob ≤ 0.40). Sổ dry-run
-  // chứng minh SHORT "vừa đủ gate" là phần thua lớn nhất — LONG giữ nguyên
-  // noise band. Chỉ áp vào-lệnh-thường; flip có FLIP_PROB_MIN riêng đã chặt hơn.
+  // 0.2.87 — SHORT_CHON LOC: enter trade SHORT MOI must chac chan theo phia ngan
+  // toi thieu SHORT_PROB_MIN (1−prob ≥ nguong; 0.6 = prob ≤ 0.40). So dry-run
+  // chung minh SHORT "vua du gate" is phan loss large most — LONG giu nguyen
+  // noise band. Chi ap enter-trade-thuong; flip has FLIP_PROB_MIN rieng already chat hon.
   const shortMin = pval("SHORT_PROB_MIN", SHORT_PROB_MIN);
-  // 0.2.89 — EV GATE: kỳ vọng ROI của chính candidate (prob/tp/sl của nó ×
-  // đòn bẩy cấu hình − phí round-trip) phải ≥ EV_GATE_MIN. Lệnh cấu trúc âm
-  // chết ở cổng thay vì đợi book phán — audit 08/11: LONG payoff 0.48 với prob
-  // "tự tin" 0.72–0.79 vẫn thua ⇒ prob không bảo vệ được lệnh EV âm. Lưu ý:
-  // dùng sl/tp scan rows (train-time); mode "dyn" thay mức live lúc vào nên
-  // gate là xấp xỉ — chấp nhận được vì cùng gốc ATR. lev ≤ 0 hoặc knob
-  // ≤ −100 → tắt (tương thích cũ, test cũ không đổi).
+  // 0.2.89 — EV GATE: ky vong ROI of chinh candidate (prob/tp/sl of no ×
+  // don bay cau hinh − phi round-trip) must ≥ EV_GATE_MIN. Trade cau truc am
+  // dead o cong thay because doi book phan — audit 08/11: LONG payoff 0.48 voi prob
+  // "tu tin" 0.72–0.79 still loss ⇒ prob not bao ve is trade EV am. Save y:
+  // dung sl/tp scan rows (train-time); mode "dyn" thay muc live luc enter should
+  // gate is xap xi — chap nhan is because same goc ATR. lev ≤ 0 or knob
+  // ≤ −100 → tat (tuong thich old, test old not change).
   const evMin = pval("EV_GATE_MIN", EV_GATE_MIN);
-  // prob của ScanRow là xác suất chiều LÊN (P_UP): LONG thắng với prob, SHORT
-  // thắng với 1−prob — gate phải dùng xác suất thắng của chính phía lệnh.
+  // prob of ScanRow is xac suat chieu LEN (P_UP): LONG win voi prob, SHORT
+  // win voi 1−prob — gate must dung xac suat win of chinh phia trade.
   const evOf = (r: ScanRow, lev: number): number => {
     const pWin = r.bias === "SHORT" ? 1 - r.prob : r.prob;
     return pWin * r.tpPct * lev - (1 - pWin) * r.slPct * lev - feeRoi(lev);
   };
-  // 0.3.1 — phân loại cổng trượt ĐẦU TIÊN của từng dòng (đúng thứ tự điều kiện
-  // dưới) — tổng blocked = số dòng bị loại, đối chiếu 1-1 với bảng scan UI.
+  // 0.3.1 — phan loai cong truot DAU TIEN of tung dong (correct thu tu dieu kien
+  // below) — tong blocked = so dong is loai, doi chieu 1-1 voi bang scan UI.
   const blocked: GateBlocked = { floor: 0, regress: 0, whale: 0, band: 0, shortMin: 0, ev: 0 };
-  // HOT/WARM Combo (Fast Evolve) — tiến hóa sau mỗi lệnh, không chờ vòng evolveRound
-  // HOT: closed>=3 + WR>=60% + net>0 + không thua 2 liên tiếp -> gate riêng -5 / -0.02 / -3
-  // WARM: closed>=1 + WR>=50% -> gate riêng -2 score, không giảm AUC/ACC
-  // Vẫn phải qua regress / whale / noise / SHORT / EV như mọi row khác — HOT chỉ nới sàn, không miễn kiểm
+  // HOT/WARM Combo (Fast Evolve) — tien hoa after each trade, not cho vong evolveRound
+  // HOT: closed>=3 + WR>=60% + net>0 + not loss 2 lien tiep -> gate rieng -5 / -0.02 / -3
+  // WARM: closed>=1 + WR>=50% -> gate rieng -2 score, not decrease AUC/ACC
+  // Van must qua regress / whale / noise / SHORT / EV nhu moi row different — HOT only noi san, not mien kiem
   const hotMap = new Map(comboStats(trades).map((c) => [`${c.symbol}|${c.interval}`, c]));
   const last2Lost = (sym: string, itv: string): boolean => {
     const closed = trades.filter((t) => t.symbol === sym && t.interval === itv && t.status === "closed");
@@ -493,31 +493,31 @@ export function bestTradeableAvoid(
   const hotCount = cands.filter((r) => effGate(r).tag === "HOT").length;
   const warmCount = cands.filter((r) => effGate(r).tag === "WARM").length;
   if (hotCount > 0 || warmCount > 0) console.log(`[engine] HOT/WARM — ${hotCount} HOT / ${warmCount} WARM combo passed relaxed gate (HOT -5/-0.02/-3, WARM -2)`);
-  const regressedCount = blocked.regress; // cùng ngữ nghĩa: đạt sàn nhưng tụt vs champion
+  const regressedCount = blocked.regress; // same ngu nghia: reach san but tut vs champion
   const free = cands.find((r) => slCooldownLeft(trades, r.symbol, r.interval, cooldownMin) === 0) ?? null;
   return { best: free, allInCooldown: free == null && cands.length > 0, cands, regressedCount, blocked };
 }
 
-// ─── Auto-flip — thị trường luôn biến động, dự báo chỉ là dự báo ─────────────
-// Khi lệnh đang mở mà scan mới của CÙNG cặp/khung đảo chiều với tín hiệu ĐỦ
-// TIN CẬY (cùng ngưỡng chất lượng với vào lệnh + noise band + không regressed +
-// sạch nến whale), engine lật lệnh NGAY thay vì ôm chiều cũ đến SL/TP. Hàm
-// này là bộ LOẠI thuần (không IO) — engine gọi rồi tự đóng/mở; test chạy thẳng.
+// ─── Auto-flip — thi truong luon bien dong, du bao only is du bao ─────────────
+// Khi trade in progress open that scan new of CUNG cap/khung dao chieu voi tin hieu DU
+// TIN CAY (same nguong chat luong voi enter trade + noise band + not regressed +
+// sach klines whale), engine lat trade NGAY thay because om chieu old den SL/TP. Ham
+// this is bo LOAI thuan (not IO) — engine goi roi tu close/open; test chay thang.
 
 export interface FlipDecision {
-  /** true = đủ điều kiện lật chiều */
+  /** true = du dieu kien lat chieu */
   ok: boolean;
-  /** lý do KHÔNG lật (khi ok=false) — log + status line, không âm thầm */
+  /** ly do KHONG lat (when ok=false) — log + status line, not am tham */
   why: string;
 }
 
 /**
- * Đủ tin cậy để lật chiều lệnh `open` theo scan row `row` (CÙNG symbol+interval)?
- *  • row phải có bias NGƯỢC phía lệnh (NEUTRAL = model bỏ cuộc → không lật theo nhiễu)
- *  • cùng NGƯỠNG CHẤT LƯỢNG với vào lệnh: minAuc/minAcc/minScore (isTradeable)
- *  • không regressed vs champion (mỗi lần lật phải tín hiệu thật, không phải model hỏng)
- *  • ngoài noise band |P−0.5| ≥ NOISE_BAND — model dứt khoát, không coin-flip
- *  • whale filter (nếu bật): nến khối lượng ≥4σ là bẫy wick, không lật vào đó
+ * Du tin cay to lat chieu trade `open` theo scan row `row` (CUNG symbol+interval)?
+ *  • row must has bias NGUOC phia trade (NEUTRAL = model skip cuoc → not lat theo nhieu)
+ *  • same NGUONG CHAT LUONG voi enter trade: minAuc/minAcc/minScore (isTradeable)
+ *  • not regressed vs champion (each lan lat must tin hieu that, not must model hong)
+ *  • outside noise band |P−0.5| ≥ NOISE_BAND — model dut khoat, not coin-flip
+ *  • whale filter (if bat): klines khoi luong ≥4σ is bay wick, not lat enter that
  */
 export function flipDecision(
   open: Pick<AutoTradeRow, "symbol" | "interval" | "side">,
@@ -535,13 +535,13 @@ export function flipDecision(
   if (row.regressed) return { ok: false, why: "this combo's model is regressed vs its champion" };
   if (Math.abs(row.prob - 0.5) < pval("NOISE_BAND", NOISE_BAND)) return { ok: false, why: "signal inside the coin-flip noise band" };
   if (cfg.whaleFilter && row.whale?.tag === "whale") return { ok: false, why: "last candle is a whale bar — not flipping into a wick trap" };
-  // ── FLIP BẤT ĐỐI XỨNG (0.2.72) — lật chiều phải chắc chắn HƠN mở lệnh ──
-  // Data: ~75 flip net −105% ROI trong khi TP:SL 16:6 dương — flip theo tín
-  // hiệu “vừa vượt sàn” là chảy máu. Một flip tốn exit + entry mới + reset
-  // SL/TP nên ngưỡng PHẢI bất đối xứng với vào lệnh thường:
-  //   (a) prob THEO PHÍA MỚI ≥ FLIP_PROB_MIN (vào lệnh chỉ cần vượt noise band)
-  //   (b) score ≥ sàn vào lệnh + FLIP_SCORE_EXTRA
-  // Hai nút chỉnh runtime /ai; hạ 0.5 / 0 = tắt (về hành vi đối xứng cũ).
+  // ── FLIP BAT DOI XUNG (0.2.72) — lat chieu must chac chan HON open trade ──
+  // Data: ~75 flip net −105% ROI in when TP:SL 16:6 duong — flip theo tin
+  // hieu “vua exceed san” is chay mau. Mot flip ton exit + entry new + reset
+  // SL/TP should nguong PHAI bat doi xung voi enter trade thuong:
+  //   (a) prob THEO PHIA MOI ≥ FLIP_PROB_MIN (enter trade only need exceed noise band)
+  //   (b) score ≥ san enter trade + FLIP_SCORE_EXTRA
+  // Hai nut chinh runtime /ai; ha 0.5 / 0 = tat (ve hanh vi doi xung old).
   const fpMin = pval("FLIP_PROB_MIN", FLIP_PROB_MIN);
   if (fpMin > 0.5) {
     const toward = row.bias === "LONG" ? row.prob : 1 - row.prob;
@@ -559,7 +559,7 @@ export function flipDecision(
 
 const sleep = (ms = 0) => new Promise((r) => globalThis.setTimeout(r, ms));
 
-/** `limit` optional — universe scan passes 240 (10 ngày × nến 1h). */
+/** `limit` optional — universe scan passes 240 (10 ngay × klines 1h). */
 export async function fetchKlines(symbol: string, interval: string, limit?: number): Promise<Kline[]> {
   const q = limit && limit > 0 ? `&limit=${limit}` : "";
   const res = await fetch(`/api/klines?symbol=${encodeURIComponent(symbol)}&interval=${interval}${q}`);
@@ -638,14 +638,14 @@ export function liquidationHit(side: string, price: number, entry: number, lever
   return move <= -(100 / leverage);
 }
 
-// ─── SL/TP × LEVERAGE (0.2.72) — độc lập rủi ro ROI theo đòn bẩy ──────────────
+// ─── SL/TP × LEVERAGE (0.2.72) — doc lap rui ro ROI theo don bay ──────────────
 
 /**
- * Hệ số chuẩn hoá khoảng cách SL/TP theo leverage (TP_LEV_MODE):
- *   off → 1 (legacy) · sqrt → √(ref/lev) · lin → ref/lev (độc lập hoàn toàn)
- * Chỉ THU HẸP khi lev > ref (min 1 với cả hai mode — lev ≤ ref giữ nguyên:
- * rủi ro ROI-at-SL chỉ NHỎ HƠN baseline, không bao giờ TO hơn). Giá trị lạ /
- * lev ≤ 0 → 1 (an toàn). ROI-at-SL = slPct × lev ≈ hằng số bằng baseline.
+ * He so chuan hoa khoang cach SL/TP theo leverage (TP_LEV_MODE):
+ *   off → 1 (legacy) · sqrt → √(ref/lev) · lin → ref/lev (doc lap hoan toan)
+ * Chi THU HEP when lev > ref (min 1 voi ca hai mode — lev ≤ ref giu nguyen:
+ * rui ro ROI-at-SL only NHO HON baseline, not bao gio TO hon). Gia tri la /
+ * lev ≤ 0 → 1 (an toan). ROI-at-SL = slPct × lev ≈ hang so bang baseline.
  */
 export function levNormScale(lev: number): number {
   const mode = String(pval("TP_LEV_MODE", TP_LEV_MODE) ?? "off").trim().toLowerCase();
@@ -657,36 +657,36 @@ export function levNormScale(lev: number): number {
 }
 
 /**
- * Máy tính SL/TP độc lập leverage — áp lên CẶP khoảng cách (theo % giá) trước
- * khi ghi vào lệnh:
- *  1. nhân `scale` (levNormScale; caller truyền 1 cho tpMode "manual");
- *  2. mui an toàn thanh khoản: SL không vượt TP_LIQ_SAFE% quãng đường tới giá
- *     thanh lý (100/lev %) — áp MỌI mode, manual cũng không đặt SL ngoài liq;
- *  3. sàn 0.15% — scale không đẩy SL vào vùng spread-noise (khi mui cho phép);
- *  mọi lần co giãn đều kéo TP theo CÙNG hệ số → R:R giữ nguyên. SL làm tròn
- *  XUỐNG 2 chữ số (không bao giờ xa hơn tính toán — ROI-at-SL không vượt
- *  baseline vì làm tròn); TP làm tròn thường (chỉ lạc ≤ 0.01% khoảng cách).
+ * May compute SL/TP doc lap leverage — ap up CAP khoang cach (theo % gia) before
+ * when write enter trade:
+ *  1. nhan `scale` (levNormScale; caller truyen 1 cho tpMode "manual");
+ *  2. mui an toan thanh khoan: SL not exceed TP_LIQ_SAFE% quang duong toi gia
+ *     thanh ly (100/lev %) — ap MOI mode, manual also not dat SL outside liq;
+ *  3. san 0.15% — scale not day SL enter vung spread-noise (when mui cho phep);
+ *  moi lan co gian deu keo TP theo CUNG he so → R:R giu nguyen. SL lam tron
+ *  XUONG 2 chu so (not bao gio xa hon compute toan — ROI-at-SL not exceed
+ *  baseline because lam tron); TP lam tron thuong (only lac ≤ 0.01% khoang cach).
  */
 export function levAdjSlTp(sl: number, tp: number, scale: number, lev: number): { slPct: number; tpPct: number } {
   const safe = pval("TP_LIQ_SAFE", TP_LIQ_SAFE);
-  // Kẹp đầu vào — SL/TP âm / 0 / NaN không bao giờ được vào lệnh (XLM cũ sl -0.32% là từ đây)
-  // Fallback an toàn: SL 0.8% / TP 1.2% (đúng floor 5m), giữ R:R 1.5
+  // Kep dau enter — SL/TP am / 0 / NaN not bao gio is enter trade (XLM old sl -0.32% is tu here)
+  // Fallback an toan: SL 0.8% / TP 1.2% (correct floor 5m), giu R:R 1.5
   if (!isFinite(sl) || sl <= 0) sl = lev > 0 ? Math.max(0.2, 4 / lev) : 0.8;
   if (!isFinite(tp) || tp <= 0) tp = sl * 1.5;
   if (!isFinite(scale) || scale <= 0) scale = 1;
   let s = sl * scale;
   let t = tp * scale;
-  const cap = lev > 0 ? (safe / 100) * (100 / lev) : 0; // = safe/lev (% giá)
+  const cap = lev > 0 ? (safe / 100) * (100 / lev) : 0; // = safe/lev (% gia)
   if (cap > 0 && s > cap) {
     const k = cap / s;
     s *= k;
     t *= k;
   }
-  // MUI TRẦN LỖ ROI (0.2.89) — audit book 08/11: OP −60 ROI ở ×20 là hợp lệ
-  // theo mui thanh khoản (SL 2.9% giá). TB thua −17.76 ROI trong khi TB thắng
-  // chỉ +8.49 — payoff 0.48 là nguồn chảy máu chính của LONG. Trần ROI-at-SL:
-  // s × lev không vượt SL_ROI_MAX, vượt thì co SL+TP cùng hệ số (R:R giữ
-  // nguyên, cùng kiểu mui liq phía trên). 0 = tắt.
+  // MUI TRAN LO ROI (0.2.89) — audit book 08/11: OP −60 ROI o ×20 is hop le
+  // theo mui thanh khoan (SL 2.9% gia). TB loss −17.76 ROI in when TB win
+  // only +8.49 — payoff 0.48 is nguon chay mau chinh of LONG. Tran ROI-at-SL:
+  // s × lev not exceed SL_ROI_MAX, exceed then co SL+TP same he so (R:R giu
+  // nguyen, same kieu mui liq phia above). 0 = tat.
   const roiCap = pval("SL_ROI_MAX", SL_ROI_MAX);
   if (roiCap > 0 && lev > 0 && s * lev > roiCap) {
     const k = roiCap / (s * lev);
@@ -698,16 +698,16 @@ export function levAdjSlTp(sl: number, tp: number, scale: number, lev: number): 
     s *= k;
     t *= k;
   }
-  // Kẹp đầu ra — không bao giờ trả SL/TP <= 0 dù cap/roiCap có co tới đâu
+  // Kep dau exit — not bao gio tra SL/TP <= 0 du cap/roiCap has co toi where
   if (!isFinite(s) || s <= 0) s = 0.15;
   if (!isFinite(t) || t <= 0) t = s * 1.5;
   return { slPct: Math.floor(s * 100) / 100, tpPct: Math.round(t * 100) / 100 };
 }
 
 /** Warn once the price has covered this share of the way to TP/SL (0..1) —
- *  giá trị sống ở ./params (re-export đầu file). */
+ *  gia tri live o ./params (re-export dau file). */
 
-/** "tp" | "sl" | null — giá đang NẰM TRONG dải sắp chạm TP/SL nhưng CHƯA vượt. */
+/** "tp" | "sl" | null — gia in progress NAM TRONG dai sap cham TP/SL but CHUA exceed. */
 export function nearHit(side: string, price: number, entry: number, slPct: number, tpPct: number): "tp" | "sl" | null {
   if (!entry || !price) return null;
   const roi = roiOf(side, entry, price, 1); // price-move % (no leverage)
@@ -718,27 +718,27 @@ export function nearHit(side: string, price: number, entry: number, slPct: numbe
   return null;
 }
 
-// ─── Trailing stop — dừng lệnh di động bảo vệ lợi nhuận ───────────────────────
+// ─── Trailing stop — dung trade di dong bao ve loi nhuan ───────────────────────
 
-/** Đỉnh/gáy mới cho trailing: LONG giữ giá cao nhất seen, SHORT giữ bottom thấp nhất.
- *  prevPeak = 0 (mới mở) → lấy giá hiện tại; caller khởi tạo peak = entry. */
+/** Dinh/gay new cho trailing: LONG giu gia high most seen, SHORT giu bottom low most.
+ *  prevPeak = 0 (new open) → fetch gia current; caller khoi tao peak = entry. */
 export function trailNextPeak(side: string, prevPeak: number, price: number): number {
   if (!price) return prevPeak;
   if (!prevPeak) return price;
   return side === "SHORT" ? Math.min(prevPeak, price) : Math.max(prevPeak, price);
 }
 
-/** Lời hiện có của đỉnh so với entry — % DI CHUYỂN GIÁ (chưa nhân đòn bẩy,
- *  cùng đơn vị slPct/tpPct; ROI = số này × leverage). */
+/** Loi current has of dinh so voi entry — % DI CHUYEN GIA (not yet nhan don bay,
+ *  same don vi slPct/tpPct; ROI = so this × leverage). */
 export function trailMovePct(side: string, entry: number, peak: number): number {
   if (!entry || !peak) return 0;
   return side === "SHORT" ? ((entry - peak) / entry) * 100 : ((peak - entry) / entry) * 100;
 }
 
-/** Giá stop trailing hiện hành — null = CHƯA armed (đỉnh chưa đạt mức kích hoạt).
- *  LONG: stop = đỉnh × (1 − dist%); SHORT: stop = bottom × (1 + dist%).
- *  Khi vừa armed, stop ≈ hoà vốn hoặc tốt hơn nếu dist ≤ act — đúng tinh thần
- *  "lock profit"; trước đó SL tĩnh gốc vẫn là lưới an toàn duy nhất. */
+/** Gia stop trailing current hanh — null = CHUA armed (dinh not yet reach muc kich hoat).
+ *  LONG: stop = dinh × (1 − dist%); SHORT: stop = bottom × (1 + dist%).
+ *  Khi vua armed, stop ≈ hoa von or tot hon if dist ≤ act — correct tinh than
+ *  "lock profit"; before that SL tinh goc still is luoi an toan duy most. */
 
 /** Trail ROI (B) — trail exit must win >= 3% NET. Gross floor = 3% + round-trip fee.
  *  Tra ve gia stop tuong ung: LONG entry*(1+(stopROI)/lev/100),
@@ -768,17 +768,17 @@ export function trailStopPrice(side: string, entry: number, peak: number, actPct
   return side === "SHORT" ? entry * (1 - m) : entry * (1 + m);
 }
 
-/** TỰ ĐỀ XUẤT thông số trailing RIÊNG cho từng lệnh theo 3 yếu tố (0.2.63):
- *  • pair × khung giờ — atrPct = ATR(14) nến đã đóng / giá đóng × 100 đo trên
- *    chính khung giao dịch của lệnh: cặp nóng (PEPE, DOGE…) hay khung lớn
- *    (4h/1d) có ATR% lớn → đề xuất rộng hơn; cặp êm/khung nhỏ → sát hơn.
- *  • đòn bẩy — levScale = √(10/leverage) kẹp [0.5, 2]: đòn cao hơn tham chiếu
- *    ×10 → siết lock profit chặt hơn (bảo vệ ROI), đòn thấp → nới room cho giá chạy.
- *  • công thức: act = atrPct × 1.2 × levScale (đi được ~1.2 ATR mới coi là xu
- *    hướng có thịt để khoá), dist = atrPct × 0.9 × levScale (nhường ~0.9 ATR
- *    đường về; vừa armed stop ≈ hoà vốn/lãi nhẹ).
- *  Ví dụ: BTC 15m êm (ATR 0.3%, lev 10) → act 0.36 / dist 0.27; PEPE 15m nóng
- *  (ATR 1.5%) → act 1.8 / dist 1.35; cùng cặp lev 20 → siết còn ×0.71. */
+/** TU DE XUAT thong so trailing RIENG cho tung trade theo 3 yeu to (0.2.63):
+ *  • pair × khung gio — atrPct = ATR(14) klines already close / gia close × 100 do above
+ *    chinh khung giao dich of trade: cap nong (PEPE, DOGE…) hay khung large
+ *    (4h/1d) has ATR% large → de xuat rong hon; cap em/khung small → sat hon.
+ *  • don bay — levScale = √(10/leverage) kep [0.5, 2]: don high hon tham chieu
+ *    ×10 → siet lock profit chat hon (bao ve ROI), don low → noi room cho gia chay.
+ *  • cong thuc: act = atrPct × 1.2 × levScale (di is ~1.2 ATR new coi is xu
+ *    huong has thit to khoa), dist = atrPct × 0.9 × levScale (nhuong ~0.9 ATR
+ *    duong ve; vua armed stop ≈ hoa von/lai nhe).
+ *  Vi du: BTC 15m em (ATR 0.3%, lev 10) → act 0.36 / dist 0.27; PEPE 15m nong
+ *  (ATR 1.5%) → act 1.8 / dist 1.35; same cap lev 20 → siet con ×0.71. */
 export function trailAutoLevels(atrPct: number, leverage: number): { actPct: number; distPct: number; levScale: number; actRoi: number; distRoi: number } {
   const r2 = (v: number) => Math.round(v * 100) / 100;
   // ROI-based: act/dist gia = ATR * he so (khong phu thuoc lev). ROI = gia * lev.
@@ -824,14 +824,14 @@ export function comboStats(rows: Pick<AutoTradeRow, "symbol" | "interval" | "sta
   return out.sort((a, b) => b.closed - a.closed || b.winRate - a.winRate);
 }
 
-// ─── Combo memory — phản hồi THẬT từ book dry-run (0.2.86) ─────────────────────
-// AUC/ACC của model không đo được hiệu quả LIVE của combo; book dry-run mới là
-// sự thật. Hàm thuần (không IO) đọc danh sách lệnh NEWEST-FIRST (đúng thứ tự
-// AutoState.trades trả về) và trả về:
-//   • streak — số lệnh LỖ liên tiếp mới nhất của combo (0 = lệnh mới nhất thắng)
-//   • net / n — tổng ROI % và số lệnh trong cửa book `lookback` lệnh đóng gần nhất
-// engine dùng comboMemoryReason() để tạm loại combo đang chảy máu khỏi vòng
-// chọn lệnh — tự học khép kín, không cần đợi ai train lại.
+// ─── Combo memory — phan hoi THAT tu book dry-run (0.2.86) ─────────────────────
+// AUC/ACC of model not do is hieu qua LIVE of combo; book dry-run new is
+// su that. Ham thuan (not IO) read danh sach trade NEWEST-FIRST (correct thu tu
+// AutoState.trades tra ve) and tra ve:
+//   • streak — so trade LO lien tiep new most of combo (0 = trade new most win)
+//   • net / n — tong ROI % and so trade in cua book `lookback` closed trade gan most
+// engine dung comboMemoryReason() to tam loai combo in progress chay mau khoi vong
+// chon trade — tu hoc khep kin, not need doi ai train lai.
 
 export interface ComboMemory {
   /** consecutive newest-first losses (0 = newest closed trade won / none) */
@@ -869,9 +869,9 @@ export function comboMemoryOf(
 }
 
 /**
- * Gate "ghi nhớ combo" — null = combo được phép vào lệnh; string = lý do bị
- * tạm loại (hiện ở status line + pm2 log, không âm thầm). loseStreak/netFloor
- * = 0 → tắt tầng tương ứng.
+ * Gate "write nho combo" — null = combo is phep enter trade; string = ly do is
+ * tam loai (current o status line + pm2 log, not am tham). loseStreak/netFloor
+ * = 0 → tat tang tuong ung.
  */
 export function comboMemoryReason(
   mem: ComboMemory,
@@ -885,23 +885,23 @@ export function comboMemoryReason(
   return null;
 }
 
-// ─── Rolling champion — champion CÔNG BẰNG theo cửa book (0.2.86) ──────────────
-// Champion cũ là best-ever SUỐT ĐỜI mọi run: một lần train "trúng số" (đặc
-// biệt train tay difficulty cao — dead-zone/horizon khác hẳn quét) nâng thanh
-// ngang vĩnh viễn, mọi lần quét sau bị gắn regressed → combo không bao giờ
-// được trade lại. Champion mới:
-//   • chỉ đếm run difficulty 0 (quét so quét — cùng thang đo, công bằng);
-//   • chỉ nhìn N run gần nhất mỗi combo (CHAMP_WINDOW) — đỉnh cũ xạt xuống
-//     theo thời gian, combo tự thoát ân hạn khi quét trở lại mức tốt của nó.
-// `runs` phải NEWEST-FIRST (đúng thứ tự orderBy createdAt desc của DB).
-// window ≤ 0 → giữ hành vi legacy (all-time, mọi difficulty).
+// ─── Rolling champion — champion CONG BANG theo cua book (0.2.86) ──────────────
+// Champion old is best-ever SUOT DOI moi run: mot lan train "trung so" (dac
+// biet train tay difficulty high — dead-zone/horizon different han quet) nang thanh
+// ngang vinh vien, moi lan quet after is gan regressed → combo not bao gio
+// is trade lai. Champion new:
+//   • only dem run difficulty 0 (quet so quet — same thang do, cong bang);
+//   • only nhin N run gan most each combo (CHAMP_WINDOW) — dinh old xat down
+//     theo thoi gian, combo tu thoat an han when quet tro lai muc tot of no.
+// `runs` must NEWEST-FIRST (correct thu tu orderBy createdAt desc of DB).
+// window ≤ 0 → giu hanh vi legacy (all-time, moi difficulty).
 
 export interface ChampRun {
   symbol: string;
   interval: string;
   acc: number;
   auc: number;
-  /** difficulty của run — chỉ run lv 0 (quét) đủ tư cách làm champion */
+  /** difficulty of run — only run lv 0 (quet) du tu cach lam champion */
   lv: number;
 }
 
@@ -916,18 +916,18 @@ export function rollingChampions(
     const k = `${r.symbol}|${r.interval}`;
     if (win > 0) {
       const c = seen.get(k) ?? 0;
-      if (c >= win) continue; // ngoài cửa book N run gần nhất
+      if (c >= win) continue; // outside cua book N run gan most
       seen.set(k, c + 1);
-      if (r.lv !== 0) continue; // train tay difficulty cao — khác thang đo quét
+      if (r.lv !== 0) continue; // train tay difficulty high — different thang do quet
     }
-    // legacy (window 0): all-time, MỌI difficulty đủ tư cách — đúng hành vi cũ
+    // legacy (window 0): all-time, MOI difficulty du tu cach — correct hanh vi old
     const cur = champ.get(k);
     if (!cur || r.auc > cur.auc || (r.auc === cur.auc && r.acc > cur.acc)) champ.set(k, { auc: r.auc, acc: r.acc });
   }
   return champ;
 }
 
-/** Parse difficulty `lv` từ cột params (JSON) của FinetuneRun — hỏng/thiếu → 0. */
+/** Parse difficulty `lv` tu cot params (JSON) of FinetuneRun — hong/thieu → 0. */
 export function lvOfRunParams(params: string | null | undefined): number {
   try {
     const n = Number((JSON.parse(params ?? "{}") as { lv?: unknown }).lv);
@@ -962,24 +962,24 @@ export interface AutoTradeRow {
   score: number | null;
   capitalBefore: number | null;
   capitalAfter: number | null;
-  /** M6/single-ledger — margin (USDT) đã khóa lúc mở; PnL$ chuẩn = stakeAmt × pnlPct/100 (null = row cổ) */
+  /** M6/single-ledger — margin (USDT) already khoa luc open; PnL$ chuan = stakeAmt × pnlPct/100 (null = row co) */
   stakeAmt?: number | null;
-  /** verdict LLM lúc vào lệnh — go | skip | unreachable (null = trước 0.2.28) */
+  /** verdict LLM luc enter trade — go | skip | unreachable (null = before 0.2.28) */
   llmVerdict: string | null;
-  /** lý do đầu tiên của verdict lúc vào lệnh */
+  /** ly do dau tien of verdict luc enter trade */
   llmReason: string | null;
-  /** JSON giải phẫu lệnh (autopsy) sau khi đóng — xem src/lib/autopsy.ts */
+  /** JSON giai phau trade (autopsy) after when close — xem src/lib/autopsy.ts */
   autopsy: string | null;
   /** entry-policy fingerprint for self-improve agent */
   methodId: string | null;
   // ── 0.3.3 · TP1 partial → runner (trade-mgmt.ts) ──
-  /** ROI % SAU PHÍ đã bank tại TP1 (null = lệnh thường chưa qua TP1) */
+  /** ROI % SAU PHI already bank tai TP1 (null = trade thuong not yet qua TP1) */
   p1Pct: number | null;
-  /** phần stake đã bank tại TP1, 0..1 */
+  /** phan stake already bank tai TP1, 0..1 */
   p1Share: number | null;
-  /** TP mở rộng của runner (price move %) — null = chưa vào runner phase */
+  /** TP open rong of runner (price move %) — null = not yet enter runner phase */
   tp2Pct: number | null;
-  /** mức lock profit hiện tại của trail runner (price move %, ≥0; 0 = breakeven) */
+  /** muc lock profit current of trail runner (price move %, ≥0; 0 = breakeven) */
   trailPct: number | null;
   createdAt: string;
 }
@@ -991,8 +991,8 @@ export interface AutoStats {
   netPnlPct: number;
 }
 
-// ── ANALYTICS CHI TIẾT (0.2.97) — dịch từ lịch sử đóng, tính 1 nguồn ở
-// autostate.readAutoState (server) → /api/autotrade GET → bảng Analytics /auto.
+// ── ANALYTICS CHI TIET (0.2.97) — dich tu lich su close, compute 1 nguon o
+// autostate.readAutoState (server) → /api/autotrade GET → bang Analytics /auto.
 export type BookKey = 'ALL' | 'A' | 'B' | 'C' | 'D';
 
 export interface BookRecent {
@@ -1008,25 +1008,25 @@ export interface BookRecent {
 }
 
 export interface AutoAnalytics {
-  /** tổng % ROI trừ phí, trung bình trên lệnh đóng — điểm kỳ vọng mỗi lệnh */
+  /** tong % ROI tru phi, trung binh above closed trade — diem ky vong each trade */
   expectancy: number;
-  /** sum(pnl>0) / |sum(pnl<=0)| — ≥1 = hệ thống có lãi */
+  /** sum(pnl>0) / |sum(pnl<=0)| — ≥1 = he thong has lai */
   profitFactor: number;
-  /** độ sâu sụt vốn lớn nhất (% từ đỉnh vốn, theo chuỗi capitalAfter) */
+  /** do sau sut von large most (% tu dinh von, theo chuoi capitalAfter) */
   maxDrawdownPct: number;
-  /** phút giữ trung bình (exitTime − entryTime) */
+  /** phut giu trung binh (exitTime − entryTime) */
   avgHoldMin: number;
-  /** chuỗi thắng/thua hiện tại + kỷ lục */
+  /** chuoi win/loss current + ky luc */
   streak: { current: number; currentKind: "win" | "loss" | "none"; maxWin: number; maxLoss: number };
-  /** net + n + WR theo lý do thoát (tp/sl/manual/flip/trail…) */
+  /** net + n + WR theo ly do thoat (tp/sl/manual/flip/trail…) */
   byExitKind: Array<{ kind: string; n: number; net: number; wr: number }>;
-  /** net + n theo symbol (top 8 theo số lệnh) */
+  /** net + n theo symbol (top 8 theo so trade) */
   bySymbol: Array<{ symbol: string; n: number; net: number; wr: number }>;
-  /** net + n theo khung thời gian */
+  /** net + n theo khung thoi gian */
   byInterval: Array<{ interval: string; n: number; net: number; wr: number }>;
-  /** net + n theo chiều */
+  /** net + n theo chieu */
   bySide: Array<{ side: string; n: number; net: number; wr: number }>;
-  /** đường vốn từ chuỗi capitalAfter (cũ → mới) */
+  /** duong von tu chuoi capitalAfter (old → new) */
   equity: Array<{ t: string; capital: number; pnl?: number; symbol?: string; side?: string; exitKind?: string | null }>;
   closed: number;
   wins: number;
@@ -1042,14 +1042,14 @@ export interface AutoState {
   pendings?: AutoTradeRow[];
   capital: number | null;
   balance: number; // = capital (LOCK 1 von, frontend doc balance truoc)
-  /** thời điểm lần "Reset vốn" gần nhất (null = chưa từng reset qua ví DryRunState) */
+  /** thoi diem lan "Reset von" gan most (null = not yet tung reset qua vi DryRunState) */
   resetAt?: string | null;
-  /** vốn gốc sau lần reset gần nhất — hiển thị cạnh vốn hiện tại (0.2.86) */
+  /** von goc after lan reset gan most — hien thi canh von current (0.2.86) */
   walletCapital?: number | null;
   stats: AutoStats;
   /** win-rate table grouped by pair × timeframe (all closed history) */
   byCombo?: ComboStat[];
-  /** 0.2.97 — phân tích chi tiết theo lý do thoát / symbol / khung / streak */
+  /** 0.2.97 — phan tich chi tiet theo ly do thoat / symbol / khung / streak */
   analytics?: AutoAnalytics;
   analyticsByBook?: Record<BookKey, AutoAnalytics>;
   recentByBook?: Record<BookKey, Array<BookRecent>>;
@@ -1123,9 +1123,9 @@ export async function resetAutoTrades(): Promise<boolean> {
 }
 
 /**
- * LỆNH RESET VỐN DRY-RUN (0.2.86) — xoá sạch book lệnh + đặt vốn về `capital`
- * (thiếu → giữ vốn ví hiện có / 1000). Vốn ghi vào ví DryRunState nên UI thấy
- * NGAY sau reset, sống qua restart; lệnh kế mở với capitalBefore đúng con số đó.
+ * LENH RESET VON DRY-RUN (0.2.86) — xoa sach book trade + dat von ve `capital`
+ * (thieu → giu von vi current has / 1000). Capital write enter vi DryRunState should UI thay
+ * NGAY after reset, live qua restart; trade ke open voi capitalBefore correct con so that.
  */
 export async function resetAutoCapital(
   capital?: number,
@@ -1140,7 +1140,7 @@ export async function resetAutoCapital(
     const json = (await res.json().catch(() => null)) as
       | { ok?: boolean; capital?: number; error?: string; message?: string }
       | null;
-    // 0.2.92 — db_corrupt trả 503 kèm `message` (hint .recover) — ưu tiên hiện nó
+    // 0.2.92 — db_corrupt tra 503 kem `message` (hint .recover) — uu tien current no
     if (!res.ok) return { ok: false, error: json?.message ?? json?.error ?? `HTTP ${res.status}` };
     return { ok: json?.ok === true, capital: json?.capital };
   } catch (e) {
@@ -1148,9 +1148,9 @@ export async function resetAutoCapital(
   }
 }
 
-// ─── RÀ SỔ DRY-RUN (0.2.87) — client helper cho panel Auto ────────────────────
+// ─── RA SO DRY-RUN (0.2.87) — client helper cho panel Auto ────────────────────
 
-/** Kết quả audit UI cần — gọn hơn AuditReport đầy đủ (issues chỉ lấy top N). */
+/** Ket qua audit UI need — gon hon AuditReport day du (issues only fetch top N). */
 export interface AutoAuditResult {
   ok: boolean;
   repaired: boolean;
@@ -1172,8 +1172,8 @@ export interface AutoAuditResult {
   error?: string;
 }
 
-/** Rà lại toàn bộ book dry-run: repair=false → chỉ báo cáo; true → sửa ROI +
- *  chạy lại chuỗi vốn (PATCH /api/autotrade action "audit"). */
+/** Ra lai toan bo book dry-run: repair=false → only bao cao; true → sua ROI +
+ *  chay lai chuoi von (PATCH /api/autotrade action "audit"). */
 export async function auditAutoBook(repair: boolean): Promise<AutoAuditResult> {
   try {
     const res = await fetch("/api/autotrade", {
@@ -1246,7 +1246,7 @@ export async function telegramLinkConnect(
  * `key` — semantic dedupe id (open:<tradeId>, near:<id>:tp, top:<5min-bucket>, …):
  * many tabs/devices share one Telegram channel, the SERVER suppresses repeats
  * of the same event (TG_DEDUPE_MS window) — 20 sessions → one message.
- * `dedupe: false` — bypass for manual sends (the "Kiểm tra" test button).
+ * `dedupe: false` — bypass for manual sends (the "Kiem tra" test button).
  */
 export async function sendTelegram(
   text: string,
@@ -1277,24 +1277,24 @@ export async function sendTelegram(
 
 const DIGEST_HR = "━━━━━━━━━━━━━━━━━━";
 const sideTag = (side: string): string => (side === "LONG" ? "LONG 🟢" : side === "SHORT" ? "SHORT 🔴" : "NEUTRAL ⚪");
-/** Số dòng tối đa của bảng lệnh — giữ digest dưới trần 4096 ký tự Telegram */
+/** So dong toi da of bang trade — giu digest below tran 4096 ky tu Telegram */
 const DIGEST_LIST_MAX = 40;
-/** exitKind → icon kết quả đứng ĐẦU dòng bảng (mỗi dòng đúng 1 icon → cột thẳng) */
+/** exitKind → icon ket qua dung DAU dong bang (each dong correct 1 icon → cot thang) */
 const DIGEST_KIND: Record<string, string> = { tp: "✅", sl: "❌", flip: "🔄", manual: "✋", trail: "🚉" };
-/** exitKind → mã 2 ký tự trong bảng monospace */
+/** exitKind → ma 2 ky tu in bang monospace */
 const DIGEST_KIND_CODE: Record<string, string> = { tp: "TP", sl: "SL", flip: "FL", manual: "MN", trail: "TL" };
-/** bỏ đuôi USDT cho gọn bảng (DOGEUSDT → DOGE) */
+/** skip duoi USDT cho gon bang (DOGEUSDT → DOGE) */
 const baseSym = (s: string): string => s.replace(/USDT$/, "");
 
 /**
- * Digest body — 0.2.70 redesign đọc nhanh:
- *  - khối trạng thái gọn: window stats → equity → best combo → position đang giữ
- *  - bảng lệnh monospace CÓ CỘT: icon kết quả đầu dòng, PnL thẳng cột, side L/S,
- *    mã exit (TP/SL/FL/MN), nhóm theo ngày
- *  - CHỈ liệt kê lệnh đóng TRONG CỬA SỔ báo cáo (hourly = 1h, daily = 24h) —
- *    hết kiểu hourly đổ cả lịch sử 28 lệnh cũ ra mỗi giờ; cửa book trống → 1 dòng 😴
- * Vẫn đếm OPENS trong cửa book (báo "0 lệnh" ngay sau khi vừa mở lệnh đọc như
- * hỏng) và hiện "—" thay vì 0% win-rate giả khi chưa có lệnh nào chốt.
+ * Digest body — 0.2.70 redesign read fast:
+ *  - khoi trang thai gon: window stats → equity → best combo → position in progress giu
+ *  - bang trade monospace CO COT: icon ket qua dau dong, PnL thang cot, side L/S,
+ *    ma exit (TP/SL/FL/MN), nhom theo ngay
+ *  - CHI liet ke closed trade TRONG CUA SO bao cao (hourly = 1h, daily = 24h) —
+ *    het kieu hourly do ca lich su 28 trade old exit each gio; cua book trong → 1 dong 😴
+ * Van dem OPENS in cua book (bao "0 trade" ngay after when vua open trade read nhu
+ * hong) and current "—" thay because 0% win-rate gia when not yet has trade nao chot.
  */
 export function statLines(st: AutoState, sinceMs: number, title: string, periodLabel: string, floor?: { minScore: number; minAuc: number; minAcc: number; src: string }): string[] {
   const recent = st.trades
@@ -1303,9 +1303,9 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
   const opened = st.trades.filter((x) => new Date(x.entryTime).getTime() >= sinceMs);
   const wins = recent.filter((x) => (x.pnlPct ?? 0) > 0).length;
   const net = recent.reduce((a, x) => a + (x.pnlPct ?? 0), 0); // tong ROI-margin, KHONG phai Equity ROI
-  // PnL$ CHUẨN single ledger: S × pnlPct/100 — chặn bẫy Number(null)=0 từng bịa
-  // "+0.00 USDT" (capitalBefore/After đã ngừng ghi → null). Row cổ còn chuỗi THẬT
-  // (khác null) thì fallback chuỗi; cả hai đều không có → "PnL —" (thành thật).
+  // PnL$ CHUAN single ledger: S × pnlPct/100 — block bay Number(null)=0 tung bia
+  // "+0.00 USDT" (capitalBefore/After already ngung write → null). Row co con chuoi THAT
+  // (different null) then fallback chuoi; ca hai deu not has → "PnL —" (thanh that).
   const pnlParts = recent.map((x) => {
     const s = Number((x as any).stakeAmt);
     const p = Number(x.pnlPct);
@@ -1317,7 +1317,7 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
   const pnlUsd: number = pnlParts.reduce((a: number, v) => a + (v ?? 0), 0);
   const pnlTxt = pnlParts.some((v) => v != null) ? `PnL <b>${pnlUsd >= 0 ? "+" : ""}${pnlUsd.toFixed(2)} USDT</b>` : "PnL —";
   const wr = recent.length ? `${Math.round((wins / recent.length) * 100)}%` : "—";
-  // Balance Δ dựng lại từ delta chuẩn: start = balance hiện tại − Σ PnL cửa sổ
+  // Balance Δ dung lai tu delta chuan: start = balance current − Σ PnL cua so
   const eqEnd = Number(st.capital);
   const eqStart = eqEnd - pnlUsd;
   const eqDelta = Number.isFinite(eqEnd) && eqEnd > 0 && eqStart > 0 && pnlParts.some((v) => v != null) ? (pnlUsd / eqStart) * 100 : null;
@@ -1325,10 +1325,10 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
   const eqTxt2 = eqDelta != null ? ` · Balance Δ ${eqDelta >= 0 ? "+" : ""}${eqDelta.toFixed(2)}%` : "";
   const capLabel = periodLabel.charAt(0).toUpperCase() + periodLabel.slice(1);
   const eq = st.capital != null ? st.capital.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
-  // TG UPGRADE — Agent header: lấy agent từ state nếu có, fallback HERCULES
+  // TG UPGRADE — Agent header: fetch agent tu state if has, fallback HERCULES
   const anySt0 = st as any;
   const agentId = (anySt0.agent || anySt0.cfg?.agent || "HERCULES") as string;
-  const ag = agentGateTuple(agentId); // [risk, score, auc, acc] — cùng nguồn engine/UI
+  const ag = agentGateTuple(agentId); // [risk, score, auc, acc] — same nguon engine/UI
   const agentIcon = agentIconOf(agentId);
   const rp = agentPresetOf(agentId);
   const runnerTxt = `${rp.runnerSharePct}/${rp.runnerTpMult}/${rp.runnerTrailLock}`;
@@ -1347,8 +1347,8 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
   lines.push("");
   if (recent.length === 0) {
     // HOURLY 0 lenh: chi 1 dong ly do — khong nhoi Best/Books/Scan/Did/Sleep (filler lap moi gio).
-    // Lesson/autopsy KHONG nam o day: chi gui khi autopsy that su xong (tin AUTOPSY rieng).
-    // 0.3.35 — không gộp cứng "noise guard": lý do thật nằm ở status engine
+    // Lesson/autopsy KHONG nam o day: chi gui when autopsy that su xong (tin AUTOPSY rieng).
+    // 0.3.35 — not gop cung "noise guard": ly do that nam o status engine
     const why = (anySt0.lastCycleStatus || anySt0.cfg?.lastCycleStatus || "").toString().slice(0, 120);
     lines.push(
       why
@@ -1358,7 +1358,7 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
     return lines;
   }
 
-  // 📋 Top 5 lãi nhất + Top 5 lỗ nhất — rút gọn, không đổ full 40 lệnh
+  // 📋 Top 5 lai most + Top 5 lo most — rut gon, not do full 40 trade
   const fmtT = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hour12: false });
   const rowOf = (x: (typeof recent)[number]) => {
     const at = new Date(x.exitTime ?? x.entryTime);
@@ -1377,9 +1377,9 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
   lines.push(`<code>📈 Top 5 winners:\n${winRows.join("\n")}${loseRows.length ? `\n\n📉 Bottom 5 losers:\n${loseRows.join("\n")}` : ""}</code>`);
   if (recent.length > winners.length + losers.length) lines.push(`…+${recent.length - winners.length - losers.length} other trades`);
 
-  // 💡 Lesson rollup (0.2.71) — khi per-trade AUTOPSY bị mute (TG_MUTE), bài
-  // học VẪN lọt vào digest: lấy autopsy MỚI NHẤT trong cửa book, gọn 1 dòng.
-  // JSON hỏng / rỗng → bỏ im lặng; không có lệnh nào → không in gì thêm.
+  // 💡 Lesson rollup (0.2.71) — when per-trade AUTOPSY is mute (TG_MUTE), bai
+  // hoc VAN lot enter digest: fetch autopsy MOI NHAT in cua book, gon 1 dong.
+  // JSON hong / rong → skip im lang; not has trade nao → not in gi them.
   if ((st.stats?.closed ?? 0) < 10) {
     lines.push("", `💡 Lesson: Not enough samples (n=${st.stats?.closed ?? 0}/10); at least 10 closed trades are required.`);
   } else if (recent.slice(0, 10).every((x) => (x.pnlPct ?? 0) <= 0)) for (const x of recent) {
@@ -1390,7 +1390,7 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
       if (!raw) continue;
       const esc = raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       lines.push("", `💡 Lesson (#${baseSym(x.symbol)} ${x.interval}): ${esc.length > 130 ? `${esc.slice(0, 130)}…` : esc}`);
-      break; // mới nhất trước — chỉ 1 bài học mỗi digest
+      break; // new most before — only 1 bai hoc each digest
     } catch {
       continue;
     }
@@ -1418,15 +1418,15 @@ export interface AutoConfig {
   on: boolean;
   /** dry-run starting equity, USDT */
   capital: number;
-  /** share of equity staked per trade, % (100 = all-in) — ĐÂY CHÍNH LÀ
-   *  stakePct ghi vào mỗi trade row (MỘT núm, hai tên gọi: riskPct trên
-   *  panel = stakePct trong DB/prompt LLM). Engine kẹp bằng trần runtime
-   *  RISK_MAX_STAKE (params.ts §4e) lúc vào lệnh/lật chiều; lệnh ghi số đã
-   *  kẹp, mọi thống kê sau đó đúng theo số thực cam. */
+  /** share of equity staked per trade, % (100 = all-in) — DAY CHINH LA
+   *  stakePct write enter each trade row (MOT num, hai ten goi: riskPct above
+   *  panel = stakePct in DB/prompt LLM). Engine kep bang tran runtime
+   *  RISK_MAX_STAKE (params.ts §4e) luc enter trade/lat chieu; trade write so already
+   *  kep, moi thong ke after that correct theo so thuc cam. */
   riskPct: number;
   /** TP/SL source: "dyn" = dynamic calculator pair × time × volume measured
-   *  at entry time (default, 0.2.74 — ATR% × heat(TR 5 nến gần vs ATR) × vol(20
-   *  vs 100 nến); degenerates to the legacy ATR mode when the regime is
+   *  at entry time (default, 0.2.74 — ATR% × heat(TR 5 klines gan vs ATR) × vol(20
+   *  vs 100 klines); degenerates to the legacy ATR mode when the regime is
    *  neutral), "auto" = the scan row's train-time ATR levels, "manual" = fixed */
   tpMode: "dyn" | "auto" | "manual";
   /** manual SL % (price move, before leverage) — used when tpMode = manual */
@@ -1439,15 +1439,15 @@ export interface AutoConfig {
   atrCoef: number;
   /** cycle interval, minutes */
   cycleMin: number;
-  /** các khung giờ engine CHẠY (scan + train + vào lệnh) — bật tắt trên panel;
-   *  khung tắt bị bỏ hẳn khỏi vòng quét/train kế tiếp */
+  /** cac khung gio engine CHAY (scan + train + enter trade) — bat tat above panel;
+   *  khung tat is skip han khoi vong quet/train ke tiep */
   runTf: string[];
-  /** NGƯỠNG CHẤT LƯỢNG CHUNG — một bộ ba setpoint duy nhất áp cho MỌI tầng: mở
-   *  lệnh, bù DCA và đăng broadcast (gateRow). Chỉnh một chỗ trên Auto panel. */
+  /** NGUONG CHAT LUONG CHUNG — mot bo ba setpoint duy most ap cho MOI tang: open
+   *  trade, bu DCA and dang broadcast (gateRow). Chinh mot cho above Auto panel. */
   minAuc: number;
   minAcc: number;
-  /** min score (= (AUC−0.5)×100 + (ACC−50) + tin cậy×15) — lọc model đạt ngưỡng
-   *  metrics nhưng thiếu tự tin */
+  /** min score (= (AUC−0.5)×100 + (ACC−50) + tin cay×15) — loc model reach nguong
+   *  metrics but thieu tu tin */
   minScore: number;
   /** wait after an SL exit on the same combo, minutes (0 = off) */
   cooldownMin: number;
@@ -1470,58 +1470,58 @@ export interface AutoConfig {
   llmFailClosed: boolean;
   /** skip auto-entries whose last closed candle is a whale bar (≥4σ volume) */
   whaleFilter: boolean;
-  /** broadcast the "TOP coin tiềm năng" scan digest to Telegram every 5 min */
+  /** broadcast the "TOP coin tiem nang" scan digest to Telegram every 5 min */
   broadcast: boolean;
-  /** LẬT CHIỀU TỰ ĐỘNG — khi lệnh đang mở và scan mới của CÙNG cặp/khung đảo
-   *  chiều với tín hiệu đạt đủ ngưỡng chất lượng (cùng gate vào lệnh + noise band
-   *  + không regressed), engine đóng lệnh cũ (exitKind "flip") và mở lệnh
-   *  ngược chiều NGAY trong chu kỳ đó. Thị trường luôn biến động — dự báo chỉ
-   *  là dự báo; flip là cách bot theo kịch. false = giữ lệnh tới TP/SL. */
+  /** LAT CHIEU TU DONG — when trade in progress open and scan new of CUNG cap/khung dao
+   *  chieu voi tin hieu reach du nguong chat luong (same gate enter trade + noise band
+   *  + not regressed), engine close trade old (exitKind "flip") and open trade
+   *  nguoc chieu NGAY in chu ky that. Thi truong luon bien dong — du bao only
+   *  is du bao; flip is cach bot theo kich. false = giu trade toi TP/SL. */
   autoFlip: boolean;
-  /** FLIP COOLDOWN — phút chặn lật chiều lại trên cùng combo sau lần flip gần
-   *  nhất (exitKind="flip"). Anti-churn: model đảo chiều liên tục trong thị
-   *  trường nhiễu có thể lật mỗi cycle (5 phút), mỗi lần trả spread + reset
-   *  SL/TP. 0 = tắt (giữ hành vi cũ). Self-improve agent tự nắn theo flip-
-   *  expectancy thật. */
+  /** FLIP COOLDOWN — phut block lat chieu lai above same combo after lan flip gan
+   *  most (exitKind="flip"). Anti-churn: model dao chieu lien tuc in thi
+   *  truong nhieu has the lat each cycle (5 phut), each lan tra spread + reset
+   *  SL/TP. 0 = tat (giu hanh vi old). Self-improve agent tu nan theo flip-
+   *  expectancy that. */
   flipCooldownMin: number;
-  /** TRAILING STOP — dừng lệnh di động bảo vệ lợi nhuận: khi lời (theo % di
-   *  chuyển giá, chưa nhân đòn bẩy) đạt trailActPct thì stop bám theo đỉnh
-   *  (LONG) / bottom (SHORT) cách trailDistPct%; giá lùi đủ khoảng cách là chốt
-   *  lời tại chỗ (exitKind "trail"). TP/SL tĩnh vẫn hiệu lực như lưới an toàn. */
+  /** TRAILING STOP — dung trade di dong bao ve loi nhuan: when loi (theo % di
+   *  chuyen gia, not yet nhan don bay) reach trailActPct then stop bam theo dinh
+   *  (LONG) / bottom (SHORT) cach trailDistPct%; gia lui du khoang cach is chot
+   *  loi tai cho (exitKind "trail"). TP/SL tinh still hieu luc nhu luoi an toan. */
   trailOn: boolean;
-  /** 🤖 TỰ ĐỀ XUẤT thông số trailing theo pair × đòn bẩy × khung giờ (0.2.63):
-   *  mỗi lệnh khi mở được đo ATR(14)% trên chính khung giao dịch, nhân hệ số
-   *  đòn bẩy √(10/lev) rồi khoá act/dist riêng (xem trailAutoLevels). Khi đang
-   *  bật, 2 ô thủ công bên dưới bị bỏ qua. false = dùng 2 số thủ công chung
-   *  cho mọi cặp như bản 0.2.62. */
+  /** 🤖 TU DE XUAT thong so trailing theo pair × don bay × khung gio (0.2.63):
+   *  each trade when open is do ATR(14)% above chinh khung giao dich, nhan he so
+   *  don bay √(10/lev) roi khoa act/dist rieng (xem trailAutoLevels). Khi in progress
+   *  bat, 2 o thu cong ben below is skip. false = dung 2 so thu cong chung
+   *  cho moi cap nhu ban 0.2.62. */
   trailAuto: boolean;
-  /** % di chuyển giá (chưa nhân đòn bẩy) cần đạt trước khi stop bắt đầu bám */
+  /** % di chuyen gia (not yet nhan don bay) need reach before when stop bat dau bam */
   trailActPct: number;
-  /** khoảng cách % từ đỉnh/bottom tốt nhất tới stop trailing */
+  /** khoang cach % tu dinh/bottom tot most toi stop trailing */
   trailDistPct: number;
   /** Trail ROI arm - peak ROI above this starts trailing, % ROI */
   trailRoiArm: number;
   /** Trail ROI giveback - stop follows peak minus this, % ROI */
   trailRoiGiveback: number;
-  /** trail net sau khi đã bank TP1, % ROI net */
+  /** trail net after when already bank TP1, % ROI net */
   trailRoiGivebackAfterTp1: number;
   /** Extra SL distance on DCA and TP1, % price */
   dcaTp1SlExtra: number;
-  /** 0.3.3 — TP1 PARTIAL → RUNNER: chạm TP lần đầu chỉ chốt runnerSharePct% stake
-   *  (sau phí), phần còn lại chạy tiếp với SL về breakeven (BE), TP mở rộng
-   *  ×runnerTpMult và trail ratchet lock profit runnerTrailLock × quãng đi. false =
-   *  đóng toàn bộ tại TP như cũ. Trả lời "chốt sớm" — một nửa vẫn chạy tiếp,
-   *  muốn RR cao hơn không cần đẩy TP xa tới mức không còn lệnh nào chạm. */
+  /** 0.3.3 — TP1 PARTIAL → RUNNER: cham TP lan dau only chot runnerSharePct% stake
+   *  (after phi), phan con lai chay tiep voi SL ve breakeven (BE), TP open rong
+   *  ×runnerTpMult and trail ratchet lock profit runnerTrailLock × quang di. false =
+   *  close toan bo tai TP nhu old. Tra loi "chot som" — mot nua still chay tiep,
+   *  muon RR high hon not need day TP xa toi muc not con trade nao cham. */
   runnerOn: boolean;
-  /** phần chốt tại TP1, % stake (30/50/70 — 50 = nửa chốt, nửa chạy) */
+  /** phan chot tai TP1, % stake (30/50/70 — 50 = nua chot, nua chay) */
   runnerSharePct: number;
-  /** TP runner mở rộng = tpPct × hệ số này (1..5) */
+  /** TP runner open rong = tpPct × he so this (1..5) */
   runnerTpMult: number;
-  /** trail runner khoá mỗi lần quãng đi thuận × hệ số này (0..1), CHỈ TĂNG */
+  /** trail runner khoa each lan quang di thuan × he so this (0..1), CHI TANG */
   runnerTrailLock: number;
-  /** 0.3.3 — SL CONFIRM: SL phải được thấy vượt liên tục N nhịp watcher (20s/nhịp)
-   *  HOẶC vượt sâu ≥ 15% bề rộng stop mới chốt — wick quét SL một nhịp rồi quay
-   *  đầu không còn quét sạch stop ("SL non"). 0 = tắt, hành vi cũ chạm là đóng. */
+  /** 0.3.3 — SL CONFIRM: SL must is thay exceed lien tuc N nhip watcher (20s/nhip)
+   *  HOAC exceed sau ≥ 15% be rong stop new chot — wick quet SL mot nhip roi quay
+   *  dau not con quet sach stop ("SL non"). 0 = tat, hanh vi old cham is close. */
   slConfirmTicks: number;
 }
 
@@ -1529,9 +1529,9 @@ export const AUTO_DEFAULTS: AutoConfig = {
   on: false,
   agent: "HERCULES",
   capital: 1000,
-  // audit 04/11: 25% vốn/lệnh là nguyên nhân −40% net ROI hoá nhỏ thành
-  // swing vốn lớn; khuyến nghị 2-3%/lệnh — mặc định 3, cap RISK_MAX_STAKE
-  // (params §4e) kẹp bất kể panel đặt gì. SET CỨNG [10,20,30,50] ở RISK_CHOICES.
+  // audit 04/11: 25% von/trade is nguyen nhan −40% net ROI hoa small thanh
+  // swing von large; khuyen nghi 2-3%/trade — mac dinh 3, cap RISK_MAX_STAKE
+  // (params §4e) kep bat ke panel dat gi. SET CUNG [10,20,30,50] o RISK_CHOICES.
   riskPct: 5,
   tpMode: "dyn",
   slPct: 1,
@@ -1539,8 +1539,8 @@ export const AUTO_DEFAULTS: AutoConfig = {
   atrCoef: 2.5,
   cycleMin: 5,
   runTf: [...INTERVALS],
-  // ngưỡng chung mặc định = setpoint broadcast 31/10 (60 / 0.8 / 70) — đồng bộ
-  // BCAST_* trong bcast-gate.ts; migration từ 0.55/55 thời "no UI" nằm ở
+  // nguong chung mac dinh = setpoint broadcast 31/10 (60 / 0.8 / 70) — dong bo
+  // BCAST_* in bcast-gate.ts; migration tu 0.55/55 thoi "no UI" nam o
   // loadAutoConfig + engine.loadEngine
   minAuc: 0.8,
   minAcc: 70,
@@ -1556,8 +1556,8 @@ export const AUTO_DEFAULTS: AutoConfig = {
   whaleFilter: true,
   broadcast: true,
   autoFlip: true,
-  // flip cooldown — tắt mặc định (0) để giữ hành vi cũ; self-improve agent sẽ
-  // bật khi flip-expectancy thật âm (xem decidePatch @ self-improve.ts).
+  // flip cooldown — tat mac dinh (0) to giu hanh vi old; self-improve agent will
+  // bat when flip-expectancy that am (xem decidePatch @ self-improve.ts).
   flipCooldownMin: 0,
   // trailing stop - always ON, locked, cannot be turned off. trailAuto defaults
   // ON: each trade auto-proposes act/dist from ATR(pair x timeframe) x leverage (0.2.63);
@@ -1570,9 +1570,9 @@ export const AUTO_DEFAULTS: AutoConfig = {
   trailRoiGiveback: 1,
   trailRoiGivebackAfterTp1: 2,
   dcaTp1SlExtra: 1,
-  // 0.3.3 — TP1→runner + SL confirm: bật sẵn vì sửa đúng hai pain user báo:
-  // "các lệnh bị chốt sớm và SL non… tăng RR thì ko bắt lệnh dc nữa" — TP1 bank
-  // nửa, runner chạy ra RR cao hơn; SL đợi confirm, wick nông không quét sạch.
+  // 0.3.3 — TP1→runner + SL confirm: bat san because sua correct hai pain user bao:
+  // "cac trade is chot som and SL non… increase RR then ko bat trade dc nua" — TP1 bank
+  // nua, runner chay exit RR high hon; SL doi confirm, wick nong not quet sach.
   runnerOn: true,
   runnerSharePct: 50,
   runnerTpMult: 2,
@@ -1580,30 +1580,30 @@ export const AUTO_DEFAULTS: AutoConfig = {
   slConfirmTicks: 2,
 };
 export const COOLDOWN_CHOICES = [0, 15, 30, 60] as const;
-/** phần chốt TP1 cho runner — choices panel (0.3.3) */
+/** phan chot TP1 cho runner — choices panel (0.3.3) */
 export const RUNNER_SHARE_CHOICES = [30, 50, 70] as const;
-/** nhịp confirm SL — choices panel, đơn vị nhịp watcher 20s (0.3.3; 0 = tắt) */
+/** nhip confirm SL — choices panel, don vi nhip watcher 20s (0.3.3; 0 = tat) */
 export const SL_CONFIRM_CHOICES = [0, 2, 3, 5] as const;
-/** FLIP cooldown choices — đồng bộ với COOLDOWN_CHOICES. 0 = tắt. */
+/** FLIP cooldown choices — dong bo voi COOLDOWN_CHOICES. 0 = tat. */
 export const FLIP_COOLDOWN_CHOICES = [0, 15, 30, 60] as const;
 /** DCA adds allowed into a losing position (model still confirming) */
 export const DCA_CHOICES = [0, 1, 2] as const;
-/** Stake/lệnh chọn trên panel — thêm 2/3/5% (audit khuyến nghị) giữ nguyên
- *  các mức cũ; engine vẫn kẹp bằng RISK_MAX_STAKE cho dù chọn mức nào. */
-export const RISK_CHOICES = [10, 20, 30, 50] as const; // SET CỨNG min 10% / max 50%
+/** Stake/trade chon above panel — them 2/3/5% (audit khuyen nghi) giu nguyen
+ *  cac muc old; engine still kep bang RISK_MAX_STAKE cho du chon muc nao. */
+export const RISK_CHOICES = [10, 20, 30, 50] as const; // SET CUNG min 10% / max 50%
 export const TP_MODES = ["dyn", "auto", "manual"] as const;
 
-/** Chuẩn hoá tpMode — MỘT nguồn cho localStorage (loadAutoConfig), engine.json
- *  (loadEngine) và browser sync (syncEngine). 0.2.74 nâng mode "atr" (ATR thuần,
- *  default chưa từng có UI riêng) thành "dyn" — calculator động pair × time ×
- *  volume; giá trị "atr" cũ trong config/engine.json map thẳng sang "dyn"
- *  (công thức cũ chính là trường hợp suy biến heatMul = volMul = 1). Giá trị lạ
- *  / thiếu cũng rơi về "dyn" — an toàn mặc định. */
+/** Chuan hoa tpMode — MOT nguon cho localStorage (loadAutoConfig), engine.json
+ *  (loadEngine) and browser sync (syncEngine). 0.2.74 nang mode "atr" (ATR thuan,
+ *  default not yet tung has UI rieng) thanh "dyn" — calculator dong pair × time ×
+ *  volume; gia tri "atr" old in config/engine.json map thang sang "dyn"
+ *  (cong thuc old chinh is truong hop suy bien heatMul = volMul = 1). Gia tri la
+ *  / thieu also roi ve "dyn" — an toan mac dinh. */
 export function sanitizeTpMode(v: unknown): "dyn" | "auto" | "manual" {
   return v === "manual" ? "manual" : v === "auto" ? "auto" : "dyn";
 }
 
-/** auto-trade rescan cycle choices — minutes + display label ("1w" = 1 tuần) */
+/** auto-trade rescan cycle choices — minutes + display label ("1w" = 1 tuan) */
 export const CYCLE_CHOICES = [
   { m: 5, label: "5" },
   { m: 10, label: "10" },
@@ -1615,9 +1615,9 @@ export const CYCLE_CHOICES = [
   { m: 10080, label: "1w" },
 ] as const;
 
-/** Chuẩn hoá danh sách khung giờ chạy: chỉ nhận member hợp lệ của INTERVALS,
- *  sắp theo thứ tự gốc, trùng thì gộp — rỗng/toàn sai thì trả về tất cả
- *  (không bao giờ để engine chạy 0 khung). */
+/** Chuan hoa danh sach khung gio chay: only nhan member hop le of INTERVALS,
+ *  sap theo thu tu goc, trung then gop — rong/toan wrong then tra ve all
+ *  (not bao gio to engine chay 0 khung). */
 export function sanitizeRunTf(v: unknown): string[] {
   const set = new Set(
     (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && (INTERVALS as readonly string[]).includes(x)),
@@ -1626,11 +1626,11 @@ export function sanitizeRunTf(v: unknown): string[] {
   return list.length ? [...list] : [...INTERVALS];
 }
 
-/** Kẹp bộ ba NGƯỠNG CHẤT LƯỢNG CHUNG vào vùng hợp lệ — dùng ở MỌI cửa nhận cfg
- *  (localStorage, engine.json, POST /api/engine sync) để không đường nào đánh
- *  lọt giá trị lệch. Migration: bộ 0.55/55 là default thời minAuc/minAcc còn
- *  "no UI" (trước 1/11) — chưa từng được chỉnh tay nên nâng thẳng lên ngưỡng
- *  chung mới thay vì giữ lại. */
+/** Kep bo ba NGUONG CHAT LUONG CHUNG enter vung hop le — dung o MOI cua nhan cfg
+ *  (localStorage, engine.json, POST /api/engine sync) to not duong nao danh
+ *  lot gia tri lech. Migration: bo 0.55/55 is default thoi minAuc/minAcc con
+ *  "no UI" (before 1/11) — not yet tung is chinh tay should nang thang up nguong
+ *  chung new thay because giu lai. */
 export function sanitizeFloors(
   auc: unknown,
   acc: unknown,
@@ -1661,7 +1661,7 @@ export function loadAutoConfig(): AutoConfig {
       tpPct: typeof p.tpPct === "number" ? Math.min(30, Math.max(0.2, p.tpPct)) : AUTO_DEFAULTS.tpPct,
       atrCoef: typeof p.atrCoef === "number" && p.atrCoef > 0 ? Math.min(5, Math.max(0.5, p.atrCoef)) : AUTO_DEFAULTS.atrCoef,
       cycleMin: CYCLE_CHOICES.some((c) => c.m === p.cycleMin) ? (p.cycleMin as number) : AUTO_DEFAULTS.cycleMin,
-      // ngưỡng chung — kẹp + migration legacy trong sanitizeFloors (một nguồn)
+      // nguong chung — kep + migration legacy in sanitizeFloors (mot nguon)
       ...sanitizeFloors(p.minAuc, p.minAcc, p.minScore),
       cooldownMin: COOLDOWN_CHOICES.includes(p.cooldownMin as 0 | 15 | 30 | 60)
         ? (p.cooldownMin as number)
@@ -1699,7 +1699,7 @@ export function loadAutoConfig(): AutoConfig {
         typeof p.trailRoiGiveback === "number" && p.trailRoiGiveback >= 0 ? Math.min(10, Math.max(0, p.trailRoiGiveback)) : AUTO_DEFAULTS.trailRoiGiveback,
       dcaTp1SlExtra:
         typeof p.dcaTp1SlExtra === "number" && p.dcaTp1SlExtra >= 0 ? Math.min(5, Math.max(0, p.dcaTp1SlExtra)) : AUTO_DEFAULTS.dcaTp1SlExtra,
-      // 0.3.3 — TP1→runner + SL confirm: thiếu field (cfg cũ) → mặc định BẬT
+      // 0.3.3 — TP1→runner + SL confirm: thieu field (cfg old) → mac dinh BAT
       runnerOn: p.runnerOn !== false,
       runnerSharePct: RUNNER_SHARE_CHOICES.includes(p.runnerSharePct as (typeof RUNNER_SHARE_CHOICES)[number])
         ? (p.runnerSharePct as number)

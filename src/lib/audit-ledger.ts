@@ -20,8 +20,8 @@ export async function ensureAuditLedger(): Promise<void> {
 
 export async function buildAuditLedger(base?: number): Promise<{ rows: number; finalCapital: number; pnlDiffs: number }> {
   await ensureAuditLedger();
-  // H8 — mốc neo mặc định = vốn gốc ví thật (DryRunState "wallet"), không còn
-  // hardcode 1000 (reset_capital đổi vốn thì audit-ledger vẫn neo đúng).
+  // H8 — moc neo mac dinh = von goc vi that (DryRunState "wallet"), not con
+  // hardcode 1000 (reset_capital change von then audit-ledger still neo correct).
   let anchor = base ?? 0;
   if (!anchor || anchor <= 0) {
     const wallet = await db.dryRunState.findUnique({ where: { id: "wallet" } }).catch(() => null);
@@ -45,8 +45,8 @@ export async function buildAuditLedger(base?: number): Promise<{ rows: number; f
     if (Math.abs(pnlAudit - pnlStored) > 0.05) pnlDiffs++;
     const stake = t.stakePct ?? 100;
     const before = cap;
-    // H8 — delta single ledger: stakeAmt × pnl/100 khi có stakeAmt (lệnh mới);
-    // lệnh legacy thiếu stakeAmt giữ fallback cap×stake%×pnl (đánh dấu gần đúng).
+    // H8 — delta single ledger: stakeAmt × pnl/100 when has stakeAmt (trade new);
+    // trade legacy thieu stakeAmt giu fallback cap×stake%×pnl (danh dau gan correct).
     const delta = t.stakeAmt != null && t.stakeAmt > 0 ? (t.stakeAmt * pnlAudit) / 100 : cap * (stake / 100) * (pnlAudit / 100);
     cap = Math.max(0, Math.round((cap + delta) * 100) / 100);
     out.push({

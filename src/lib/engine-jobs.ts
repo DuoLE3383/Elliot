@@ -1,5 +1,5 @@
 // ─── engine-jobs — single-flight FIFO job lanes for the backend engine ───────
-// "Nếu nhiều người ấn chạy thì bắt chờ": every heavy operation (scan / train /
+// "Neu many nguoi an chay then bat cho": every heavy operation (scan / train /
 // universe) runs in ONE server lane per kind. The first click runs; further
 // clicks JOIN the queue and see their waiting position. Identical queued jobs
 // (same kind + signature, e.g. two users hitting "Train all" back-to-back)

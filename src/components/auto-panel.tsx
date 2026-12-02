@@ -6,8 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AutoPositions } from "./auto-panel-positions";
 import { OpenPositionsModal, type OpenPositionItem } from "./open-positions-modal";
 
-// Launcher riêng cho modal Gemini — tự giữ state, không cần chèn useState vào AutoPanel
-// M6 — margin khoá lúc mở = stakeAmt (single ledger); capitalBefore chỉ là fallback legacy.
+// Launcher rieng cho modal Gemini — tu giu state, not need chen useState enter AutoPanel
+// M6 — margin khoa luc open = stakeAmt (single ledger); capitalBefore only is fallback legacy.
 function marginAmtOf(o: any, capitalNow?: any): number {
   const sa = Number(o?.stakeAmt ?? 0);
   if (Number.isFinite(sa) && sa > 0) return sa;
@@ -49,8 +49,8 @@ function OpenPositionsModalLauncher(props: any) {
       roi: roi,
       slPrice: (o as any).p1Pct != null ? (side === "LONG" ? entry * (1 + Number((o as any).trailPct ?? tpPct) / 100) : entry * (1 - Number((o as any).trailPct ?? tpPct) / 100)) : slPriceV,
       tpPrice: tpPriceV,
-      distSlPct: entry > 0 ? ((side === "LONG" ? (mark - slPriceV) / entry * 100 : (slPriceV - mark) / entry * 100) * Number(o.leverage ?? 1)) : 0, // % đã * lev = % ROI
-      distTpPct: entry > 0 ? ((side === "LONG" ? (tpPriceV - mark) / entry * 100 : (mark - tpPriceV) / entry * 100) * Number(o.leverage ?? 1)) : 0, // % đã * lev = % ROI
+      distSlPct: entry > 0 ? ((side === "LONG" ? (mark - slPriceV) / entry * 100 : (slPriceV - mark) / entry * 100) * Number(o.leverage ?? 1)) : 0, // % already * lev = % ROI
+      distTpPct: entry > 0 ? ((side === "LONG" ? (tpPriceV - mark) / entry * 100 : (mark - tpPriceV) / entry * 100) * Number(o.leverage ?? 1)) : 0, // % already * lev = % ROI
       marginUsd: margin,
       sizeUsd: margin * Number(o.leverage ?? 1),
       leverage: o.leverage,
@@ -115,13 +115,13 @@ import { msgClose, slPrice, tpPrice } from "@/lib/tg-msgs";
 import { NOISE_BAND } from "@/lib/xgb";
 import { Bot, ListChecks, Play, ScanLine, Send, Square } from "lucide-react";
 
-// ─── AGENTS — nguồn duy nhất src/lib/agent-presets.ts (khớp engine + digest) ──
+// ─── AGENTS — nguon duy most src/lib/agent-presets.ts (khop engine + digest) ──
 const AGENTS = AGENT_META;
 const AGENT_UI_PRESETS: Record<string, any> = AGENT_PRESETS;
 
 
 
-// ─── CONFLUENCE TABLE — Multi-TF đồng thuận / xung đột ───
+// ─── CONFLUENCE TABLE — Multi-TF dong thuan / xung dot ───
 function ConfluenceTable({ onPickPair }: { onPickPair: (sym: string, itv: string) => void }) {
   const [data, setData] = useState<any[]>([]);
   const [at, setAt] = useState(0);
@@ -186,15 +186,15 @@ interface Props {
   tickers: Record<string, Ticker>;
   /** user engine settings — passed through to the trainer */
   settings: EngineSettings;
-  /** 0.2.97 — cfg NÂNG LÊN TRANG (nguồn duy nhất ở /auto/page.tsx): panel chỉ
-   *  vẽ + gọi onCfgChange; persist localStorage do trang lo (cùng nguồn với
-   *  StrategyCards — nút START/STOP ở card B và switch ở panel đổi chung 1 state) */
+  /** 0.2.97 — cfg NANG LEN TRANG (nguon duy most o /auto/page.tsx): panel only
+   *  ve + goi onCfgChange; persist localStorage do trang lo (same nguon voi
+   *  StrategyCards — nut START/STOP o card B and switch o panel change chung 1 state) */
   cfg: AutoConfig;
   onCfgChange: (patch: Partial<AutoConfig>) => void;
-  /** 0.2.97 — cờ chiến lược A/C (engine); sync payload cũng kèm books */
+  /** 0.2.97 — co chien luoc A/C (engine); sync payload also kem books */
   books: { a: boolean; c: boolean };
-  /** 0.2.98 — false = trang chưa hydrate xong cờ book từ engine → CHẦN sync mount
-   *  (đừng đè cờ thật bằng default {a:true,c:true} trước khi đọc được trạng thái). */
+  /** 0.2.98 — false = trang not yet hydrate xong co book tu engine → CHAN sync mount
+   *  (do not de co that bang default {a:true,c:true} before when read is trang thai). */
   syncReady?: boolean;
   onPickPair: (symbol: string, interval: string) => void;
   pushToast: (toast: { kind: "entry" | "flip" | "error" | "warn" | "wy" | "xgb" | "success"; text: string }) => void;
@@ -249,10 +249,10 @@ interface EngineSnap {
   train: { at: number; total: number; latest: EngineSnapTrainRun[] } | null;
   bcast: { at: number; pass: number; total: number; cooldown: number; rows: EngineSnapBcastRow[] } | null;
   cycle: { lastAt: number; status: string; nextAt: number };
-  /** 0.3.2 — sàn hiệu lực của engine (DQF tự học hoặc cfg panel) */
+  /** 0.3.2 — san hieu luc of engine (DQF tu hoc or cfg panel) */
   floors?: { minScore: number; minAuc: number; minAcc: number; src: "dqf" | "cfg"; why: string; on: boolean };
-  /** trailing-stop state của vị thế đang mở — kèm bộ thông số engine đã khoá
-   *  cho lệnh đó (act/dist/atrPct/lev/src — 0.2.63): panel dùng đúng số này. */
+  /** trailing-stop state of vi the in progress open — kem bo thong so engine already khoa
+   *  cho trade that (act/dist/atrPct/lev/src — 0.2.63): panel dung correct so this. */
   trail: { id: string; peak: number; act: number; dist: number; atrPct: number; lev: number; src: "atr" | "cfg" } | null;
   llmLast: LlmLast | null;
   jobs: {
@@ -293,8 +293,8 @@ const TEST_MSG =
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function AutoPanel({ lang, pairs, leverage, onLeverageChange, tickers, settings, cfg, onCfgChange, books, syncReady = true, onPickPair, pushToast }: Props) {
-  // cfg + books NÂNG LÊN TRANG (0.2.97) — một nguồn dùng chung với StrategyCards:
-  // START/STOP ở card B và switch ở panel đều đổi cùng 1 state của page.
+  // cfg + books NANG LEN TRANG (0.2.97) — mot nguon dung chung voi StrategyCards:
+  // START/STOP o card B and switch o panel deu change same 1 state of page.
   const [liveState, setLiveState] = useState<EngineSnap["live"] | null>(null);
   const [wyStatus, setWyStatus] = useState<EngineSnap["wyckoff"] | null>(null);
   // BACKEND ENGINE since the server-side refactor: scan / train / universe /
@@ -313,15 +313,15 @@ export function AutoPanel({ lang, pairs, leverage, onLeverageChange, tickers, se
   const [tgDetail, setTgDetail] = useState<string | null>(null);
   const [tgChatId, setTgChatId] = useState<string | null>(null); // effective channel
   const [tgChatSrc, setTgChatSrc] = useState<"env" | null>(null); // where the channel id came from
-  // 0.3.2 — sàn chất lượng HIỆU LỰC của engine (DQF tự học / cfg passthrough):
-  // bảng scan + tooltip funnel tô màu theo ĐÚNG sàn engine đang lọc, không phải
-  // cfg panel mà user có thể đã sửa tay.
+  // 0.3.2 — san chat luong HIEU LUC of engine (DQF tu hoc / cfg passthrough):
+  // bang scan + tooltip funnel to mau theo DUNG san engine in progress loc, not must
+  // cfg panel that user has the already sua tay.
   const [effFloors, setEffFloors] = useState<{ minScore: number; minAuc: number; minAcc: number; src: "dqf" | "cfg" } | null>(null);
   const [llmLast, setLlmLast] = useState<LlmLast | null>(null);
   const [engineTrail, setEngineTrail] = useState<EngineSnap["trail"]>(null);
   const [engineInfo, setEngineInfo] = useState<{ pool: number; bundled: boolean } | null>(null);
-  // RESET VỐN (0.2.86) — hai bước: nút mở dải xác nhận → nhập vốn → xác nhận.
-  // resetAmount khời tạo = vốn hiện tại; sau khi API trả về, refreshAuto() vẽ lại.
+  // RESET VON (0.2.86) — hai buoc: nut open dai xac nhan → nhap von → xac nhan.
+  // resetAmount khoi tao = von current; after when API tra ve, refreshAuto() ve lai.
   const [resetOpen, setResetOpen] = useState(false);
   const [confluenceMap, setConfluenceMap] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -343,7 +343,7 @@ export function AutoPanel({ lang, pairs, leverage, onLeverageChange, tickers, se
   }, []);
   const [resetAmount, setResetAmount] = useState<string>("");
   const [resetBusy, setResetBusy] = useState(false);
-  // RÀ SỔ DRY-RUN (0.2.87) — audit/repair state
+  // RA SO DRY-RUN (0.2.87) — audit/repair state
   const [auditBusy, setAuditBusy] = useState(false);
   const [auditRes, setAuditRes] = useState<AutoAuditResult | null>(null);
 
@@ -360,12 +360,12 @@ const langRef = useRef(lang);
   const scanBusyRef = useRef(false);
   const closingRef = useRef(false);
   const mountedRef = useRef(true);
-  // 0.2.97 — LIVE: quy trình hai bước (nút LIVE → nhập "LIVE" → xác nhận)
+  // 0.2.97 — LIVE: quy trinh hai buoc (nut LIVE → nhap "LIVE" → xac nhan)
   const [liveConfirmOpen, setLiveConfirmOpen] = useState(false);
   const [liveConfirmText, setLiveConfirmText] = useState("");
   const [liveBusy, setLiveBusy] = useState(false);
-  // 0.3.12 — tab của panel "AI Agents & Auto Settings": mọi núm cũ được nhóm
-  // theo chủ đề cho gọn như mockup; logic từng núm giữ nguyên 100%.
+  // 0.3.12 — tab of panel "AI Agents & Auto Settings": moi num old is nhom
+  // theo chu de cho gon nhu mockup; logic tung num giu nguyen 100%.
   const [tab, setTab] = useState<"agent" | "capital" | "tpsl" | "trail" | "runner" | "filters" | "more">("agent");
   const [savingCfg, setSavingCfg] = useState(false);
   const [saveCfgMsg, setSaveCfgMsg] = useState("");
@@ -459,7 +459,7 @@ const langRef = useRef(lang);
   // ── doScan — submit a scan job to the BACKEND and let the poller draw it ────
   // The heavy XGB scan runs in the Node process (worker_threads pool); this
   // button only enqueues. Concurrent clicks coalesce/queue server-side
-  // ("nhiều người ấn chạy thì bắt chờ") — the snapshot poll shows the queue.
+  // ("many nguoi an chay then bat cho") — the snapshot poll shows the queue.
   const doScan = useCallback(async (): Promise<ScanRow[]> => {
     if (scanBusyRef.current) return [];
     scanBusyRef.current = true;
@@ -477,13 +477,13 @@ const langRef = useRef(lang);
   }, [pushToast]);
 
   // ── engine sync — push the page config up to the backend scheduler ──────────
-  // cfg / settings / pairs / leverage editable trên trang (localStorage);
-  // server giữ bản persist và dùng cho mọi loop định lịch. Chạy debounce mỗi lần
-  // đổi + ngay khi mount (resume sau reboot server). 0.2.98: mount-sync CHẦN đến
-  // khi trang hydrate xong cờ books từ engine — tránh đè trạng thái thật.
-  // 0.2.99 — books RA KHỎI deps: booksRef chỉ đọc lúc mount-resume. Bật/tắt book
-  // A/C đi đường riêng (StrategyCards POST books-only) — toggle card KHÔNG CÒN
-  // re-post cfg.on, hết kéo book B theo trạng thái localStorage cũ ("dính cái giữa").
+  // cfg / settings / pairs / leverage editable above trang (localStorage);
+  // server giu ban persist and dung cho moi loop dinh lich. Chay debounce each lan
+  // change + ngay when mount (resume after reboot server). 0.2.98: mount-sync CHAN den
+  // when trang hydrate xong co books tu engine — tranh de trang thai that.
+  // 0.2.99 — books RA KHOI deps: booksRef only read luc mount-resume. On/tat book
+  // A/C di duong rieng (StrategyCards POST books-only) — toggle card KHONG CON
+  // re-post cfg.on, het keo book B theo trang thai localStorage old ("dinh cai between").
   const booksRef = useRef(books);
   useEffect(() => {
     booksRef.current = books;
@@ -547,7 +547,7 @@ const langRef = useRef(lang);
 
   // hourly / daily digests: the BACKEND scheduler fires them (marker-guarded,
   // cfg-gated — statHourly/statDaily above). This button only posts a manual
-  // "gửi ngay" 24h digest intent to the server route.
+  // "gui ngay" 24h digest intent to the server route.
   const sendStatsNow = useCallback(async () => {
     const ok = await pushAutoStats({ force: true });
     if (mountedRef.current) {
@@ -563,8 +563,8 @@ const langRef = useRef(lang);
   }, [refreshAuto]);
 
   const updateCfg = (patch: Partial<AutoConfig>) => {
-    // cfg sống ở PAGE (0.2.97) — panel chỉ bắn patch lên; persist localStorage
-    // + sync engine do trang lo (đồng bộ với StrategyCards START/STOP)
+    // cfg live o PAGE (0.2.97) — panel only ban patch up; persist localStorage
+    // + sync engine do trang lo (dong bo voi StrategyCards START/STOP)
     onCfgChange(patch);
   };
 
@@ -605,12 +605,12 @@ const langRef = useRef(lang);
     const price = tickers[open.symbol]?.price ?? open.entryPrice;
     // delegate to closeOpen — it refreshes stats BEFORE building the Telegram
     // close message (the old inline path read the pre-close state, so the very
-    // first manual close announced "Track record: 0 lệnh · Win rate 0%")
+    // first manual close announced "Track record: 0 trade · Win rate 0%")
     await closeOpen(open, price, "manual");
   };
 
-  /** LỆNH RESET VỐN (0.2.86) — xoá sạch book dry-run + đặt vốn mới (ví DryRunState
-   *  server nhớ qua restart). Xong → refresh state + toast kèm vốn đã đặt. */
+  /** LENH RESET VON (0.2.86) — xoa sach book dry-run + dat von new (vi DryRunState
+   *  server nho qua restart). Xong → refresh state + toast kem von already dat. */
   const doResetCapital = async () => {
     if (resetBusy) return;
     const cap = Math.max(1, Number(resetAmount) || 0);
@@ -630,9 +630,9 @@ const langRef = useRef(lang);
     }
   };
 
-  /** RÀ SỔ DRY-RUN (0.2.87) — repair=false: chỉ báo cáo lệch; repair=true:
-   *  server tính lại ROI mọi lệnh closed theo công thức hiện hành + chạy lại
-   *  chuỗi vốn. Xong → refreshAuto() để KPI/capital vẽ lại số đã sửa. */
+  /** RA SO DRY-RUN (0.2.87) — repair=false: only bao cao lech; repair=true:
+   *  server compute lai ROI moi trade closed theo cong thuc current hanh + chay lai
+   *  chuoi von. Xong → refreshAuto() to KPI/capital ve lai so already sua. */
   const doAudit = async (repair: boolean) => {
     if (auditBusy) return;
     setAuditBusy(true);
@@ -671,27 +671,27 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
   const opens = [...(auto?.opens ?? (auto?.open ? [auto.open] : [])), ...booksOpen];
   const open = opens[0] ?? null;
   const best = rows.find((r) => r.bias !== "NEUTRAL") ?? rows[0] ?? null;
-  // 0.3.2 — sàn HIỆU LỰC engine đang lọc (DQF tự học hoặc passthrough cfg panel):
-  // bảng scan + tooltip funnel tô theo ef; các ô nhập ở panel vẫn là cfg (kênh
-  // chỉnh tay — DQF đè khi bật và đủ mẫu, xem /stats trạm "Sàn chất lượng động").
+  // 0.3.2 — san HIEU LUC engine in progress loc (DQF tu hoc or passthrough cfg panel):
+  // bang scan + tooltip funnel to theo ef; cac o nhap o panel still is cfg (kenh
+  // chinh tay — DQF de when bat and du mau, xem /stats tram "San chat luong dong").
   const ef = effFloors ?? { minScore: cfg.minScore, minAuc: cfg.minAuc, minAcc: cfg.minAcc, src: "cfg" as const };
   // model already FLIPPED on same open combo? (best pick opposite to order)
   // — since 0.2.30 engine AUTO-FLIPs when 🔄 Flip mode is on (flipDecision +
   // tryFlip in next cycle); when mode is off, DCA also auto-offs when model
-  // flipped. Badge để user NHÌN LÀ HIỂU ngay thay vì thấy "Tốt nhất: LINKUSDT
-  // 15m LONG" cạnh lệnh SHORT đang mở mà tưởng bug.
+  // flipped. Badge to user NHIN LA HIEU ngay thay because thay "Tot most: LINKUSDT
+  // 15m LONG" canh trade SHORT in progress open that tuong bug.
   const flipped = !!(open && best && best.bias !== "NEUTRAL" && best.symbol === open.symbol && best.interval === open.interval && best.bias !== open.side);
-  // prob hiển thị THEO PHÍA (SHORT → 1−p) — một chuẩn duy nhất với tin Telegram
-  // (probTxt) và bảng reliability /ai; in thô P(up) cạnh chữ SHORT khiến người
-  // đọc tưởng "model chỉ tin 42%" trong khi thực tế tin 58% giá giảm.
+  // prob hien thi THEO PHIA (SHORT → 1−p) — mot chuan duy most voi tin Telegram
+  // (probTxt) and bang reliability /ai; in tho P(up) canh chu SHORT khien nguoi
+  // read tuong "model only tin 42%" in when thuc te tin 58% gia decrease.
   const probShown = (r: ScanRow): number => (r.bias === "SHORT" ? 1 - r.prob : r.prob);
-  // 0.3.1 — VÌ SAO dòng này KHÔNG được vào lệnh dry-run: liệt kê TỪNG cổng nó
-  // trượt (đúng thứ tự bestTradeableAvoid của engine): sàn chất lượng
+  // 0.3.1 — VI SAO dong this KHONG is enter trade dry-run: liet ke TUNG cong no
+  // truot (correct thu tu bestTradeableAvoid of engine): san chat luong
   // minAuc/minAcc/minScore theo cfg panel → regress vs champion → whale ≥4σ →
-  // noise band |P−0.5| → sàn SHORT → EV gate (đòn bẩy thật của panel).
-  // null = đạt hết cổng tĩnh — engine chỉ còn có thể chặn bởi cooldown /
+  // noise band |P−0.5| → san SHORT → EV gate (don bay that of panel).
+  // null = reach het cong tinh — engine only con has the block boi cooldown /
   // chase-guard / combo memory (read cycle status next to "Next cycle").
-  // Lưu ý: band/SHORT/EV dùng hằng mặc định — knob runtime đặt khác trên /ai
+  // Save y: band/SHORT/EV dung hang mac dinh — knob runtime dat different above /ai
   // will drift slightly; the EXACT per-cycle numbers are in engine status (0.3.1 already prints reason).
   const blockedWhy = (r: ScanRow): string | null => {
     const why: string[] = [];
@@ -716,7 +716,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
   const sideClass = (side: string) => (side === "LONG" ? "text-emerald-400" : "text-rose-400");
 
   // ── LIVE start/stop (0.2.97) — action postEngine liveStart/liveStop; start
-  //    đi qua dải xác nhận (nhập "LIVE"); lỗi hiển thị toast + chi tiết.
+  //    di qua dai xac nhan (nhap "LIVE"); error hien thi toast + chi tiet.
   const liveOn = liveState?.on === true;
   const liveGo = async () => {
     setLiveBusy(true);
@@ -779,8 +779,8 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
             </div>
             <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-500">{t(lang, "auto2.settingsSub")}</p>
 
-            {/* 0.2.97 — DRY-RUN / LIVE + START/STOP — mọi điều khiển chế độ book B
-            nằm gọn một hàng: mode segmented + nút play/stop + badge LIVE. */}
+            {/* 0.2.97 — DRY-RUN / LIVE + START/STOP — moi dieu khien che do book B
+            nam gon mot hang: mode segmented + nut play/stop + badge LIVE. */}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <div className="flex overflow-hidden rounded-md border border-zinc-800" role="group" aria-label={t(lang, "auto.mode.label")}>
                 <button
@@ -832,7 +832,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
               )}
             </div>
 
-            {/* 0.2.97 — dải xác nhận LIVE (hai bước, gõ "LIVE") */}
+            {/* 0.2.97 — dai xac nhan LIVE (hai buoc, go "LIVE") */}
             {liveConfirmOpen && (
               <div className="rounded-lg border border-emerald-800 bg-emerald-950/40 p-2.5">
                 <p className="text-[11px] leading-relaxed text-emerald-200">{t(lang, "auto.live.confirmText")}</p>
@@ -867,7 +867,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
               </div>
             )}
 
-            {/* 0.3.12 — tab bar: nhóm núm theo chủ đề như mockup */}
+            {/* 0.3.12 — tab bar: nhom num theo chu de nhu mockup */}
             <div className="mt-2 flex flex-wrap items-center gap-1" role="tablist" aria-label={t(lang, "auto2.settingsTitle")}>
               {TABS.map((tb) => (
                 <button
@@ -895,7 +895,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
               <span className="font-mono text-xs text-zinc-300">Risk {cfg?.riskPct ?? "?"}% - Gate {cfg?.minScore ?? "?"}/{cfg?.minAuc ?? "?"}/{cfg?.minAcc ?? "?"} - TF {(cfg?.runTf ?? []).join("/")} - Lev x{leverage}</span>
               <span className="ml-auto rounded px-1.5 py-0.5 font-mono text-xs font-bold bg-emerald-950/60 text-emerald-300">{opens.length > 0 ? "IN POSITION" : "STANDBY / SCANNING"}</span>
             </div>
-            {/* ─── TAB AGENT — bộ chọn ATHENA/HERCULES/ZEUS/OLYMPUS ─── */}
+            {/* ─── TAB AGENT — bo chon ATHENA/HERCULES/ZEUS/OLYMPUS ─── */}
             {tab === "agent" && (
               <div>
                 <h3 className="mb-2 text-[12px] font-bold uppercase tracking-wider text-zinc-300">AI Agents Choice</h3>
@@ -934,7 +934,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                     const tk: any = (tickers as any)?.[o.symbol] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "")] ?? (tickers as any)?.[String(o.symbol ?? "").replace("USDT", "") + "USDT"];
                     const hasTickerTot = tk != null && (tk?.lastPrice ?? tk?.price ?? tk?.markPrice ?? tk?.mark ?? tk?.last ?? tk?.close) != null;
                     const mark = hasTickerTot ? Number(tk?.lastPrice ?? tk?.price ?? tk?.markPrice ?? tk?.mark ?? tk?.last ?? tk?.close ?? o.entryPrice ?? 0) : Number(o.entryPrice ?? 0);
-                    // Peak: gia cao nhat (LONG) / thap nhat (SHORT) ke tu Entry - Runner trail tu day
+                    // Peak: gia high nhat (LONG) / thap nhat (SHORT) ke tu Entry - Runner trail tu day
                     const peakRaw = (o as any).peakPrice ?? (o as any).peak ?? (o as any).maxPrice ?? (o as any).runnerPeak ?? mark;
                     const peak = Number(peakRaw ?? mark);
                     const peakRoi = o.entryPrice && peak ? (String(o.side ?? "").toUpperCase() === "SHORT" ? (o.entryPrice - peak) / o.entryPrice : (peak - o.entryPrice) / o.entryPrice) * 100 * Number((o as any).leverage ?? 1) : 0;
@@ -1051,7 +1051,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                     </button>
                   ))}
                 </div>
-                {/* Leverage — SL/TP là % GIÁ — đòn bẩy chỉ nhân ROI (levTip). */}
+                {/* Leverage — SL/TP is % GIA — don bay only nhan ROI (levTip). */}
                 <label
                   className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500"
                   title={t(lang, "auto.cfg.levTip")}
@@ -1084,7 +1084,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
               </div>
             )}
 
-            {/* ─── TAB TP/SL — nguồn TP/SL + hệ số ATR + manual ─── */}
+            {/* ─── TAB TP/SL — nguon TP/SL + he so ATR + manual ─── */}
             {tab === "tpsl" && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t(lang, "auto.cfg.tpmode")}>
@@ -1149,7 +1149,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
               </div>
             )}
 
-            {/* ─── TAB TRAILING — lock profit di động + Beta custom ─── */}
+            {/* ─── TAB TRAILING — lock profit di dong + Beta custom ─── */}
             {tab === "trail" && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t(lang, "auto.trail")}>
@@ -1244,7 +1244,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                   <Input type="number" min={0.5} max={20} step={0.1} value={cfg.trailRoiArm ?? 4} onChange={(e) => updateCfg({ trailRoiArm: Math.min(20, Math.max(0.5, Number(e.target.value) || 4)) })} style={{fontSize:10}} className="h-6 w-12 border-violet-900/60 bg-zinc-950/60 px-1 font-mono text-xs text-violet-300" />
                   <span className="text-zinc-500">Giveback</span>
                   <Input type="number" min={0} max={10} step={0.1} value={cfg.trailRoiGiveback ?? 1} onChange={(e) => updateCfg({ trailRoiGiveback: Math.min(10, Math.max(0, Number(e.target.value) || 1)) })} style={{fontSize:10}} className="h-6 w-12 border-violet-900/60 bg-zinc-950/60 px-1 font-mono text-xs text-violet-300" />
-                  <span className="text-zinc-500">Giveback sau TP1</span>
+                  <span className="text-zinc-500">Giveback after TP1</span>
                   <Input type="number" min={0} max={10} step={0.1} value={(cfg as any).trailRoiGivebackAfterTp1 ?? 2} onChange={(e) => updateCfg({ trailRoiGivebackAfterTp1: Math.min(10, Math.max(0, Number(e.target.value) || 2)) } as any)} style={{fontSize:10}} className="h-6 w-12 border-violet-900/60 bg-zinc-950/60 px-1 font-mono text-xs text-violet-300" />
                   <span className="text-zinc-500">SL Extra</span>
                   <Input type="number" min={0} max={5} step={0.1} value={cfg.dcaTp1SlExtra ?? 1} onChange={(e) => updateCfg({ dcaTp1SlExtra: Math.min(5, Math.max(0, Number(e.target.value) || 1)) })} style={{fontSize:10}} className="h-6 w-12 border-violet-900/60 bg-zinc-950/60 px-1 font-mono text-xs text-violet-300" />
@@ -1343,7 +1343,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
               </div>
             )}
 
-            {/* ─── TAB FILTERS — sàn chất lượng · khung · cooldown · DCA · whale ─── */}
+            {/* ─── TAB FILTERS — san chat luong · khung · cooldown · DCA · whale ─── */}
             {tab === "filters" && (
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t(lang, "auto.cfg.floor")}>
@@ -1397,8 +1397,8 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
                         title={t(lang, "auto.cfg.tfTip")}
                         onClick={() => {
                           const next = on ? cfg.runTf.filter((x) => x !== tf) : [...cfg.runTf, tf];
-                          if (next.length === 0) return; // phải còn ít nhất 1 khung
-                          updateCfg({ runTf: INTERVALS.filter((i) => next.includes(i)) }); // thứ tự gốc
+                          if (next.length === 0) return; // must con few most 1 khung
+                          updateCfg({ runTf: INTERVALS.filter((i) => next.includes(i)) }); // thu tu goc
                         }}
                         className={`h-7 rounded-md border px-2 font-mono text-[11px] ${on
                             ? "border-teal-700 bg-teal-950/40 text-teal-300"
@@ -1514,7 +1514,7 @@ const capitalNow = (auto as any)?.balance ?? (auto as any)?.equity ?? auto?.capi
               </div>
             )}
 
-            {/* ─── TAB MORE — thống kê TG · telegram · scan · engine ─── */}
+            {/* ─── TAB MORE — thong ke TG · telegram · scan · engine ─── */}
             {tab === "more" && (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t(lang, "auto.cfg.stats")}>

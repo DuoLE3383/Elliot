@@ -1,15 +1,15 @@
-// ─── /api/ai-info — trang "AI & Cài đặt": model học gì, học bao nhiêu ────────
-// GET → gom một chỗ cho trang /ai:
-//   runs        — lịch sử train/finetune (FinetuneRun DB) + champion mỗi combo
-//   autoStats   — kinh nghiệm dry-run: số lệnh đóng/thắng → số mẫu bài học model nhận
-//   reliability — bảng độ tin cậy prob tính trên dữ liệu THẬT (không phải val):
-//                 lệnh dry-run đã đóng + PHE suggestions đã chấm outcome
-//   engine      — cfg hiện hành (gate/leverage/stake/DCA/LLM…), workers, llmLast,
+// ─── /api/ai-info — trang "AI & Settings": model hoc gi, hoc bao nhieu ────────
+// GET → gom mot cho cho trang /ai:
+//   runs        — lich su train/finetune (FinetuneRun DB) + champion each combo
+//   autoStats   — kinh nghiem dry-run: so closed trade/win → so mau bai hoc model nhan
+//   reliability — bang do tin cay prob compute above du lieu THAT (not must val):
+//                 trade dry-run already close + PHE suggestions already cham outcome
+//   engine      — cfg current hanh (gate/leverage/stake/DCA/LLM…), workers, llmLast,
 //                 cycle status, syncedAt
 //   llm         — ping llama-server /health + fail mode (LLM_FAIL_CLOSED)
-//   knobs       — toàn bộ tham số params.ts read-only, theo nhóm
-//   build       — build-id của bản đang chạy (so với git HEAD)
-// Không ghi gì — thuần read-only.
+//   knobs       — toan bo tham so params.ts read-only, theo nhom
+//   build       — build-id of ban in progress chay (so voi git HEAD)
+// Not write gi — thuan read-only.
 
 import { readFileSync } from "fs";
 import { NextResponse } from "next/server";
@@ -66,7 +66,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/** build-id của bản đang chạy (giống /api/build-id — 2 vị trí cwd của standalone) */
+/** build-id of ban in progress chay (giong /api/build-id — 2 vi tri cwd of standalone) */
 function readBuildId(): string {
   for (const p of [
     path.join(process.cwd(), "public", "build-id.txt"),
@@ -76,16 +76,16 @@ function readBuildId(): string {
       const v = readFileSync(p, "utf8").trim();
       if (v) return v;
     } catch {
-      // thử vị trí kế tiếp
+      // thu vi tri ke tiep
     }
   }
   return "unknown";
 }
 
-// ─── Reliability theo prob — tính trên dữ liệu THẬT, không phải val ─────────
-// prob hiển thị luôn THEO PHÍA (SHORT → 1−p) nên bucket gom cả LONG lẫn SHORT
-// vào cùng hệ quy chiếu "tin phía đó bao nhiêu %". Thắng = kết quả thật của
-// lệnh/PHE (không phải acc tập val). flat của PHE bị loại khỏi mẫu.
+// ─── Reliability theo prob — compute above du lieu THAT, not must val ─────────
+// prob hien thi luon THEO PHIA (SHORT → 1−p) should bucket gom ca LONG lan SHORT
+// enter same he quy chieu "tin phia that bao nhieu %". Thang = ket qua that of
+// trade/PHE (not must acc tap val). flat of PHE is loai khoi mau.
 
 const BUCKETS: { label: string; lo: number; hi: number }[] = [
   { label: "50–60%", lo: 0.5, hi: 0.6 },
@@ -98,14 +98,14 @@ interface RelBucket {
   label: string;
   n: number;
   wins: number;
-  wr: number; // %, 1 chữ số; -1 = chưa đủ mẫu
+  wr: number; // %, 1 chu so; -1 = not yet du mau
 }
 
 function bucketize(rows: { p: number; won: boolean }[]): { n: number; buckets: RelBucket[] } {
   const buckets: RelBucket[] = BUCKETS.map((b) => ({ label: b.label, n: 0, wins: 0, wr: -1 }));
   let n = 0;
   for (const r of rows) {
-    if (!(r.p >= 0.5)) continue; // dưới 0.5 sau flip phía = dữ liệu cổ, bỏ
+    if (!(r.p >= 0.5)) continue; // below 0.5 after flip phia = du lieu co, skip
     const i = BUCKETS.findIndex((b) => r.p >= b.lo && r.p < b.hi);
     if (i < 0) continue;
     buckets[i].n += 1;
@@ -116,14 +116,14 @@ function bucketize(rows: { p: number; won: boolean }[]): { n: number; buckets: R
   return { n, buckets };
 }
 
-/** ping llama-server — Risk Officer sống hay chết, trả kèm độ trễ + CHI TIẾT lỗi
- *  (detail) để badge /ai nói được LÀ SAO thay vì chỉ "NOT reachable · 2ms".
- *  KHÔNG chỉ kiểm /health: app nào cũng có thể có /health (app Tarot từng nằm
- *  cùng VPS cổng 8888 với /health trả 200 → badge "Connected" giả). Kiểm thêm
- *  GET /v1/models — chỉ llama-server/máy tương thích OpenAI mới có, và KHÔNG
- *  tốn GPU. Khi llama chạy --api-key, /v1/models đòi Bearer (llmApiKey).
- *  detail: "health http-<code>" / "models http-<code>" (models http-404 = cổng
- *  đó KHÔNG phải llama) hoặc mã lỗi mạng (ENOTFOUND/ECONNREFUSED/timeout…). */
+/** ping llama-server — Risk Officer live hay dead, tra kem do tre + CHI TIET error
+ *  (detail) to badge /ai noi is LA SAO thay because only "NOT reachable · 2ms".
+ *  KHONG only kiem /health: app nao also has the has /health (app Tarot tung nam
+ *  same VPS cong 8888 voi /health tra 200 → badge "Connected" gia). Kiem them
+ *  GET /v1/models — only llama-server/may tuong thich OpenAI new has, and KHONG
+ *  ton GPU. Khi llama chay --api-key, /v1/models doi Bearer (llmApiKey).
+ *  detail: "health http-<code>" / "models http-<code>" (models http-404 = cong
+ *  that KHONG must llama) or ma error mang (ENOTFOUND/ECONNREFUSED/timeout…). */
 async function pingLlm(url: string): Promise<{ ok: boolean; ms: number; detail?: string }> {
   const t0 = Date.now();
   const base = url.replace(/\/+$/, "").replace(/\/v1$/, "");
@@ -146,7 +146,7 @@ async function pingLlm(url: string): Promise<{ ok: boolean; ms: number; detail?:
       headers,
     });
     if (!health.ok) return { ok: false, ms: Date.now() - t0, detail: `health http-${health.status}` };
-    // bước 2 — đúng là một LLM server hay chỉ là app khác đang chiếm cổng?
+    // buoc 2 — correct is mot LLM server hay only is app different in progress chiem cong?
     const models = await fetch(`${base}/v1/models`, {
       signal: AbortSignal.timeout(3500),
       cache: "no-store",
@@ -160,7 +160,7 @@ async function pingLlm(url: string): Promise<{ ok: boolean; ms: number; detail?:
   }
 }
 
-/** một dòng champion — best-ever của 1 combo symbol×interval */
+/** mot dong champion — best-ever of 1 combo symbol×interval */
 type ChampRow = {
   symbol: string;
   interval: string;
@@ -171,17 +171,17 @@ type ChampRow = {
 };
 
 export async function GET() {
-  // 1) engine snapshot — cfg hiện hành + workers + llmLast + cycle (không ném khi chưa sync)
+  // 1) engine snapshot — cfg current hanh + workers + llmLast + cycle (not nem when not yet sync)
   let engine: ReturnType<typeof engineSnapshot> | null = null;
   try {
     engine = engineSnapshot();
   } catch {
     engine = null;
   }
-  // env (LLM_URL hoặc bí danh LLAMA_SERVER_URL) thắng → cfg engine → default
-  // (trước đây chỉ nhìn cfg — env đổi rồi badge vẫn ping URL cũ).
-  // urlSource nói rõ URL đang ăn từ đâu: "env" (đúng thiết kế) / "engine"
-  // (cfg sync từ browser — env CHƯA set!) / "default" (không cấu hình gì).
+  // env (LLM_URL or bi danh LLAMA_SERVER_URL) win → cfg engine → default
+  // (before here only nhin cfg — env change roi badge still ping URL old).
+  // urlSource noi ro URL in progress an tu where: "env" (correct thiet ke) / "engine"
+  // (cfg sync tu browser — env CHUA set!) / "default" (not cau hinh gi).
   const ep = resolveLlmEndpoint({
     url: engine?.cfg?.llmUrl,
     model: engine?.cfg?.llmModel,
@@ -189,12 +189,12 @@ export async function GET() {
   const llmUrl = ep.url;
   const urlSource = ep.source;
 
-  // 2) runs + auto stats + PHE suggestions + llm ping — song song, lỗi DB không chết route
+  // 2) runs + auto stats + PHE suggestions + llm ping — song song, error DB not dead route
   let runsError = false;
   let tradesError = false;
   let pheError = false;
   let autopsyError = false;
-  // một dòng autopsy hiển thị trên /ai — đủ hình dạng từ JSON trong cột autopsy
+  // mot dong autopsy hien thi above /ai — du hinh dang tu JSON in cot autopsy
   type AutopsyRow = {
     symbol: string;
     interval: string;
@@ -207,10 +207,10 @@ export async function GET() {
     lesson: string;
     ev: { mfePct?: number; maePct?: number; rMultiple?: number; durMin?: number } | null;
   };
-  // ⚠️ THỨ TỰ DESTRUCTURE PHẢI KHỚP THỨ TỰ Promise.all bên dưới (0.2.28 từng
-  // chèn 2 promise autopsy TRƯỚC query champion nhưng quên đẩy champRows xuống
-  // cuối → champRows nhận nhánh count autopsy (số 0) → `champions: 0` → trang
-  // /ai MẤT CẢ card champion VÀ card autopsy đếm sai — lỗi thật 01/11).
+  // ⚠ THU TU DESTRUCTURE PHAI KHOP THU TU Promise.all ben below (0.2.28 tung
+  // chen 2 promise autopsy TRUOC query champion but quen day champRows down
+  // cuoi → champRows nhan nhanh count autopsy (so 0) → `champions: 0` → trang
+  // /ai MAT CA card champion VA card autopsy dem wrong — error that 01/11).
   const [runsRaw, tradesRaw, pheRaw, llm, autopsyCount, autopsyRows, champRows] = await Promise.all([
     db.finetuneRun
       .findMany({ orderBy: { createdAt: "desc" }, take: 400 })
@@ -239,8 +239,8 @@ export async function GET() {
     db.autoTrade
       .findMany({ select: { status: true, side: true, prob: true, pnlPct: true } })
       .then((rows) => {
-        // DB lưu "open"/"closed" (thường) — bản cũ lọc nhầm "OPEN" chữ hoa làm
-        // lệnh đang mở bị đếm là đã đóng
+        // DB luu "open"/"closed" (thuong) — ban old loc nham "OPEN" chu hoa lam
+        // trade in progress open is dem is already close
         const closed = rows.filter((r) => r.status === "closed" && r.prob != null && r.pnlPct != null);
         const wins = rows.filter((r) => r.status !== "open" && (r.pnlPct ?? 0) > 0).length;
         return {
@@ -266,7 +266,7 @@ export async function GET() {
       })
       .then((rows) =>
         rows
-          .filter((r) => r.outcome === "win" || r.outcome === "loss") // flat → không tính hit-rate
+          .filter((r) => r.outcome === "win" || r.outcome === "loss") // flat → not compute hit-rate
           .map((r) => ({
             p: r.bias === "SHORT" ? 1 - r.prob : r.prob,
             won: r.outcome === "win",
@@ -277,11 +277,11 @@ export async function GET() {
         return [] as { p: number; won: boolean }[];
       }),
     pingLlm(llmUrl),
-    // tổng số lệnh đã được giải phẫu (badge tổng trên /ai)
+    // tong so trade already is giai phau (badge tong above /ai)
     db.autoTrade
       .count({ where: { status: "closed", autopsy: { not: null } } })
       .catch(() => 0),
-    // 8 bài giải phẫu gần nhất (CẢ win lẫn loss) — nguyên cột autopsy là JSON
+    // 8 autopsy gan most (CA win lan loss) — nguyen cot autopsy is JSON
     db.autoTrade
       .findMany({
         where: { status: "closed", autopsy: { not: null } },
@@ -313,16 +313,16 @@ export async function GET() {
         autopsyError = true;
         return [] as AutopsyRow[];
       }),
-    // champion mỗi combo — best-ever trên TOÀN BỘ lịch sử: distinct theo
-    // symbol×interval trên bảng xếp AUC giảm dần (hoà → ACC → mới nhất).
-    // Trước đây champion được tính CHỈ trên 400 run mới nhất nên sau vài lượt
-    // train-all (~90 run/lượt) các combo cũ bị rơi khỏi danh sách — trang /ai
-    // coi như mất champion của chúng.
+    // champion each combo — best-ever above TOAN BO lich su: distinct theo
+    // symbol×interval above bang xep AUC decrease dan (hoa → ACC → new most).
+    // Previous here champion is compute CHI above 400 run new most should after vai luot
+    // train-all (~90 run/luot) cac combo old is roi khoi danh sach — trang /ai
+    // coi nhu mat champion of chung.
     db.finetuneRun
       .findMany({
         orderBy: [{ createdAt: "desc" }], // HOTFIX: champion was best-ever AUC on 44k runs, max 0.99 vs avg 0.62, winner's curse. Use latest.
         distinct: ["symbol", "interval"],
-        take: 400, // >400 combo thì mới cắt — thực tế xa với số combo đang chạy
+        take: 400, // >400 combo then new cat — thuc te xa voi so combo in progress chay
         select: { symbol: true, interval: true, acc: true, auc: true, params: true, createdAt: true },
       })
       .then((rows) =>
@@ -340,7 +340,7 @@ export async function GET() {
       .catch(() => [] as ChampRow[]),
   ]);
 
-  // 3) knobs — read-only, theo nhóm (nguồn: params.ts — MỘT file config)
+  // 3) knobs — read-only, theo nhom (nguon: params.ts — MOT file config)
   const knobGroups = [
     {
       name: "Quality gate",
@@ -437,17 +437,17 @@ export async function GET() {
         opened: tradesRaw.opened,
         closed: tradesRaw.closed,
         wins: tradesRaw.wins,
-        // số sample "kinh nghiệm" model nhận vào train: mỗi lệnh đóng lặp LESSON_WEIGHT lần
+        // so sample "kinh nghiem" model nhan enter train: each closed trade lap LESSON_WEIGHT lan
         lessonSamples: tradesRaw.closed * LESSON_WEIGHT,
         lessonWeight: LESSON_WEIGHT,
       },
-      // bảng độ tin cậy prob trên dữ liệu THẬT (không phải val split)
+      // bang do tin cay prob above du lieu THAT (not must val split)
       reliability: {
         trades: bucketize(tradesRaw.rows),
         phe: bucketize(pheRaw),
         errors: { trades: tradesError, phe: pheError },
       },
-      // giải phẫu lệnh (autopsy 0.2.28) — tổng + 8 bài gần nhất, win lẫn loss
+      // giai phau trade (autopsy 0.2.28) — tong + 8 bai gan most, win lan loss
       autopsies: { n: autopsyCount, recent: autopsyRows, error: autopsyError },
       db: { runsError },
       build: readBuildId(),

@@ -5,11 +5,11 @@
 //
 //   main thread                          worker
 //   ───────────                          ──────
-//   {kind:"train", sym, itv,     ──────►  fetch klines (nếu chưa có) →
-//    settings, difficulty?,               fetch run count (nếu chưa có) →
-//    klines?}                             runXgb (120 cây + 22 engine sims)
-//   ◄────── {kind:"progress", p}          (mỗi 15 cây)
-//   ◄────── {kind:"done", res, entryPrice}   hoặc {kind:"fail", error}
+//   {kind:"train", sym, itv,     ──────►  fetch klines (if not yet has) →
+//    settings, difficulty?,               fetch run count (if not yet has) →
+//    klines?}                             runXgb (120 cay + 22 engine sims)
+//   ◄────── {kind:"progress", p}          (each 15 cay)
+//   ◄────── {kind:"done", res, entryPrice}   or {kind:"fail", error}
 
 import type { EngineSettings, Kline } from "./types";
 import type { TradeLesson, XgbResult } from "./xgb";

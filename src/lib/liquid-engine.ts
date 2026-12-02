@@ -17,8 +17,8 @@ import { readUnifiedSettled } from "./unified-balance";
 import { stake as stakeFromWallet, settle as settleToWallet } from "./staking";
 import { liquidationClampPnl } from "./liquidation";
 
-// Pair lấy từ pair scan / Universe — KHÔNG hardcode, KHÔNG fallback.
-// startLiquidEngine(symbols: string[]) nhận symbols từ scheduler, scan fail -> STANDBY.
+// Pair fetch tu pair scan / Universe — KHONG hardcode, KHONG fallback.
+// startLiquidEngine(symbols: string[]) nhan symbols tu scheduler, scan fail -> STANDBY.
 export function liquidSymbolsFromUniverse(universe: string[]): string[] {
   return [...universe];
 }
@@ -38,16 +38,16 @@ export function decideLiquidShort(
   btcUp = false
 ): LiquidDecision {
   if (breadth === null)
-    return { action: "WAIT", reason: "breadth null - no SHORT khi khong do duoc thi truong" };
+    return { action: "WAIT", reason: "breadth null - no SHORT when khong do duoc thi truong" };
   if (breadth >= breadthMin)
     return { action: "WAIT", reason: `RISK_ON (breadth ${breadth}%) - no SHORT while market recovers` };
-  // FIX sáng tăng: breadth 1d 20% nhưng breadth 1h đã >=60 → thị trường đang hồi intraday → chặn SHORT trên 1h/4h
+  // FIX sang increase: breadth 1d 20% but breadth 1h already >=60 → thi truong in progress hoi intraday → block SHORT above 1h/4h
   if (interval !== "1d" && breadthTf !== null && breadthTf >= breadthMin)
     return { action: "WAIT", reason: `intraday RISK_ON (breadth ${interval} ${breadthTf}%) - no SHORT while ${interval} recovers` };
-  // FIX sáng tăng: BTC 1h đang tăng → chặn SHORT 1h/4h (SHORT ngược sóng)
+  // FIX sang increase: BTC 1h in progress increase → block SHORT 1h/4h (SHORT nguoc song)
   if (interval !== "1d" && btcUp)
     return { action: "WAIT", reason: "BTC 1h uptrend (close > MA20) - no SHORT against rising market" };
-  // FIX: giá đang trên MA20 của chính khung đó = uptrend khung đó → không SHORT
+  // FIX: gia in progress above MA20 of chinh khung that = uptrend khung that → not SHORT
   if (d && d.length >= 20) {
     const closes = d.map((k: any) => Number(k?.close ?? k?.c ?? 0)).filter((x) => Number.isFinite(x) && x > 0);
     if (closes.length >= 20) {
@@ -92,7 +92,7 @@ export function decideLiquidShort(
 
 
 
-// ─── Scheduler entry — mirror C, nhưng SHORT ───
+// ─── Scheduler entry — mirror C, but SHORT ───
 let _liquidTimer: any = null;
 let _liquidStatus = { state: "STANDBY", reason: "not scanned yet", lastScan: "" };
 let _lastDOpenAt = 0; // cooldown D: 15 phut / 1 lenh
@@ -135,19 +135,19 @@ export async function startLiquidEngine(symbols: string[]) {
           else if (Date.now() - new Date(o.entryTime).getTime() > 72 * 3600 * 1000) exitKind = "time";
         }
         if (exitKind) {
-          // L4 fix — clamp -100% thanh lý: movePct là RAW (SHORT: giá tăng = lỗ),
-          // movePct đánh dấu chiều = -movePct; thanh lý khi -movePct <= -100/3.
+          // L4 fix — clamp -100% thanh ly: movePct is RAW (SHORT: gia increase = lo),
+          // movePct danh dau chieu = -movePct; thanh ly when -movePct <= -100/3.
           const rawPnl = -movePct * 3 - (0.05 * 3 * 2) // feeRoi(3) = 0.05*lev*2, giong B/C
           const liq = liquidationClampPnl("SHORT", -movePct, 3);
           const pnlPct = liq !== null ? liq : Math.max(-100, rawPnl);
           const marginD = Number((o as any).stakeAmt ?? 0);
-          // H2/M2 — claim-first: UPDATE WHERE status="open" chạm trước khi settle
+          // H2/M2 — claim-first: UPDATE WHERE status="open" cham before when settle
           const claim = await db.liquidBook.updateMany({ where: { id: o.id, status: "open" }, data: { status: "closed", exitPrice: mark, exitTime: new Date(), exitKind, exitReason: exitKind === "tp" ? "TP RR 1.4" : exitKind === "trail" ? "Trailing 2% tu day" : exitKind === "time" ? "Time-exit 72h" : "SL", movePct, pnlPct, stakeAmt: marginD } });
-          if (claim.count === 0) continue; // đã đóng ở nhịp khác — không settle lần hai
+          if (claim.count === 0) continue; // already close o nhip different — not settle lan hai
           const capAfterD = await settleToWallet(marginD, pnlPct).catch((e) => { console.error(`[liquid] SETTLE FAIL ${o.symbol} id=${o.id}: ${e instanceof Error ? e.message : e}`); return 0; });
           console.log(`[liquid] CLOSE ${exitKind.toUpperCase()} ${o.symbol} @ ${mark} · pnl ${pnlPct.toFixed(2)}%`);
-          // D4 — Telegram CLOSE book D (fire-and-forget) — book D đã có chuỗi vốn +
-          // phí round-trip, nên message đủ 4 dòng như A/C
+          // D4 — Telegram CLOSE book D (fire-and-forget) — book D already has chuoi von +
+          // phi round-trip, should message du 4 dong nhu A/C
           void tgSendMessage(
             [
               `CLOSE D - ${o.symbol} SHORT`,
@@ -163,7 +163,7 @@ export async function startLiquidEngine(symbols: string[]) {
     } catch {}
     let breadth: number | null = null;
     try { const b: any = await (breadthPct as any)(list); breadth = b?.pct ?? null; } catch { breadth = null; }
-    // Breadth intraday + BTC trend — tính 1 lần/scan, dùng cho cả 3 khung
+    // Breadth intraday + BTC trend — compute 1 lan/scan, dung cho ca 3 khung
     const breadth1h = (await breadthPctForTf(list, "1h").catch(() => null))?.pct ?? null;
     const breadth4h = (await breadthPctForTf(list, "4h").catch(() => null))?.pct ?? null;
     let btcUp = false;
@@ -181,14 +181,14 @@ export async function startLiquidEngine(symbols: string[]) {
     const reasonCount: Record<string, number> = {};
     for (const tf of ["1h", "4h", "1d"]) for (const sym of list) {
       try {
-        const d = await fetchKlinesDirect(sym, tf, 250); // D quet sau: detector can 201/220 nen
+        const d = await fetchKlinesDirect(sym, tf, 250); // D quet after: detector can 201/220 nen
         if (!d || d.length < 220) continue; // du nen cho ca 2 detector
         const tfBreadth = tf === "1h" ? breadth1h : tf === "4h" ? breadth4h : null;
         const dec = decideLiquidShort(d, breadth, 60, tf, tfBreadth, btcUp);
         lastReason = `${sym}: ${dec.reason}`;
         const key = dec.reason.split(" — ")[0].slice(0, 40);
         reasonCount[key] = (reasonCount[key] ?? 0) + 1;
-        if (dec.action === "SHORT" && openedThisScan >= 1) { console.log(`[liquid] SKIP ${sym} - da mo 1 lenh D trong scan nay`); }
+        if (dec.action === "SHORT" && openedThisScan >= 1) { console.log(`[liquid] SKIP ${sym} - da mo 1 lenh D in scan nay`); }
         else if (dec.action === "SHORT" && Date.now() - _lastDOpenAt < 15 * 60 * 1000) { console.log(`[liquid] SKIP ${sym} - D cooldown 15p`); }
         else if (dec.action === "SHORT") {
           const last: any = d[d.length - 1];
@@ -199,7 +199,7 @@ export async function startLiquidEngine(symbols: string[]) {
               const stopPrice = entry * (1 + dec.stopPct / 100);
               const tpPrice = entry * (1 - (dec.stopPct * 1.4) / 100);
               const { getWallet } = await import("./staking"); const equityD = await getWallet(); const S = await stakeFromWallet(10); _lastDOpenAt = Date.now(); openedThisScan++;
-              // H2 — create fail thì hoàn stake D
+              // H2 — create fail then hoan stake D
               try {
                 await db.liquidBook.create({ data: { symbol: sym, side: "SHORT", stakeAmt: S, trigger: ("[" + tf + "] " + dec.reason).slice(0, 80), score: 0, breadth, entryPrice: entry, status: "open", stopPrice, tpPrice } });
               } catch (e) {
@@ -231,13 +231,13 @@ export async function startLiquidEngine(symbols: string[]) {
       } catch { continue; }
     }
     _liquidStatus = { state: "SCANNING", reason: lastReason, lastScan: new Date().toISOString() };
-    // Log gọn: chỉ tổng + 3 nhóm chính, không spam full reasons (30+ dòng price > MA20)
+    // Log gon: only tong + 3 nhom chinh, not spam full reasons (30+ dong price > MA20)
     const intradayBlocked = (reasonCount["intraday RISK_ON (breadth 1h 95%) - no S"] ?? 0) + (reasonCount["intraday RISK_ON (breadth 4h 85%) - no S"] ?? 0);
     const topReasons = Object.entries(reasonCount).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k}:${v}`).join(" | ");
     console.log(`[liquid] scan done · breadth 1d ${breadth ?? "?"}% / 1h ${breadth1h ?? "?"}% / 4h ${breadth4h ?? "?"}% · intraday-blocked ${intradayBlocked} · top: ${topReasons}`);
   };
   await scanOnce().catch((e) => { console.log(`[liquid] scan error: ${String((e as any)?.message ?? e)}`); _liquidStatus = { state: "STANDBY", reason: "scan error - retry in 15m", lastScan: new Date().toISOString() }; });
-  // Scan 15m bám mốc nến (900_000ms) như Vulcan — 1h/4h chỉ đổi khi nến đóng, quét mỗi phút là thừa 15 lần
+  // Scan 15m bam moc klines (900_000ms) nhu Vulcan — 1h/4h only change when klines close, quet each phut is thua 15 lan
   const arm = (): void => {
     const now = Date.now();
     const next = Math.ceil(now / 900_000) * 900_000 + 15_000;

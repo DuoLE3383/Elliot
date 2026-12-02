@@ -1,4 +1,4 @@
-// ─── /api/arena — snapshot so sánh book A (Vulcan) vs book B (Elliott) ───────────
+// ─── /api/arena — snapshot so sanh book A (Vulcan) vs book B (Elliott) ───────────
 // GET → { a, b, aEquity, bEquity, bySymbol, generatedAt } (xem src/lib/arena.ts)
 
 import { NextResponse } from "next/server";

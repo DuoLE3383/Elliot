@@ -10,7 +10,7 @@ import type { Sparkline, WatchRow } from "@/lib/view";
 import type { Ticker } from "@/lib/types";
 import { Plus, X } from "lucide-react";
 
-/** Mini sparkline — server gửi sẵn dãy 0..1 chuẩn hoá; client chỉ vẽ path. */
+/** Mini sparkline — server gui san day 0..1 chuan hoa; client only ve path. */
 function Spark({ spark }: { spark: Sparkline | null }) {
   if (!spark || spark.pts.length < 2) {
     return <div className="h-5 w-[52px] shrink-0 animate-pulse rounded bg-zinc-800/60" />;
@@ -35,7 +35,7 @@ interface Props {
   cap: number;
   current: string;
   tickers: Record<string, Ticker>;
-  /** status + sparkline đã tính Ở SERVER cho từng cặp (theo đúng thứ tự `pairs`) */
+  /** status + sparkline already compute O SERVER cho tung cap (theo correct thu tu `pairs`) */
   watch: WatchRow[];
   pairInput: string;
   checkingPair: boolean;

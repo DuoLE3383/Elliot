@@ -1,18 +1,18 @@
 "use client";
 
 // ─── /auto — Elliott AI Trading Engine console (v0.3.12 redesign) ────────────
-// Redesign theo mockup: sidebar trái + topbar (Binance pill · LIVE/DRY-RUN ·
+// Redesign theo mockup: sidebar trai + topbar (Binance pill · LIVE/DRY-RUN ·
 // session · START/STOP ALL) + 4 metric tiles + Strategy Control Center +
 // Level-2 Upgrade + AI Agents & Auto Settings (tab) + Positions + Recent
-// Trades. LOGIC TRANG GIỮ NGUYÊN từ 0.2.95–0.3.11:
-//   · settings/pairs  = localStorage (utp.settings / utp.pairs — cùng nguồn
-//     với dashboard, đổi ở đây → dashboard đọc lại lần sau)
-//   · cfg book B + books A/C = một nguồn dùng chung AutoPanel ↔ StrategyCards;
-//     START ALL / STOP ALL dời lên Topbar (một POST sync kèm cfg.on + books)
+// Trades. LOGIC TRANG GIU NGUYEN tu 0.2.95–0.3.11:
+//   · settings/pairs  = localStorage (utp.settings / utp.pairs — same nguon
+//     voi dashboard, change o here → dashboard read lai lan after)
+//   · cfg book B + books A/C = mot nguon dung chung AutoPanel ↔ StrategyCards;
+//     START ALL / STOP ALL doi up Topbar (mot POST sync kem cfg.on + books)
 //   · tickers = /api/ticker?symbols=... (30s) · interface language is English
-//   · tiles = /api/arena (45s) + /api/autotrade (30s) — LIVE bật thì lấy book
-//     live, không thì gộp book dry-run A+B+C+D
-// onPickPair: ghi utp.symbol/utp.interval rồi đưa về dashboard mở đúng cặp.
+//   · tiles = /api/arena (45s) + /api/autotrade (30s) — LIVE bat then fetch book
+//     live, not then gop book dry-run A+B+C+D
+// onPickPair: write utp.symbol/utp.interval roi dua ve dashboard open correct cap.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -50,7 +50,7 @@ interface Toast {
   text: string;
 }
 
-/** bản thu gọn của GET /api/arena — đủ cho tiles */
+/** ban thu gon of GET /api/arena — du cho tiles */
 interface ArenaTiles {
   a: BookStats;
   b: BookStats;
@@ -73,7 +73,7 @@ export default function AutoPage() {
 
   const lang: Lang = "en";
 
-  // ── settings + custom pairs — cùng nguồn localStorage với dashboard ────────
+  // ── settings + custom pairs — same nguon localStorage voi dashboard ────────
   const [settings, setSettings] = useState<EngineSettings>(DEFAULT_SETTINGS);
   const [customPairs, setCustomPairs] = useState<string[]>([]);
   const hydratedRef = useRef(false);
@@ -84,7 +84,7 @@ export default function AutoPage() {
         const s = localStorage.getItem("utp.settings");
         if (s) {
           let parsed = JSON.parse(s) as Partial<EngineSettings>;
-          // one-time legacy fix (gate v2) — y hệt dashboard, giữ 2 trang đồng bộ
+          // one-time legacy fix (gate v2) — y het dashboard, giu 2 trang dong bo
           if (localStorage.getItem("utp.gate.v2") !== "1") {
             localStorage.setItem("utp.gate.v2", "1");
             parsed = { ...parsed, smaFilter: false };
@@ -96,7 +96,7 @@ export default function AutoPage() {
         if (p) {
           const arr = JSON.parse(p);
           if (Array.isArray(arr)) {
-            // migrate legacy spot names → perp listing, bỏ pair hết perp
+            // migrate legacy spot names → perp listing, skip pair het perp
             const migrated = migratePairsTo(
               arr.filter((x: unknown): x is string => typeof x === "string"),
             ).slice(0, MAX_CUSTOM_PAIRS);
@@ -107,7 +107,7 @@ export default function AutoPage() {
           }
         }
       } catch {
-        // localStorage hỏng → dùng DEFAULT, không chết trang
+        // localStorage hong → dung DEFAULT, not dead trang
       } finally {
         hydratedRef.current = true;
       }
@@ -115,7 +115,7 @@ export default function AutoPage() {
     return () => window.clearTimeout(id);
   }, []);
 
-  // persist sau khi hydrate xong (đỪng ghi đè trước khi đọc)
+  // persist after when hydrate xong (dUng write de before when read)
   useEffect(() => {
     if (hydratedRef.current) localStorage.setItem("utp.settings", JSON.stringify(settings));
   }, [settings]);
@@ -123,9 +123,9 @@ export default function AutoPage() {
     if (hydratedRef.current) localStorage.setItem("utp.pairs", JSON.stringify(customPairs));
   }, [customPairs]);
 
-  // ── cfg book B — NGUỒN DUY NHẤT ở trang: AutoPanel + StrategyCards + Topbar
-  // cùng đổi một state; persist utp.auto như cũ (cùng key với dashboard).
-  // `on` được HYDRATE từ engine lúc mount (engine là nguồn thật của start/stop).
+  // ── cfg book B — NGUON DUY NHAT o trang: AutoPanel + StrategyCards + Topbar
+  // same change mot state; persist utp.auto nhu old (same key voi dashboard).
+  // `on` is HYDRATE tu engine luc mount (engine is nguon that of start/stop).
   const [cfg, setCfg] = useState<AutoConfig>(AUTO_DEFAULTS);
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -137,7 +137,7 @@ export default function AutoPage() {
     }, 0);
     return () => window.clearTimeout(id);
   }, []);
-  // đã có thao tác trước khi engine trả lời hydrate? → KHÔNG ghi đè lựa chọn
+  // already has thao tac before when engine tra loi hydrate? → KHONG write de lua chon
   const interactedRef = useRef(false);
   const patchCfg = useCallback((patch: Partial<AutoConfig>) => {
     interactedRef.current = true;
@@ -148,8 +148,8 @@ export default function AutoPage() {
     });
   }, []);
 
-  // ── books A/C — boot: đọc TRẠNG THÁI THẬT từ engine (GET /api/engine) trước
-  // khi AutoPanel sync lần đầu (0.2.98). interactedRef giữ lựa chọn user.
+  // ── books A/C — boot: read TRANG THAI THAT tu engine (GET /api/engine) before
+  // when AutoPanel sync lan dau (0.2.98). interactedRef giu lua chon user.
   const [books, setBooks] = useState<{ a: boolean; c: boolean }>({ a: true, c: true });
   const [booksReady, setBooksReady] = useState(false);
   const [engLite, setEngLite] = useState<EngineLite | null>(null);
@@ -175,12 +175,12 @@ export default function AutoPage() {
           }
         }
       } catch {
-        /* engine chưa trả lời → giữ default */
+        /* engine not yet tra loi → giu default */
       }
-      if (alive) setBooksReady(true); // mở khoá sync kể cả khi fetch lỗi
+      if (alive) setBooksReady(true); // open khoa sync ke ca when fetch error
     };
     void hydrate();
-    // poll nhẹ 10s — giữ pill LIVE/DRY-RUN + breadth trên Topbar tươi
+    // poll nhe 10s — giu pill LIVE/DRY-RUN + breadth above Topbar tuoi
     const id = window.setInterval(() => void hydrate(), 10_000);
     return () => {
       alive = false;
@@ -192,7 +192,7 @@ export default function AutoPage() {
     setBooks((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  // ── toasts — cùng kiểu dáng với dashboard ──────────────────────────
+  // ── toasts — same kieu dang voi dashboard ──────────────────────────
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastSeq = useRef(0);
   const pushToast = useCallback((toast: Omit<Toast, "id">) => {
@@ -202,16 +202,16 @@ export default function AutoPage() {
       setToasts((list) => list.filter((x) => x.id !== id));
     }, 7000);
   }, []);
-  // refs cho setAll / hiệu ứng — tránh stale closure
+  // refs cho setAll / hieu ung — tranh stale closure
   const pushToastRef = useRef(pushToast);
   useEffect(() => {
     pushToastRef.current = pushToast;
   }, [pushToast]);
   const langRef = useRef<Lang>("en");
 
-  // ── START ALL / STOP ALL (0.2.98 logic, dời lên Topbar): cả 3 book A/B/C một
-  // lượt — một POST sync duy nhất kèm cfg.on (book B) + books (book A/C); LIVE
-  // mirror không đụng tới (liveStart/liveStop là hành động riêng).
+  // ── START ALL / STOP ALL (0.2.98 logic, doi up Topbar): ca 3 book A/B/C mot
+  // luot — mot POST sync duy most kem cfg.on (book B) + books (book A/C); LIVE
+  // mirror not dung toi (liveStart/liveStop is hanh dong rieng).
   const setAll = useCallback(
     async (on: boolean) => {
       interactedRef.current = true;
@@ -244,7 +244,7 @@ export default function AutoPage() {
         const st = await fetchAutoState();
         if (alive) setAuto(st);
       } catch {
-        /* giữ cũ */
+        /* giu old */
       }
     };
     void load();
@@ -255,7 +255,7 @@ export default function AutoPage() {
     };
   }, []);
 
-  // ── tickers 24h cho bảng universe của AutoPanel (30s) ─────────────────────
+  // ── tickers 24h cho bang universe of AutoPanel (30s) ─────────────────────
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
   // PATCH 3 - HIEN THI ONLY: pairListKey cong symbol lenh mo book B (auto.opens)
   // de /api/ticker tra ve MARK live cho lenh engine mo ngoai watchlist.
@@ -265,7 +265,7 @@ export default function AutoPage() {
     return list.map((o) => o.symbol).filter(Boolean);
   }, [auto]);
   // PATCH 3b - HIEN THI ONLY: symbol lenh mo A/C/D (booksOpen) de lay MARK live
-  // CHZUSDT SHORT dang o book A, khong co trong auto.opens (book B) nen patch 3 chua cover.
+  // CHZUSDT SHORT dang o book A, khong co in auto.opens (book B) nen patch 3 chua cover.
   // Chi them symbol vao danh sach fetch ticker, khong doi stake / settle / pnl.
   const [booksOpenSymbols, setBooksOpenSymbols] = useState<string[]>([]);
   useEffect(() => {
@@ -305,7 +305,7 @@ export default function AutoPage() {
         for (const tk of json.tickers) map[tk.symbol] = tk;
         setTickers(map);
       } catch {
-        // giữ giá trị cũ qua lỗi thoáng qua
+        // giu gia tri old qua error thoang qua
       }
     };
     void load();
@@ -316,7 +316,7 @@ export default function AutoPage() {
     };
   }, [pairListKey]);
 
-  // ── dữ liệu tiles: arena (45s) + autotrade (30s) ───────────────────────────
+  // ── du lieu tiles: arena (45s) + autotrade (30s) ───────────────────────────
   const [arena, setArena] = useState<ArenaTiles | null>(null);
   useEffect(() => {
     let alive = true;
@@ -325,7 +325,7 @@ export default function AutoPage() {
         const res = await fetch("/api/arena", { cache: "no-store" });
         if (res.ok && alive) setArena((await res.json()) as ArenaTiles);
       } catch {
-        /* giữ cũ */
+        /* giu old */
       }
     };
     void load();
@@ -338,12 +338,12 @@ export default function AutoPage() {
 
 
 
-  // ── thẻ cấu hình Binance API — mở/đóng từ pill ở Topbar ────────────────────
+  // ── the cau hinh Binance API — open/close tu pill o Topbar ────────────────────
   const [apiCardOpen, setApiCardOpen] = useState(false);
   const toggleApiCard = useCallback(() => setApiCardOpen((v) => !v), []);
 
   // ── AutoPanel callbacks ────────────────────────────────────────────────────
-  // onPickPair: chọn cặp ở panel → mở dashboard đúng cặp/khung ngay
+  // onPickPair: chon cap o panel → open dashboard correct cap/khung ngay
   const handlePickPair = useCallback(
     (sym: string, itv: string) => {
       const alias = aliasFuturesSymbol(sym) ?? sym;
@@ -371,7 +371,7 @@ export default function AutoPage() {
         backgroundSize: "34px 34px",
       }}
     >
-      {/* nav dùng chung 5 trang — trên cùng, full width */}
+      {/* nav dung chung 5 trang — above same, full width */}
       <AppHeader />
 
       <div className="flex min-h-0 flex-1">
@@ -390,12 +390,12 @@ export default function AutoPage() {
         />
 
         <main className="mx-auto w-full max-w-[1240px] flex-1 space-y-4 px-3 py-4 sm:px-5">
-          {/* Setting Binance API — mở từ pill "Binance API" trên Topbar */}
+          {/* Setting Binance API — open tu pill "Binance API" above Topbar */}
           {apiCardOpen && (
             <BinanceApiCard lang={lang} />
           )}
 
-          {/* 4 chỉ số chính — Total Equity · Net ROI · Win Rate · Total Trades */}
+          {/* 4 only so chinh — Total Equity · Net ROI · Win Rate · Total Trades */}
           <MetricTiles liveOn={arena?.live?.on ?? false} />
           <CommandBrief dryOn={cfg.on} liveOn={liveOn} />
 
@@ -435,12 +435,12 @@ export default function AutoPage() {
             pushToast={pushToast}
           />
 
-          {/* analytics chi tiết book B */}
+          {/* analytics chi tiet book B */}
           <AutoAnalyticsSection lang={lang} />
         </main>
       </div>
 
-      {/* ── Toasts — giống dashboard ─────────────────────────────────────── */}
+      {/* ── Toasts — giong dashboard ─────────────────────────────────────── */}
       <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
         {toasts.map((toast) => (
           <div
@@ -477,8 +477,8 @@ export default function AutoPage() {
   );
 }
 
-// ── Analytics — fetch /api/autotrade riêng (30s): component thuần display
-//    nhận AutoState; fetch tách khỏi AutoPanel để không poll kép.
+// ── Analytics — fetch /api/autotrade rieng (30s): component thuan display
+//    nhan AutoState; fetch tach khoi AutoPanel to not poll kep.
 
 function AutoAnalyticsSection({ lang }: { lang: Lang }) {
   const [auto, setAuto] = useState<AutoState | null>(null);
@@ -489,7 +489,7 @@ function AutoAnalyticsSection({ lang }: { lang: Lang }) {
         const st = await fetchAutoState();
         if (alive) setAuto(st);
       } catch {
-        /* giữ cũ */
+        /* giu old */
       }
     };
     void load();

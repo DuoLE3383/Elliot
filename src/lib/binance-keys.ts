@@ -1,15 +1,15 @@
 // ─── binance-keys — key Binance API cho auto trade (server-only, 0.2.96) ─────
-// Mục đích: book dry-run giữ nguyên (KHÔNG gửi lệnh thật), nhưng key được lưu
-// sẵn + test kết nối để bước sau (live mode / đọc balance / rate limit cao hơn)
-// chỉ cần bật flag — không phải đập lại hạ tầng. Mô hình storage y hệt
-// telegram-store: file JSON trong $DATA_DIR (db/binance-keys.json), env làm
-// fallback. Secret KHÔNG BAO GIỜ trả về client — GET chỉ cho masked key.
+// Muc dich: book dry-run giu nguyen (KHONG gui trade that), but key is luu
+// san + test ket noi to buoc after (live mode / read balance / rate limit high hon)
+// only need bat flag — not must dap lai ha tang. Mo hinh storage y het
+// telegram-store: file JSON in $DATA_DIR (db/binance-keys.json), env lam
+// fallback. Secret KHONG BAO GIO tra ve client — GET only cho masked key.
 //
-// Ký request: HMAC SHA256 query-string (chuẩn Binance USDT-M):
+// Ky request: HMAC SHA256 query-string (chuan Binance USDT-M):
 //   GET /fapi/v2/account?timestamp=...&recvWindow=...&signature=HMAC(secret)
 //   header X-MBX-APIKEY: <key>
-// Host: BINANCE_TRADE_HOST env override (VPS bị cắt route tới fapi giống
-// KLINES_HOSTS), mặc định https://fapi.binance.com.
+// Host: BINANCE_TRADE_HOST env override (VPS is cat route toi fapi giong
+// KLINES_HOSTS), mac dinh https://fapi.binance.com.
 
 import { createHmac, timingSafeEqual } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "fs";
@@ -43,20 +43,20 @@ function writeStore(st: BinanceKeyStore): void {
     const p = FILE();
     writeFileSync(p, JSON.stringify(st, null, 2), { encoding: "utf8", mode: 0o600 });
     try {
-      chmodSync(p, 0o600); // best-effort — một số FS bỏ qua mode của writeFileSync
+      chmodSync(p, 0o600); // best-effort — mot so FS skip mode of writeFileSync
     } catch {
       /* ok */
     }
   } catch {
-    /* DATA_DIR không ghi được — key chỉ sống cho process này qua env */
+    /* DATA_DIR not write is — key only live cho process this qua env */
   }
 }
 
 function validFormat(key: string): boolean {
-  return /^[A-Za-z0-9]{32,80}$/.test(key); // Binance key/secret: alnum 64 (cho khoảng dự phòng)
+  return /^[A-Za-z0-9]{32,80}$/.test(key); // Binance key/secret: alnum 64 (cho khoang du phong)
 }
 
-/** Key hiệu dụng: store (panel) trước → env → không có. */
+/** Key hieu dung: store (panel) before → env → not has. */
 export function effectiveKeys(): { key: string; secret: string; source: "store" | "env" } | null {
   const st = readStore();
   if (st && validFormat(st.apiKey) && validFormat(st.apiSecret)) return { key: st.apiKey, secret: st.apiSecret, source: "store" };
@@ -92,7 +92,7 @@ export function maskKey(key: string): string {
   return `${key.slice(0, 10)}…${key.slice(-4)}`;
 }
 
-/** Lưu key mới (validate format — thiếu/sai định dạng thì từ chối). */
+/** Save key new (validate format — thieu/wrong dinh dang then tu choi). */
 export function saveBinanceKeys(apiKey: string, apiSecret: string): { ok: boolean; error?: string } {
   const k = apiKey.trim();
   const s = apiSecret.trim();
@@ -108,12 +108,12 @@ export function clearBinanceKeys(): void {
   try {
     const p = FILE();
     if (existsSync(p)) writeStore({ apiKey: "cleared", apiSecret: "cleared", updatedAt: new Date().toISOString() });
-    // ghi đè bằng rác thay vì xoá file — giữ permission, tránh để file rỗng lộ trạng thái cũ
+    // write de bang rac thay because xoa file — giu permission, tranh to file rong lo trang thai old
     writeStore({ apiKey: "cleared", apiSecret: "cleared", updatedAt: new Date().toISOString() });
   } catch {
     /* ok */
   }
-  // "cleared" không pass validFormat → effectiveKeys() về null/env — đúng ý xoá
+  // "cleared" not pass validFormat → effectiveKeys() ve null/env — correct y xoa
 }
 
 function binanceHost(): string {
@@ -121,7 +121,7 @@ function binanceHost(): string {
   return /^https?:\/\//.test(raw) ? raw : "https://fapi.binance.com";
 }
 
-/** Request có chữ ký tới Binance USDT-M. Trả {ok, status, body}. */
+/** Request has chu ky toi Binance USDT-M. Tra {ok, status, body}. */
 async function signedRequest(method: "GET" | "POST", endpoint: string, extraParams: Record<string, string> = {}, timeoutMs = 12_000): Promise<{ ok: boolean; status: number; body: unknown }> {
   const eff = effectiveKeys();
   if (!eff) throw new Error("Binance API key is not configured.");
@@ -151,8 +151,8 @@ export interface BinanceTestResult {
   at: string;
 }
 
-/** Test kết nối: GET /fapi/v2/account (signed) — đọc được = key/secret hợp lệ
- *  + đủ quyền đọc futures. Không đặt bất kỳ lệnh nào. */
+/** Test ket noi: GET /fapi/v2/account (signed) — read is = key/secret hop le
+ *  + du quyen read futures. Not dat bat ky trade nao. */
 export async function testBinanceKeys(): Promise<BinanceTestResult> {
   const at = new Date().toISOString();
   const eff = effectiveKeys();
@@ -195,7 +195,7 @@ function persistTest(r: BinanceTestResult): void {
   if (st) writeStore({ ...st, lastTest: { at: r.at, ok: r.ok, note: r.note } });
 }
 
-/** So sánh secret thời gian hằng (không dùng cho luồng chính — tiện test). */
+/** So sanh secret thoi gian hang (not dung cho luong chinh — tien test). */
 export function secretMatches(candidate: string): boolean {
   const st = readStore();
   if (!st) return false;

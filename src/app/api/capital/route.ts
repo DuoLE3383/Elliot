@@ -1,8 +1,8 @@
-// ─── /api/capital — nguồn duy nhất cho Balance · PnL · ROI · Win rate ─────────
-// dry  → pool giấy ABCD (DryRunState "wallet" + ledger nội bộ).
-// live → Binance Futures: TẤT CẢ số liệu lấy từ sàn (xem liveAccount/liveIncomeSince).
-//        Mốc START (DryRunState "live"): wallet + unrealized lúc bấm START, lưu trong note (JSON).
-// POST {action:"reset-live"} → đặt lại mốc START.
+// ─── /api/capital — nguon duy most cho Balance · PnL · ROI · Win rate ─────────
+// dry  → pool giay ABCD (DryRunState "wallet" + ledger noi bo).
+// live → Binance Futures: TAT CA so lieu fetch tu san (xem liveAccount/liveIncomeSince).
+//        Moc START (DryRunState "live"): wallet + unrealized luc bam START, luu in note (JSON).
+// POST {action:"reset-live"} → dat lai moc START.
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { buildStatsSnapshot } from "@/lib/stats";
@@ -93,13 +93,13 @@ async function liveStats(): Promise<Body> {
     roiPct: denom > 0 ? (pnl / denom) * 100 : null,
     winRate: wr,
     closed: inc.fills,
-    // Live hiện chỉ mirror book B: toàn bộ PnL sàn gán cho B; A/C/D để trống
+    // Live current only mirror book B: toan bo PnL san gan cho B; A/C/D to trong
     books: { A: EMPTY, B: { pnlUsd: pnl, closed: inc.fills, wr }, C: EMPTY, D: EMPTY },
     note: meta.src === "start" ? "PnL since START (exchange)" : "PnL since the automatic baseline (exchange)",
   };
 }
 
-// Cache 30 giây cho live: tránh gọi income nhiều lần khi nhiều tab cùng mở (tránh vượt weight)
+// Cache 30 giay cho live: tranh goi income many lan when many tab same open (tranh exceed weight)
 let liveCache: { at: number; body: Body } | null = null;
 const LIVE_TTL = 30_000;
 

@@ -36,10 +36,10 @@ const SESSION_TINT: Record<string, string> = {
 };
 
 /**
- * "Phiên giao dịch" — 24h UTC strip per global session with open/closed state,
+ * "Phien giao dich" — 24h UTC strip per global session with open/closed state,
  * Bull% / drift + whale read-out. 0.2.35: sessionStats/whaleDelta/cycleStats
- * tính Ở SERVER (/api/view) — component nhận kết quả, chỉ render + giữ đồng hồ
- * phiên (sessionOf/nextSessionOpen là phép lịch nhỏ, không phải engine).
+ * compute O SERVER (/api/view) — component nhan ket qua, only render + giu dong ho
+ * phien (sessionOf/nextSessionOpen is phep lich small, not must engine).
  */
 export function SessionsPanel({
   lang,
@@ -165,7 +165,7 @@ export function SessionsPanel({
 
         <p className="text-[10px] leading-relaxed text-zinc-600">{t(lang, "sess.note")}</p>
 
-        {/* ── Session forecast — composite verdict 9 yếu tố (0.2.60) ── */}
+        {/* ── Session forecast — composite verdict 9 yeu to (0.2.60) ── */}
         {(() => {
           const valid = stats.filter((s) => s.bullPct != null && s.candles >= 5);
           if (valid.length === 0) return null;
@@ -220,7 +220,7 @@ export function SessionsPanel({
                       </span>
                     )}
                   </div>
-                  {/* thước điểm −100..+100 — vùng giữa là NEUTRAL (±band) */}
+                  {/* thuoc diem −100..+100 — vung between is NEUTRAL (±band) */}
                   <div className="relative mt-1.5 h-2 overflow-hidden rounded-full bg-zinc-800/70">
                     <div
                       className="absolute inset-y-0 bg-zinc-700/60"
@@ -231,14 +231,14 @@ export function SessionsPanel({
                       style={{ left: `${((forecast.score + 100) / 200) * 100}%` }}
                     />
                   </div>
-                  {/* bảng yếu tố — hết hộp đen: từng phiếu + lý do */}
+                  {/* bang yeu to — het hop den: tung phieu + ly do */}
                   <div className="mt-1.5 space-y-0.5">
                     {forecast.factors.map((f) => {
                       const m = fLean(f);
                       return (
                         <div key={f.key} className="flex items-baseline gap-2 text-[10.5px]">
-                          {/* rail hẹp (228px): label + text mỗi phiếu 1 dòng, tràn thì …
-                              + tooltip đầy đủ — hết lỗi chữ tràn dọc bottom rail phải */}
+                          {/* rail hep (228px): label + text each phieu 1 dong, tran then …
+                              + tooltip day du — het error chu tran doc bottom rail must */}
                           <span className="w-[72px] shrink-0 truncate font-medium text-zinc-400" title={t(lang, `sess.fc.f.${f.key}`)}>
                             {t(lang, `sess.fc.f.${f.key}`)}
                           </span>
@@ -260,7 +260,7 @@ export function SessionsPanel({
                 </>
               ) : nxStat?.bullPct != null ? (
                 (() => {
-                  // fallback — quy tắc đơn cũ khi chưa đủ dữ liệu composite
+                  // fallback — quy tac don old when not yet du du lieu composite
                   const bull = nxStat.bullPct!;
                   const call = bull < 40 ? "BEAR" : bull > 60 ? "BULL" : "NEUTRAL";
                   const conf = call === "NEUTRAL" ? Math.abs(50 - bull) : Math.max(bull, 100 - bull);

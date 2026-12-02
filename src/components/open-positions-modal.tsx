@@ -65,7 +65,7 @@ export function OpenPositionsModal({
   if (!open) return null;
   const totalPnl = positions.reduce((s, x) => s + (x.pnlUsd ?? 0), 0);
   if (inline) {
-    // Render inline: cao bằng panel trái, header ghim, list cuộn bên trong
+    // Render inline: high bang panel trai, header ghim, list cuon ben in
     return (
       <div style={{ maxHeight: 620 }} className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#26262c] bg-[#121216] text-[#e9e9ec] shadow-2xl">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#222228] bg-[#121216] px-4 py-3">
@@ -187,7 +187,7 @@ export function OpenPositionsModal({
           ) : (
             positions.map((pos, i) => {
               const isLong = pos.side?.toUpperCase() === "LONG";
-              // isProfit tinh sau roiVal qua pnlTotal
+              // isProfit tinh after roiVal qua pnlTotal
               const sl = pos.slPrice ?? 0;
               const tp = pos.tpPrice ?? 0;
               const entry = pos.entryPrice ?? 0;

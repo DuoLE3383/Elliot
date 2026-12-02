@@ -5,9 +5,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * GET /api/squeeze?symbol=BTCUSDT
- * Radar sức ép đòn bẩy (OI + long/short + taker + funding) — lớp dữ liệu mà
- * Coinglass tổng hợp, lấy thẳng từ Binance Futures (public, không cần key).
- * Dùng để dự báo sớm dump / short-squeeze trước khi giá chạy.
+ * Radar suc ep don bay (OI + long/short + taker + funding) — lop du lieu that
+ * Coinglass tong hop, fetch thang tu Binance Futures (public, not need key).
+ * Dung to du bao som dump / short-squeeze before when gia chay.
  */
 export async function GET(req: NextRequest) {
   const raw = (req.nextUrl.searchParams.get("symbol") ?? "BTCUSDT").toUpperCase();

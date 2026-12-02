@@ -124,8 +124,8 @@ export function papersFrom(
   for (let i = 0; i < klines.length; i++) {
     const k = klines[i];
 
-    // A. PENDING ENTRY (fresh + flip child) — expiry candle: gate ok + giá chạm
-    //    giá khoá → vào lệnh; gate chặn hoặc không chạm → huỷ pending (drop).
+    // A. PENDING ENTRY (fresh + flip child) — expiry candle: gate ok + gia cham
+    //    gia khoa → enter trade; gate block or not cham → huy pending (drop).
     if (pending && !open && k.t >= pending.expiryTime) {
       const touched = k.l <= pending.entryPrice && pending.entryPrice <= k.h;
       if (gateOkAt(pending.side, i - 1) && touched) {

@@ -1,15 +1,15 @@
 "use client";
 
-// ─── Stage — trạm accordion gom nội dung (0.2.85) ────────────────────────────
-// Yêu cầu user: "/stats và /ai vẫn dàn trải quá.. hãy gom lại". Mỗi trạm của
-// pipeline = 1 HÀNG GỌN: dot trạng thái + tên + vài số headline (aside) +
-// chevron; bấm mới mở toàn bộ metrics/charts/notes. Trang mặc định thu gọn →
-// vừa 1-2 màn hình thay vì cuộn dài.
-//  - active: trạm đang suy diễn/xử lý → dot ping + viền trái sáng (khớp node
-//    PipeMap cùng màu — line điện đổ về trạm nào là thấy ngay).
-//  - flashing: vừa được node trỏ tới → phát vòng sáng (chapter-flash).
-//  - note ("Suy diễn: …"): hiện trong phần mở — gộp dòng suy diễn cũ của
-//    Chapter 0.2.84 vào đây, không còn Card lồng Card.
+// ─── Stage — tram accordion gom noi dung (0.2.85) ────────────────────────────
+// Yeu cau user: "/stats and /ai still dan trai too.. hay gom lai". Moi tram of
+// pipeline = 1 HANG GON: dot trang thai + ten + vai so headline (aside) +
+// chevron; bam new open toan bo metrics/charts/notes. Trang mac dinh thu gon →
+// vua 1-2 man hinh thay because cuon dai.
+//  - active: tram in progress suy dien/xu ly → dot ping + vien trai sang (khop node
+//    PipeMap same mau — line dien do ve tram nao is thay ngay).
+//  - flashing: vua is node tro toi → phat vong sang (chapter-flash).
+//  - note ("Suy dien: …"): current in phan open — gop dong suy dien old of
+//    Chapter 0.2.84 enter here, not con Card long Card.
 
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
@@ -60,15 +60,15 @@ export function Stage({
   tone: StageTone;
   icon?: ReactNode;
   title: string;
-  /** dòng suy diễn — hiện trong phần mở */
+  /** dong suy dien — current in phan open */
   note?: string;
-  /** trạm đang xử lý → dot ping + viền sáng */
+  /** tram in progress xu ly → dot ping + vien sang */
   active?: boolean;
   open: boolean;
-  /** vừa được node PipeMap trỏ tới → phát vòng sáng */
+  /** vua is node PipeMap tro toi → phat vong sang */
   flashing?: boolean;
   onToggle: () => void;
-  /** số headline / badge bên phải hàng */
+  /** so headline / badge ben must hang */
   aside?: ReactNode;
   children: ReactNode;
 }) {

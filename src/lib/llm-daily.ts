@@ -1,12 +1,12 @@
 // ─── Daily stats-dive (24h RCA) — SERVER-ONLY module ─────────────────────────
 //
-// Lý do tách khỏi ./llm: llm.ts nằm trong client graph (ai/page.tsx →
-// autotrade.ts → llm.ts). Bất kỳ import nào (kể cả dynamic import) từ llm.ts
-// tới module server-only (engine/db/stats — dùng fs, worker_threads, Prisma)
-// đều khiến Turbopack bundle chúng vào client chunk → build gãy
-// "Can't resolve 'fs'". File này CHỈ được import từ server (engine.ts), nên
-// dynamic import bên trong hàm là an toàn — đồng thời tránh vòng lặp
-// engine → llm-daily → engine khi nạp module.
+// Ly do tach khoi ./llm: llm.ts nam in client graph (ai/page.tsx →
+// autotrade.ts → llm.ts). Bat ky import nao (ke ca dynamic import) tu llm.ts
+// toi module server-only (engine/db/stats — dung fs, worker_threads, Prisma)
+// deu khien Turbopack bundle chung enter client chunk → build gay
+// "Can't resolve 'fs'". File this CHI is import tu server (engine.ts), should
+// dynamic import ben in ham is an toan — dong thoi tranh vong lap
+// engine → llm-daily → engine when nap module.
 //
 // 24h scheduled Root-cause analysis — same path as POST /api/llm/stats-dive.
 // Saves DiveReport with source "stats-dive-daily". Safe to call from engine

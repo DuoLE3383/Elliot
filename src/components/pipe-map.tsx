@@ -17,18 +17,18 @@ export type PipeTone =
   | "zinc";
 
 export interface PipeNodeDef {
-  /** id mục tiêu khi bấm (element id trạm / hành động đặc biệt của trang) */
+  /** id muc tieu when bam (element id tram / hanh dong dac biet of trang) */
   id: string;
   label: string;
   sub?: string;
   tone: PipeTone;
-  /** đang suy diễn/xử lý → node glow + halo + line vào nó xung nhanh */
+  /** in progress suy dien/xu ly → node glow + halo + line enter no xung fast */
   active?: boolean;
-  /** chưa có dữ liệu → mờ đi */
+  /** not yet has du lieu → mo di */
   dim?: boolean;
 }
 
-/** màu hex mỗi tone — SVG cần giá trị thô cho stroke/fill/drop-shadow */
+/** mau hex each tone — SVG need gia tri tho cho stroke/fill/drop-shadow */
 const C: Record<PipeTone, string> = {
   cyan: "#22d3ee",
   sky: "#38bdf8",

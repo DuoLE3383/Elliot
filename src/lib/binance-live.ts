@@ -1,17 +1,17 @@
-// ─── binance-live — đặt lệnh THẬT qua Binance USDT-M (0.2.97) ────────────────
-// LIVE mode = lớp MIRROR của book dry-run B: engine giấy quyết định → module
-// này gửi MARKET order thật + ghi khớp vào bảng LiveBook. Dry-run LUÔN chạy
-// dù live bật hay tắt.
+// ─── binance-live — dat trade THAT qua Binance USDT-M (0.2.97) ────────────────
+// LIVE mode = lop MIRROR of book dry-run B: engine giay quyet dinh → module
+// this gui MARKET order that + write khop enter bang LiveBook. Dry-run LUON chay
+// du live bat hay tat.
 //
-// An toàn:
-//   · KHÔNG có key hợp lệ (binance-keys.json hoặc env) → mọi hàm từ chối.
-//   · LIVE phải được bật bằng action "liveStart" (engine route) sau khi
-//     testBinanceKeys() OK — state sống trong engine.json, restart giữ nguyên.
-//   · Qty: balance × stake% × leverage / price → làm tròn theo stepSize của
-//     symbol (cache exchangeInfo 12h) → sàn lọc minNotional < 5 USDT thì BỎ.
-//   · positionSide one-way (BTCUSDT): LONG = BUY mở/SELL đóng,
-//     SHORT = SELL mở/BUY đóng (reduceOnly khi đóng).
-//   · Timeout 12s, mọi lỗi chỉ log + note vào LiveBook — không bao giờ giết
+// Safe:
+//   · KHONG has key hop le (binance-keys.json or env) → moi ham tu choi.
+//   · LIVE must is bat bang action "liveStart" (engine route) after when
+//     testBinanceKeys() OK — state live in engine.json, restart giu nguyen.
+//   · Qty: balance × stake% × leverage / price → lam tron theo stepSize of
+//     symbol (cache exchangeInfo 12h) → san loc minNotional < 5 USDT then BO.
+//   · positionSide one-way (BTCUSDT): LONG = BUY open/SELL close,
+//     SHORT = SELL open/BUY close (reduceOnly when close).
+//   · Timeout 12s, moi error only log + note enter LiveBook — not bao gio giet
 //     dry-run cycle.
 
 import { db } from "./db";
@@ -24,7 +24,7 @@ const TRADE_HOST = (): string => {
   return /^https?:\/\//.test(raw) ? raw : "https://fapi.binance.com";
 };
 
-// ── exchangeInfo cache — stepSize/tickSize/minNotional mỗi symbol ────────────
+// ── exchangeInfo cache — stepSize/tickSize/minNotional each symbol ────────────
 
 interface SymbolFilter {
   stepSize: number;
@@ -94,7 +94,7 @@ export async function symbolFilter(symbol: string): Promise<SymbolFilter | null>
   return exchCache.map.get(symbol) ?? null;
 }
 
-/** Làm tròn qty xuống bội stepSize (floor) — loại 0. */
+/** Lam tron qty down boi stepSize (floor) — loai 0. */
 export function roundQty(qty: number, step: number): number {
   if (step <= 0) return qty;
   const q = Math.floor(qty / step) * step;
@@ -108,7 +108,7 @@ export interface BinanceBalance {
   note?: string;
 }
 
-/** totalWalletBalance (USDT-M) — vốn book live. */
+/** totalWalletBalance (USDT-M) — von book live. */
 export async function liveBalance(): Promise<BinanceBalance> {
   try {
     const r = await signed("GET", "/fapi/v2/account");
@@ -123,8 +123,8 @@ export async function liveBalance(): Promise<BinanceBalance> {
   }
 }
 
-/** Đặt leverage cho symbol (one-way). Lỗi kệ — market order vẫn chạy với lev
- *  hiện có trên sàn. */
+/** Dat leverage cho symbol (one-way). Error ke — market order still chay voi lev
+ *  current has above san. */
 async function ensureLeverage(symbol: string, leverage: number): Promise<void> {
   try {
     await signed("POST", "/fapi/v1/leverage", { symbol, leverage: String(Math.max(1, Math.min(125, Math.round(leverage)))) });
@@ -141,8 +141,8 @@ export interface MarketOrderResult {
   note?: string;
 }
 
-/** MARKET order + đọc avgPrice khớp thực tế (place rồi GET order — MARKET
- *  khớp gần ngay nên avgPrice có sẵn trong status FILLED/NEW). */
+/** MARKET order + read avgPrice khop thuc te (place roi GET order — MARKET
+ *  khop gan ngay should avgPrice has san in status FILLED/NEW). */
 export async function marketOrder(symbol: string, side: "BUY" | "SELL", qty: number, opts?: { reduceOnly?: boolean }): Promise<MarketOrderResult> {
   try {
     const params: Record<string, string> = {
@@ -161,7 +161,7 @@ export async function marketOrder(symbol: string, side: "BUY" | "SELL", qty: num
     let avg = Number(b.avgPrice ?? 0);
     let exec = Number(b.executedQty ?? 0);
     if (!avg || avg <= 0) {
-      // MARKET RESULT trả avgPrice=0 ở một số trường hợp — GET lại
+      // MARKET RESULT tra avgPrice=0 o mot so truong hop — GET lai
       const g = await signed("GET", "/fapi/v1/order", { symbol, orderId: String(b.orderId) });
       const gb = g.body as { avgPrice?: string; executedQty?: string } | null;
       if (gb?.avgPrice) avg = Number(gb.avgPrice);
@@ -179,16 +179,16 @@ export interface LiveMirrorResult {
   liveId?: string;
 }
 
-/** Mirror một lệnh MỞ của book giấy → MARKET thật + dòng LiveBook.
+/** Mirror mot trade MO of book giay → MARKET that + dong LiveBook.
  *  notional = balance × stakePct% × leverage; qty floor theo stepSize;
- *  minNotional không đạt → bỏ lệnh (ghi note). */
+ *  minNotional not reach → skip trade (write note). */
 export async function liveOpen(symbol: string, side: "LONG" | "SHORT", dryRunTradeId: string, leverage: number, stakePct: number, note?: string): Promise<LiveMirrorResult> {
   try {
     const bal = await liveBalance();
     if (!bal.ok || !bal.balance || bal.balance <= 0) {
       return { ok: false, note: `live open skipped: ${bal.note ?? "could not read balance"}` };
     }
-    // giá tham chiếu: nến 1m gần nhất (đủ chính xác cho qty)
+    // gia tham chieu: klines 1m gan most (du chinh xac cho qty)
     const kl = await fetchKlinesDirect(symbol, "1m", 2);
     const price = kl.length ? kl[kl.length - 1].c : 0;
     if (!(price > 0)) return { ok: false, note: "live open skipped: could not read price" };
@@ -225,8 +225,8 @@ export async function liveOpen(symbol: string, side: "LONG" | "SHORT", dryRunTra
   }
 }
 
-/** Mirror một lệnh ĐÓNG của book giấy → MARKET reduceOnly ngược chiều.
- *  dryRunTradeId khớp dòng LiveBook đang mở của cùng symbol. */
+/** Mirror mot trade DONG of book giay → MARKET reduceOnly nguoc chieu.
+ *  dryRunTradeId khop dong LiveBook in progress open of same symbol. */
 export async function liveClose(symbol: string, side: "LONG" | "SHORT", dryRunTradeId: string, exitKind: string): Promise<LiveMirrorResult> {
   try {
     const open = await db.liveBook.findFirst({ where: { status: "open", symbol, dryRunTradeId }, orderBy: { entryTime: "desc" } });
@@ -240,7 +240,7 @@ export async function liveClose(symbol: string, side: "LONG" | "SHORT", dryRunTr
     const fill = ord.avgPrice ?? open.entryPrice;
     const raw = side === "LONG" ? (fill - open.entryPrice) / open.entryPrice : (open.entryPrice - fill) / open.entryPrice;
     const movePct = Math.round(raw * 100 * 100) / 100;
-    const roePct = Math.round(movePct * open.leverage * 100) / 100; // ROI = move × lev (phí 2 chân ghi note)
+    const roePct = Math.round(movePct * open.leverage * 100) / 100; // ROI = move × lev (phi 2 chan write note)
     await db.liveBook.update({
       where: { id: open.id },
       data: {
@@ -262,7 +262,7 @@ export async function liveClose(symbol: string, side: "LONG" | "SHORT", dryRunTr
   }
 }
 
-/** LIVE đang có vị thế sàn nào không — dùng để cảnh báo khi turn-off còn lệnh. */
+/** LIVE in progress has vi the san nao not — dung to canh bao when turn-off con trade. */
 export async function liveOpenCount(): Promise<number> {
   try {
     return await db.liveBook.count({ where: { status: "open" } });
@@ -271,13 +271,13 @@ export async function liveOpenCount(): Promise<number> {
   }
 }
 
-// ─── Đọc trạng thái từ Binance Futures (CHỈ ĐỌC) ─────────────────────────────
-// Mọi số PnL/ROI live lấy từ sàn: REALIZED_PNL + COMMISSION + FUNDING_FEE + Δunrealized.
-// TRANSFER (nạp/rút) đọc riêng để không bị tính thành lãi.
+// ─── Doc trang thai tu Binance Futures (CHI DOC) ─────────────────────────────
+// Moi so PnL/ROI live fetch tu san: REALIZED_PNL + COMMISSION + FUNDING_FEE + Δunrealized.
+// TRANSFER (nap/rut) read rieng to not is compute thanh lai.
 
 export interface LiveAccount {
   ok: boolean;
-  walletBalance: number | null; // totalWalletBalance: tiền ký quỹ
+  walletBalance: number | null; // totalWalletBalance: tien ky quy
   marginBalance: number | null; // totalMarginBalance: wallet + unrealized
   unrealizedPnl: number | null; // totalUnrealizedProfit
   note?: string;
@@ -307,12 +307,12 @@ export interface LiveIncome {
   commission: number;
   funding: number;
   transfer: number;
-  fills: number; // số fill có realized ≠ 0
-  wins: number;  // số fill có realized > 0
+  fills: number; // so fill has realized = 0
+  wins: number;  // so fill has realized > 0
   note?: string;
 }
 
-/** Lật toàn bộ income của một incomeType từ mốc sinceMs. Trang 1000 dòng; con trỏ = time cuối + 1. */
+/** Lat toan bo income of mot incomeType tu moc sinceMs. Trang 1000 dong; con tro = time cuoi + 1. */
 async function pageIncome(incomeType: string, sinceMs: number): Promise<Array<{ income: string; time: number }>> {
   const out: Array<{ income: string; time: number }> = [];
   let cursor = sinceMs;
@@ -351,8 +351,8 @@ export async function liveIncomeSince(sinceMs: number): Promise<LiveIncome> {
   }
 }
 
-// ─── Mốc START live (một chỗ duy nhất tạo mốc) ──────────────────────────────
-// Gọi sau khi liveStart thành công, và từ POST /api/capital {action:"reset-live"}.
+// ─── Moc START live (mot cho duy most tao moc) ──────────────────────────────
+// Goi after when liveStart thanh cong, and tu POST /api/capital {action:"reset-live"}.
 export async function resetLiveBaseline(): Promise<{ ok: boolean; startWallet: number | null; note?: string }> {
   const acc = await liveAccount();
   if (!acc.ok || acc.walletBalance == null) {

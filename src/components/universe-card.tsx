@@ -1,12 +1,12 @@
 "use client";
 
-// ─── UniverseCard (0.2.97) — universe 8h nằm ở WATCHLIST (dashboard) ─────────
-// "universe không phải nằm trong auto mà nằm ở watch list mới đúng": bảng xếp
-// hạng ATR + trending (scan 8h của engine) dời từ AutoPanel sang đây — người
-// dùng duyệt pair được đề xuất rồi tự BỎ VÀO watchlist (không còn tự nhồi
-// top-30 vào watchlist như 0.2.9x cũ).
-// Nguồn: GET /api/engine → snapshot.universe (rows vẫn tính server-side 8h);
-// poll 5 phút là đủ — bảng chỉ đổi mỗi 8h.
+// ─── UniverseCard (0.2.97) — universe 8h nam o WATCHLIST (dashboard) ─────────
+// "universe not must nam in auto that nam o watch list new correct": bang xep
+// hang ATR + trending (scan 8h of engine) doi tu AutoPanel sang here — nguoi
+// dung duyet pair is de xuat roi tu BO VAO watchlist (not con tu nhoi
+// top-30 enter watchlist nhu 0.2.9x old).
+// Nguon: GET /api/engine → snapshot.universe (rows still compute server-side 8h);
+// poll 5 phut is du — bang only change each 8h.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,9 +16,9 @@ import { Plus, ScanLine } from "lucide-react";
 
 interface Props {
   lang: Lang;
-  /** các pair đã có trong watchlist (defaults + custom) — nút thêm ẩn đi */
+  /** cac pair already has in watchlist (defaults + custom) — nut them an di */
   existing: string[];
-  /** thêm pair vào watchlist (page tự validate + set symbol) */
+  /** them pair enter watchlist (page tu validate + set symbol) */
   onAddSymbol: (sym: string) => void;
 }
 
@@ -42,14 +42,14 @@ export function UniverseCard({ lang, existing, onAddSymbol }: Props) {
       setRows(j.universe?.rows ?? []);
       setAt(j.universe?.at ?? null);
     } catch {
-      /* giữ cũ */
+      /* giu old */
     }
   }, []);
 
   useEffect(() => {
     aliveRef.current = true;
-    // bọc load trong hàm nội bộ của effect (giống auto-panel) — gọi lần đầu
-    // ngay khi mount, rồi lặp 5 phút
+    // boc load in ham noi bo of effect (giong auto-panel) — goi lan dau
+    // ngay when mount, roi lap 5 phut
     const poll = async (): Promise<void> => {
       await load();
     };

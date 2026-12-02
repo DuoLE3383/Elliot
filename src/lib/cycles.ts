@@ -1,8 +1,8 @@
-// ─── Calendar-cycle statistics over DAILY candles — the "chu kỳ" forecast ────
+// ─── Calendar-cycle statistics over DAILY candles — the "chu ky" forecast ────
 //
-// Answers the user's ask: dự đoán chiều (tăng/giảm) VÀ volume (tăng/giảm)
-// theo thứ / ngày / tháng / quý — "có chu kỳ thứ 3, cuối tuần, cuối tháng,
-// đầu tháng, kết quý…".
+// Answers the user's ask: du doan chieu (increase/decrease) VA volume (increase/decrease)
+// theo thu / ngay / thang / quy — "has chu ky thu 3, cuoi tuan, cuoi thang,
+// dau thang, ket quy…".
 //
 // Data: BTCUSDT 1d klines (~1000 ≈ 2.7 years → ~140 samples per weekday,
 // ~30 per month-end window) — enough for meaningful frequencies, unlike the

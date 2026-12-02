@@ -41,7 +41,7 @@ export async function liquidShortGate(symbol: string, universe: string[], interv
     if (breadth === null) {
       return { ...base, ok: true, reason: "fail-open: breadth unavailable", trigger: "none", range: null, breadth: null, regime: "unknown", suggestedStopPct: null, failOpen: true };
     }
-    // Breadth intraday + BTC trend — chặn SHORT 1h/4h khi thị trường đang tăng, dù breadth 1d còn thấp
+    // Breadth intraday + BTC trend — block SHORT 1h/4h when thi truong in progress increase, du breadth 1d con low
     const breadthTf = interval !== "1d" ? (await breadthPctForTf(universe, interval).catch(() => null))?.pct ?? null : null;
     let btcUp = false;
     try {
@@ -65,7 +65,7 @@ export async function liquidShortGate(symbol: string, universe: string[], interv
 
 export function liquidXorDecision(wyOk: boolean, liqOk: boolean, side: "LONG" | "SHORT", wyFailOpen = false, liqFailOpen = false): { approve: boolean; reason: string } {
   // FAIL-OPEN = khong co signal that, khong duoc tinh la pass cho XOR.
-  // Wyckoff/Liquid tra ok:true + failOpen:true khi thieu nen / loi doc data.
+  // Wyckoff/Liquid tra ok:true + failOpen:true when thieu nen / loi doc data.
   // Neu tinh fail-open la pass thi XOR se thay both-pass gia -> chan oan lenh dung.
   const wy = wyOk && !wyFailOpen;
   const liq = liqOk && !liqFailOpen;

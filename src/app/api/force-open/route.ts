@@ -1,8 +1,8 @@
 import { fetchBinance } from "@/lib/bfetch";
-// ─── /api/force-open — Force Start từ BEST ────────────────────────────────
-// Bypass DQF/Wyckoff/combo. Mở ngay ở giá live, thoát vẫn theo Elliot/A.
-// THEO ĐÚNG ENGINE B: stake = clampStake(riskPct HERCULES 10%), lev = dynLeverage(score, minScore, ATR)
-// KHÔNG 100%, KHÔNG 2% (ZEUS), KHÔNG hardcode 10.
+// ─── /api/force-open — Force Start tu BEST ────────────────────────────────
+// Bypass DQF/Wyckoff/combo. Mo ngay o gia live, thoat still theo Elliot/A.
+// THEO DUNG ENGINE B: stake = clampStake(riskPct HERCULES 10%), lev = dynLeverage(score, minScore, ATR)
+// KHONG 100%, KHONG 2% (ZEUS), KHONG hardcode 10.
 import { NextRequest, NextResponse } from "next/server";
 import { POST as autotradePOST } from "../autotrade/route";
 import { agentPresetOf } from "@/lib/agent-presets";
@@ -58,14 +58,14 @@ export async function POST(req: NextRequest) {
   const atrPct = dyn?.atrPct ?? Number(body.slPct ?? 1.0);
   const score = Number(body.score ?? 0);
 
-  // Leverage: đúng công thức engine B 0.3.4 — score vừa đủ gate -> 5x, +15 -> 20x, ATR to -> hạ lev
+  // Leverage: correct cong thuc engine B 0.3.4 — score vua du gate -> 5x, +15 -> 20x, ATR to -> ha lev
   const tradeLev = dynLeverage(score, preset.minScore, atrPct);
-  // Stake: Force = ép mở nên lấy full riskPct (không lấy tierMin), rồi clamp như engine
-  // Ưu tiên Risk slider UI gửi lên, không có thì fallback về preset HERCULES
+  // Stake: Force = ep open should fetch full riskPct (not fetch tierMin), roi clamp nhu engine
+  // Uu tien Risk slider UI gui up, not has then fallback ve preset HERCULES
   const uiRisk = Number(body.riskPct ?? body.stakePct ?? NaN);
   const stakeUsed = clampStake(isFinite(uiRisk) && uiRisk > 0 ? uiRisk : preset.riskPct);
 
-  // SL/TP: ưu tiên row BEST gửi lên, không thì dyn ATR, rồi floor 5m như engine: max(1.5x ATR, 0.8%)
+  // SL/TP: uu tien row BEST gui up, not then dyn ATR, roi floor 5m nhu engine: max(1.5x ATR, 0.8%)
   let slPct = Number(body.slPct ?? dyn?.slPct ?? 1.0);
   let tpPct = Number(body.tpPct ?? dyn?.tpPct ?? slPct * 1.5);
   if (interval === "5m") {

@@ -1,69 +1,69 @@
-// ─── trade-mgmt — quản lý thoát lệnh sau khi vào (0.3.2) ─────────────────────
-// Trả lời phản hồi thật của user: "các lệnh bị chốt sớm và SL non… tăng RR thì
-// không bắt được lệnh nữa". Ba cơ chế, tất cả PURE (không IO, test được độc lập):
+// ─── trade-mgmt — quan ly thoat trade after when enter (0.3.2) ─────────────────────
+// Tra loi phan hoi that of user: "cac trade is chot som and SL non… increase RR then
+// not bat is trade nua". Ba co che, all PURE (not IO, test is doc lap):
 //
-//   1. SL CONFIRM — SL không còn đóng ngay lần chạm đầu tiên: giá phải vượt SL
-//      trong ≥ slConfirmTicks lần đo liên tiếp (watcher 20s/lần) HOẶC vượt sâu
-//      ≥ SL_DEEP_FRAC × slPct thì mới chốt. Wick quét SL rồi quay đầu → lệnh sống
-//      ("SL non" hết). Liquidation vẫn tức thời như cũ.
+//   1. SL CONFIRM — SL not con close ngay lan cham dau tien: gia must exceed SL
+//      in ≥ slConfirmTicks lan do lien tiep (watcher 20s/lan) HOAC exceed sau
+//      ≥ SL_DEEP_FRAC × slPct then new chot. Wick quet SL roi quay dau → trade live
+//      ("SL non" het). Liquidation still tuc thoi nhu old.
 //
-//   2. TP1 PARTIAL → RUNNER — chạm TP lần đầu KHÔNG đóng toàn bộ: chốt phần
-//      share (mặc định 50%), phần còn lại thành runner với:
-//        • SL dời về HOÀ VÃN (breakeven, trailPct = 0) — rủi ro = 0,
-//        • TP mở rộng tpPct × runnerTpMult (mặc định ×2 → RR thật 1:2.8+),
-//        • trail khoá lợi nhuận: mỗi lần giá chạy thuận hơn, khoá
-//          move × runnerTrailLock (mặc định khoá 50% quãng đi), chỉ tăng dần.
-//      → "chốt sớm" hết vì một nửa vẫn chạy tiếp; muốn RR cao không cần siết
-//      cổng vào lệnh — runner chạy ra RR. Banked ROI nằm trên lệnh (p1Pct/
-//      p1Share) và hợp nhất lúc đóng (combineClosePnl) — một lệnh vẫn một dòng
-//      book, chuỗi vốn capitalBefore/After không phá vỡ.
+//   2. TP1 PARTIAL → RUNNER — cham TP lan dau KHONG close toan bo: chot phan
+//      share (mac dinh 50%), phan con lai thanh runner voi:
+//        • SL doi ve HOA VAN (breakeven, trailPct = 0) — rui ro = 0,
+//        • TP open rong tpPct × runnerTpMult (mac dinh ×2 → RR that 1:2.8+),
+//        • trail khoa loi nhuan: each lan gia chay thuan hon, khoa
+//          move × runnerTrailLock (mac dinh khoa 50% quang di), only increase dan.
+//      → "chot som" het because mot nua still chay tiep; muon RR high not need siet
+//      cong enter trade — runner chay exit RR. Banked ROI nam above trade (p1Pct/
+//      p1Share) and hop most luc close (combineClosePnl) — mot trade still mot dong
+//      book, chuoi von capitalBefore/After not pha vo.
 //
-//   3. COMBINE CLOSE — đóng giữa runner phase: ROI tổng = p1Share × p1Pct +
-//      (1−p1Share) × phần còn lại. DCA đã xong trước TP1 thì stakePct giữ
-//      nguyên trong runner phase (engine không DCA sau TP1) nên delta vốn tính
-//      trực tiếp trên stakePct như cũ.
+//   3. COMBINE CLOSE — close between runner phase: ROI tong = p1Share × p1Pct +
+//      (1−p1Share) × phan con lai. DCA already xong before TP1 then stakePct giu
+//      nguyen in runner phase (engine not DCA after TP1) should delta von compute
+//      truc tiep above stakePct nhu old.
 //
-// Engine (engine.ts) là nơi duy nhất gọi DB/fetch — module này không import gì
-// ngoài chuẩn, giữ thuần để `npx tsx scripts/test-trade-mgmt.ts` chạy nổi.
+// Engine (engine.ts) is noi duy most goi DB/fetch — module this not import gi
+// outside chuan, giu thuan to `npx tsx scripts/test-trade-mgmt.ts` chay noi.
 
-/** exitKind mới của runner đóng bởi trail/BE — thêm vào whitelist route +
- *  DIGEST_KIND + hist kinds (đã làm ở autotrade.ts / route.ts / stats.ts). */
+/** exitKind new of runner close boi trail/BE — them enter whitelist route +
+ *  DIGEST_KIND + hist kinds (already lam o autotrade.ts / route.ts / stats.ts). */
 export const TRAIL_KIND = "trail";
 
-/** Chạm SL phải vượt sâu ≥ 15% bề rộng stop mới đóng NGAY không chờ confirm. */
+/** Cham SL must exceed sau ≥ 15% be rong stop new close NGAY not cho confirm. */
 export const SL_DEEP_FRAC = 0.15;
 
-/** Trail ROI (B) — arm: đỉnh ROI vượt mức này (%) mới bắt đầu dời trail. */
+/** Trail ROI (B) — arm: dinh ROI exceed muc this (%) new bat dau doi trail. */
 export const TRAIL_ROI_ARM = 4;
-/** Trail ROI (B) — đuổi theo: stop bám đỉnh, nhường lại đúng số % ROI này
- *  (spec user 0.3.40: "ROI > 3% dời trail tới 2% rồi đuổi theo ROI"). */
+/** Trail ROI (B) — duoi theo: stop bam dinh, nhuong lai correct so % ROI this
+ *  (spec user 0.3.40: "ROI > 3% doi trail toi 2% roi duoi theo ROI"). */
 export const TRAIL_ROI_GIVEBACK = 5;
-/** Trail ROI duy nhất — sau TP1 nhường 2% ROI để chạy, trước TP1 nhường 1%. */
+/** Trail ROI duy most — after TP1 nhuong 2% ROI to chay, before TP1 nhuong 1%. */
 export const TRAIL_ROI_GIVEBACK_AFTER_TP1 = 6;
 
-// ─── 1 · SL confirm — wick một nhịp không còn quét sạch stop ─────────────────
+// ─── 1 · SL confirm — wick mot nhip not con quet sach stop ─────────────────
 
 export interface SlPending {
   id: string;
   since: number;
-  /** giá lần đo đầu tiên thấy vượt SL — chỉ để log */
+  /** gia lan do dau tien thay exceed SL — only to log */
   price: number;
 }
 
 export interface SlConfirmStep {
-  /** true = đủ bằng chứng chạm THẬT (giữ liên tục hoặc vượt sâu) → đóng */
+  /** true = du bang chung cham THAT (giu lien tuc or exceed sau) → close */
   close: boolean;
-  /** state mới cần lưu (null = xoá) */
+  /** state new need luu (null = xoa) */
   next: SlPending | null;
 }
 
 /**
- * Một bước máy trạng thái confirm SL — gọi mỗi nhịp watcher (mặc định 20s).
- *  • crossNow = giá ĐANG nằm ngoài SL phía bất lợi.
- *  • deepBreach = vượt sâu hơn SL_DEEP_FRAC × slPct — lỗ thật, không chờ.
- *  • confirmTicks ≤ 0 → tắt confirm: hành vi cũ, chạm là đóng ngay.
- *  • pending của LỆNH KHÁC (đổi vị thế) → đếm lại từ đầu.
- * Wick 1 nhịp (crossNow rồi hết) → next=null, không đóng — đúng mục tiêu.
+ * Mot buoc may trang thai confirm SL — goi each nhip watcher (mac dinh 20s).
+ *  • crossNow = gia DANG nam outside SL phia bat loi.
+ *  • deepBreach = exceed sau hon SL_DEEP_FRAC × slPct — lo that, not cho.
+ *  • confirmTicks ≤ 0 → tat confirm: hanh vi old, cham is close ngay.
+ *  • pending of LENH KHAC (change vi the) → dem lai tu dau.
+ * Wick 1 nhip (crossNow roi het) → next=null, not close — correct muc tieu.
  */
 export function slConfirmStep(
   pending: SlPending | null,
@@ -77,29 +77,29 @@ export function slConfirmStep(
   if (!crossNow) return { close: false, next: null };
   if (deepBreach) return { close: true, next: null };
   if (confirmTicks <= 0) return { close: true, next: null };
-  if (confirmTicks === 1) return { close: true, next: null }; // 1 nhịp = chạm là đóng (hành vi cũ)
+  if (confirmTicks === 1) return { close: true, next: null }; // 1 nhip = cham is close (hanh vi old)
   const fresh: SlPending = { id: tradeId, since: now, price: 0 };
   const p = pending && pending.id === tradeId ? pending : fresh;
-  // confirmTicks = số lần đo LIÊN TIẾP thấy vượt (lần đầu ghi pending là lần 1):
-  // lần thứ N xảy ra khi elapsed ≥ (N−1)×tickMs — N=2 → lần đo thứ 2 (20s sau) đóng
+  // confirmTicks = so lan do LIEN TIEP thay exceed (lan dau write pending is lan 1):
+  // lan thu N xay exit when elapsed ≥ (N−1)×tickMs — N=2 → lan do thu 2 (20s after) close
   if (now - p.since >= (confirmTicks - 1) * tickMs) return { close: true, next: null };
   return { close: false, next: p };
 }
 
 // ─── 2 · Runner — BE/trail hit, ratchet lock profit, TP2 ────────────────────────
 
-/** Phía thuận hiện tại của lệnh, % GIÁ (không nhân đòn bẩy). */
+/** Phia thuan current of trade, % GIA (not nhan don bay). */
 export function movePct1x(side: string, entry: number, price: number): number {
   if (!entry || !price) return 0;
   return side === "SHORT" ? ((entry - price) / entry) * 100 : ((price - entry) / entry) * 100;
 }
 
 /**
- * Trail/BE stop hit — dùng trong runner phase (SAU TP1): stop không còn là
- * slPct dưới entry mà là mức KHOÁ LỜI trên entry (trailPct ≥ 0):
- *   LONG : hit khi price ≤ entry × (1 + trailPct/100)
- *   SHORT: hit khi price ≥ entry × (1 − trailPct/100)
- * trailPct = 0 chính là breakeven. Đóng với exitKind "trail".
+ * Trail/BE stop hit — dung in runner phase (SAU TP1): stop not con is
+ * slPct below entry that is muc KHOA LOI above entry (trailPct ≥ 0):
+ *   LONG : hit when price ≤ entry × (1 + trailPct/100)
+ *   SHORT: hit when price ≥ entry × (1 − trailPct/100)
+ * trailPct = 0 chinh is breakeven. Dong voi exitKind "trail".
  */
 export function trailHit(side: string, price: number, entry: number, trailPct: number): boolean {
   if (!entry || !price) return false;
@@ -108,9 +108,9 @@ export function trailHit(side: string, price: number, entry: number, trailPct: n
 }
 
 /**
- * Ratchet lock profit — CHỈ TĂNG: candidate = quãng đi thuận lần này × lock
- * (mặc định khoá 50% excursion). Giá tụt → giữ nguyên mức đã khoá. Round 3 số
- * lẻ (0.001% giá ≈ đủ mịn cho mọi cặp).
+ * Ratchet lock profit — CHI TANG: candidate = quang di thuan lan this × lock
+ * (mac dinh khoa 50% excursion). Gia tut → giu nguyen muc already khoa. Round 3 so
+ * le (0.001% gia ≈ du min cho moi cap).
  */
 export function trailRatchet(cur: number, move1x: number, lock: number): number {
   const candidate = Math.max(0, move1x) * Math.min(1, Math.max(0, lock));
@@ -130,26 +130,26 @@ export function runnerTrailFloor(p1Net: number, share: number, leverage: number,
   return Math.round(Math.max(0, need) * 1000) / 1000;
 }
 
-/** TP2 — TP mở rộng của runner (price move %): tpPct × runnerTpMult, min = tp1. */
+/** TP2 — TP open rong of runner (price move %): tpPct × runnerTpMult, min = tp1. */
 export function runnerTp2(tpPct: number, tpMult: number): number {
   return Math.round(Math.max(tpPct, tpPct * Math.max(1, tpMult)) * 1000) / 1000;
 }
 
 export interface Tp1Plan {
-  /** phần CHỐT tại TP1, 0..1 (runnerSharePct/100) */
+  /** phan CHOT tai TP1, 0..1 (runnerSharePct/100) */
   share: number;
-  /** ROI% banked lúc TP1 (= tpPct × leverage) */
+  /** ROI% banked luc TP1 (= tpPct × leverage) */
   p1Pct: number;
-  /** TP mở rộng của runner (price move %) */
+  /** TP open rong of runner (price move %) */
   tp2Pct: number;
 }
 
 /**
- * Quyết định TP1 có chuyển runner không:
- *  • runnerOn bật + share hợp lệ (0 < share < 1)
- *  • KHÔNG chạy khi đã DCA (dcaCount > 0): avg đã dời, stake đã nhân đôi —
- *    ưu tiên chốt toàn bộ như cũ, không phức tạp thêm.
- * p1Pct tính từ mức TP HIỆN TẠI của lệnh (slTpHit đã xác nhận chạm).
+ * Quyet dinh TP1 has chuyen runner not:
+ *  • runnerOn bat + share hop le (0 < share < 1)
+ *  • KHONG chay when already DCA (dcaCount > 0): avg already doi, stake already nhan doi —
+ *    uu tien chot toan bo nhu old, not phuc tap them.
+ * p1Pct compute tu muc TP HIEN TAI of trade (slTpHit already xac nhan cham).
  */
 export function tp1Plan(cfg: { runnerOn: boolean; runnerSharePct: number; runnerTpMult: number }, tpPct: number, leverage: number, dcaCount: number): Tp1Plan | null {
   if (!cfg.runnerOn || dcaCount > 0) return null;
@@ -158,12 +158,12 @@ export function tp1Plan(cfg: { runnerOn: boolean; runnerSharePct: number; runner
   return { share, p1Pct: Math.round(tpPct * leverage * 100) / 100, tp2Pct: runnerTp2(tpPct, cfg.runnerTpMult) };
 }
 
-// ─── 3 · Combine close — hợp nhất phần đã bank với phần runner khi đóng ──────
+// ─── 3 · Combine close — hop most phan already bank voi phan runner when close ──────
 
 /**
- * ROI tổng của lệnh có TP1 partial:
+ * ROI tong of trade has TP1 partial:
  *   total = share × p1Pct + (1 − share) × remPnl
- * share/p1Pct null → trả nguyên remPnl (lệnh thường). Round 2 số lẻ.
+ * share/p1Pct null → tra nguyen remPnl (trade thuong). Round 2 so le.
  */
 export function combineClosePnl(p1Pct: number | null | undefined, p1Share: number | null | undefined, remPnl: number): number {
   if (p1Pct == null || p1Share == null || p1Share <= 0) return Math.round(remPnl * 100) / 100;

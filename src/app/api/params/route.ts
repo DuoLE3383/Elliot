@@ -1,7 +1,7 @@
-// ─── /api/params — đọc + đặt override tham số runtime (server-only) ──────────
-// GET  → catalog các nhóm tham số (giá trị hiệu lực + override + meta cho UI)
-// POST { key, value } → đặt override; { key, value: null } → trả về mặc định.
-// Mọi thay đổi đều hydrateParams() ngay nên engine có hiệu lực từ tick kế tiếp.
+// ─── /api/params — read + dat override tham so runtime (server-only) ──────────
+// GET  → catalog cac nhom tham so (gia tri hieu luc + override + meta cho UI)
+// POST { key, value } → dat override; { key, value: null } → tra ve mac dinh.
+// Moi thay change deu hydrateParams() ngay should engine has hieu luc tu tick ke tiep.
 
 import { NextResponse } from "next/server";
 import { getOverrides, paramCatalog, setOverride } from "@/lib/params-store";
@@ -22,8 +22,8 @@ export async function POST(req: Request) {
     const body = (await req.json().catch(() => null)) as { key?: unknown; value?: unknown } | null;
     const key = typeof body?.key === "string" ? body.key : null;
     if (!key) return NextResponse.json({ ok: false, error: "Missing key" }, { status: 400 });
-    // value: null = reset về mặc định; còn lại number | boolean | string
-    // (string do setOverride tự validate pattern/maxLen — route chỉ đưa qua).
+    // value: null = reset ve mac dinh; con lai number | boolean | string
+    // (string do setOverride tu validate pattern/maxLen — route only dua qua).
     const raw = body?.value;
     const value =
       raw === null || raw === undefined

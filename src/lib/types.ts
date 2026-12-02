@@ -87,12 +87,12 @@ export interface EngineSettings {
   utOn: boolean;
 }
 
-// Gate defaults OFF — entries were getting stuck "bị chặn" for whole sessions.
+// Gate defaults OFF — entries were getting stuck "is block" for whole sessions.
 // Users who want the trend filter re-enable it (dock switch or settings).
-// 0.3.55 — A/B 3 cửa sổ thời gian (T0/T-60d/T-120d, 12 pair 1h, nến thật):
-// trail 2·10 flip-churn 66% exit → WR 37%, âm trong chop. 3·14 giảm flip −63%,
-// WR 51% (T0) / 46–51% (các cửa sổ) — điểm cân bằng duy nhất dương ở 2/3 cửa
-// sổ. 4·14 bỏ vì overfit: nhất T0 (+35%) nhưng −42%…−50% ở T-60d/T-120d.
+// 0.3.55 — A/B 3 cua so thoi gian (T0/T-60d/T-120d, 12 pair 1h, klines that):
+// trail 2·10 flip-churn 66% exit → WR 37%, am in chop. 3·14 decrease flip −63%,
+// WR 51% (T0) / 46–51% (cac cua so) — diem can bang duy most duong o 2/3 cua
+// so. 4·14 skip because overfit: most T0 (+35%) but −42%…−50% o T-60d/T-120d.
 export const DEFAULT_SETTINGS: EngineSettings = {
   slPct: 6,
   tpPct: 3.2,
@@ -115,7 +115,7 @@ export const PRESET_WIDE: EngineSettings = {
   utOn: true,
 };
 
-/** "Đặt theo Pine gốc" — the original UT Bot Alerts strategy exits. */
+/** "Dat theo Pine goc" — the original UT Bot Alerts strategy exits. */
 export const PRESET_PINE: EngineSettings = {
   slPct: 1.5,
   tpPct: 3,
@@ -127,7 +127,7 @@ export const PRESET_PINE: EngineSettings = {
   utOn: true,
 };
 
-// ─── Đề xuất chiến lược (strategy presets) ──────────────────────────────────
+// ─── De xuat chien luoc (strategy presets) ──────────────────────────────────
 // Presets never touch leverage — the user controls that separately.
 
 export const PRESET_SAFE: Omit<EngineSettings, "leverage"> = {
@@ -254,11 +254,11 @@ export type Interval = (typeof INTERVALS)[number];
 
 export const KLINE_LIMIT = 500;
 
-/** 0.2.52 — cửa book nến RIÊNG của thẻ Journal trên /stats (/api/journal).
- *  Tách khỏi KLINE_LIMIT (500) để thẻ journal phản ánh regime gần đây hơn mà
- *  KHÔNG đụng vào scan/train/view của engine (EMA89/SMA/Donchian cần nến
- *  warmup — hạ KLINE_LIMIT sẽ làm model kém đi). Đổi nhãn i18n
- *  "stats.j.trades" khi đổi số này. */
+/** 0.2.52 — cua book klines RIENG of the Journal above /stats (/api/journal).
+ *  Tach khoi KLINE_LIMIT (500) to the journal phan anh regime gan here hon that
+ *  KHONG dung enter scan/train/view of engine (EMA89/SMA/Donchian need klines
+ *  warmup — ha KLINE_LIMIT will lam model kem di). Doi nhan i18n
+ *  "stats.j.trades" when change so this. */
 export const JOURNAL_KLINES = 200;
 
 /** watchlist = 11 staples + top-30 universe scan + user customs → 60 cap */

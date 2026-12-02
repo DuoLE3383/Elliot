@@ -21,7 +21,7 @@ const HOSTS = [
   "https://fapi2.binance.com",
 ];
 
-/** Last-resort hosts for KLINES ONLY (03/11 — train button "chết im": the VPS
+/** Last-resort hosts for KLINES ONLY (03/11 — train button "dead im": the VPS
  * route to fapi*.binance.com got cut/geo-blocked, every combo failed silently).
  * Spot serves the SAME kline row layout (index 9 = taker-buy base volume), so
  * the chart math is unchanged; only 1000-contract pairs are price-scaled
@@ -252,8 +252,8 @@ export async function fetchBoard24h(): Promise<Map<string, TickerRow>> {
   throw new Error(`binance_unreachable: ${lastErr ?? "fetch failed"}`);
 }
 
-/** 24h ticker cho MỘT symbol (failover host) — luồng live /api/stream dùng để
- *  đính kèm % đổi + H/L + vol tươi vào mỗi flush thay vì chờ board 30s. */
+/** 24h ticker cho MOT symbol (failover host) — luong live /api/stream dung to
+ *  dinh kem % change + H/L + vol tuoi enter each flush thay because cho board 30s. */
 export async function fetchTicker24Direct(symbol: string): Promise<TickerRow | null> {
   const sym = symbol.toUpperCase();
   if (!/^[A-Z0-9]{5,20}$/.test(sym)) return null;
@@ -280,7 +280,7 @@ export async function fetchTicker24Direct(symbol: string): Promise<TickerRow | n
         quoteVolume: Number(r.quoteVolume) || 0,
       };
     } catch {
-      // host chết → thử host kế
+      // host dead → thu host ke
     }
   }
   const bybitTicker = await fetchBybitTicker(sym);

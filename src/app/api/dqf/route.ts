@@ -1,8 +1,8 @@
-// ─── /api/dqf — Sàn chất lượng động (0.3.2) ──────────────────────────────────
-// GET  → file dqf-state.json (state + hist + công tắc) — KHÔNG đụng DB
-//        (bài học vụ integrity_check: poll không được quét DB).
-// POST { on: boolean } → bật/tắt DQF (giữ nguyên state + hist để xem lại);
-//        engine đọc lại ở chu kỳ kế tiếp (tick cũng refresh file).
+// ─── /api/dqf — San chat luong dong (0.3.2) ──────────────────────────────────
+// GET  → file dqf-state.json (state + hist + cong tac) — KHONG dung DB
+//        (bai hoc vu integrity_check: poll not is quet DB).
+// POST { on: boolean } → bat/tat DQF (giu nguyen state + hist to xem lai);
+//        engine read lai o chu ky ke tiep (tick also refresh file).
 import { NextResponse } from "next/server";
 import { readDqfFile, setDqfOn } from "@/lib/dqf";
 

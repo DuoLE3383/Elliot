@@ -1,30 +1,30 @@
-// ─── WYCKOFF ENGINE — SỔ C: PHỄU GỐC 5 LỚP (0.2.97) ──────────────────────────
-// Port 1-1 các hàm gốc của YoungCan-Wang/WyckoffTradingAgent (core/
-// wyckoff_engine.py, 3011 dòng) lên crypto USDT-M perp, giữ ĐẦY ĐỦ thông số
-// production của repo gốc (FunnelConfig defaults):
+// ─── WYCKOFF ENGINE — SO C: PHEU GOC 5 LOP (0.2.97) ──────────────────────────
+// Port 1-1 cac ham goc of YoungCan-Wang/WyckoffTradingAgent (core/
+// wyckoff_engine.py, 3011 dong) up crypto USDT-M perp, giu DAY DU thong so
+// production of repo goc (FunnelConfig defaults):
 //
-//   L1 thanh khoản  — gốc: market cap ≥ 25亿 + avg amount ≥ 4000万 CNY
-//                     → crypto: quote volume TB ngày ×20 ≥ WYC_L1_QUOTE_VOL
-//   L2 sức mạnh     — markup: MA50 > MA200 giữ ≥ 5 ngày + MA50 angle ≥ 2%/5d +
+//   L1 thanh khoan  — goc: market cap ≥ 25亿 + avg amount ≥ 4000万 CNY
+//                     → crypto: quote volume TB ngay ×20 ≥ WYC_L1_QUOTE_VOL
+//   L2 suc manh     — markup: MA50 > MA200 giu ≥ 5 ngay + MA50 angle ≥ 2%/5d +
 //                     bias200 ≤ 25% + RPS50 ≥ 65 / RPS120 ≥ 70 (bypass 80→50)
-//                     (RPS = percentile rank ret20/ret60 trong universe)
-//   L3 cộng hưởng   — gốc: top-5 ngành hot → crypto KHÔNG có ngành: dùng breadth
-//                     regime RISK_ON (% universe trên MA20 ≥ 50) — cùng ngưỡng
-//                     đã verify 07/11 (RISK_ON là điều kiện sống còn của SOS)
-//   L4 trigger      — Spring / SOS / EVR / TrendPullback đúng công thức gốc
-//                     (LPS + Compression gốc để OFF → giữ nguyên OFF, đúng
-//                     config production; verify crypto cũng kết luận bỏ LPS)
-//   L5 thoát        — stop cấu trúc gốc: accum low 60n − 7%; trailing bật khi
-//                     giá ≥ bottom +15% → stop max(đỉnh 60n −10%, MA50 ×0.98);
-//                     thoát cần 2 ngày close below stop, ngày "rửa chuồng"
-//                     (vol < 0.8×ref) không tính; thâm hụt ≥5% below stop thoát
-//                     NGAY; Upthrust sau distribution + Distribution warning đúng
-//                     ngưỡng gốc; THÊM thoát breadth RISK_OFF (thích nghi
+//                     (RPS = percentile rank ret20/ret60 in universe)
+//   L3 cong huong   — goc: top-5 nganh hot → crypto KHONG has nganh: dung breadth
+//                     regime RISK_ON (% universe above MA20 ≥ 50) — same nguong
+//                     already verify 07/11 (RISK_ON is dieu kien live con of SOS)
+//   L4 trigger      — Spring / SOS / EVR / TrendPullback correct cong thuc goc
+//                     (LPS + Compression goc to OFF → giu nguyen OFF, correct
+//                     config production; verify crypto also ket luan skip LPS)
+//   L5 thoat        — stop cau truc goc: accum low 60n − 7%; trailing bat when
+//                     gia ≥ bottom +15% → stop max(dinh 60n −10%, MA50 ×0.98);
+//                     thoat need 2 ngay close below stop, ngay "rua chuong"
+//                     (vol < 0.8×ref) not compute; tham hut ≥5% below stop thoat
+//                     NGAY; Upthrust after distribution + Distribution warning correct
+//                     nguong goc; THEM thoat breadth RISK_OFF (thich nghi
 //                     crypto — verify: SOS RISK_OFF −1.77%/28.6%)
 //
-// Long-only (gốc là cổ phiếu spot: tích luỹ → markup), lev 1 (WYC_LEV), stake
-// 10% vốn chuỗi book C. Nhịp 20 phút trên nến NGÀY ĐÃ ĐÓNG. pm2 restart an toàn
-// — toàn bộ state vị thế nằm trong dòng WyckoffBook (như book A).
+// Long-only (goc is co phieu spot: tich luy → markup), lev 1 (WYC_LEV), stake
+// 10% von chuoi book C. Nhip 20 phut above klines NGAY DA DONG. pm2 restart an toan
+// — toan bo state vi the nam in dong WyckoffBook (nhu book A).
 
 import { db } from "./db";
 import { tgSendMessage } from "./telegram-store";
@@ -85,9 +85,9 @@ import type { Kline } from "./types";
 
 const DAY_MS = 86_400_000;
 
-// ── helpers thuần (mỗi hàm port đúng một hàm gốc) ────────────────────────────
+// ── helpers thuan (each ham port correct mot ham goc) ────────────────────────────
 
-/** MA đơn giản trên mảng close — gốc dùng pandas rolling.mean(). */
+/** MA don gian above mang close — goc dung pandas rolling.mean(). */
 function sma(vals: number[], w: number): Array<number | null> {
   const out: Array<number | null> = new Array(vals.length).fill(null);
   let sum = 0;
@@ -99,8 +99,8 @@ function sma(vals: number[], w: number): Array<number | null> {
   return out;
 }
 
-/** _is_trading_range_context port — Spring phải xảy ra trong TR hợp lệ:
- *  range % của zone ≤ min(max(ATR%×4, 30%), 60%), drift ≤ 12%. */
+/** _is_trading_range_context port — Spring must xay exit in TR hop le:
+ *  range % of zone ≤ min(max(ATR%×4, 30%), 60%), drift ≤ 12%. */
 export function isTradingRangeContext(zone: Kline[], full: Kline[]): boolean {
   if (zone.length === 0) return false;
   const hi = Math.max(...zone.map((k) => k.h));
@@ -108,7 +108,7 @@ export function isTradingRangeContext(zone: Kline[], full: Kline[]): boolean {
   if (lo <= 0 || !Number.isFinite(hi)) return false;
   const rangePct = ((hi - lo) / lo) * 100;
 
-  // ATR(20) trên df_full — gốc trrolling(20).mean() rồi lấy giá trị cuối
+  // ATR(20) above df_full — goc trrolling(20).mean() roi fetch gia tri cuoi
   let maxAllowed = pval("WYC_SPRING_TR_MAX", WYC_SPRING_TR_MAX);
   if (full.length > 20) {
     let prevC = full[0].c;
@@ -135,7 +135,7 @@ export function isTradingRangeContext(zone: Kline[], full: Kline[]): boolean {
   return drift <= pval("WYC_SPRING_TR_DRIFT", WYC_SPRING_TR_DRIFT);
 }
 
-/** _spring_support_level port — median 5 swing low cuối của zone (window 3). */
+/** _spring_support_level port — median 5 swing low cuoi of zone (window 3). */
 export function springSupportLevel(zone: Kline[]): number {
   const lows = swingValues(zone.map((k) => k.l), "low", 3);
   if (lows.length >= 2) return quantile(lows.slice(-5).sort((a, b) => a - b), 0.5);
@@ -148,8 +148,8 @@ export interface WyTrigger {
   note: string;
 }
 
-/** _detect_spring port — nến NGÀY cuối (đã close) so với zone trước đó.
- *  Zone = -(window+2)..-2 (không chứa nến đang test và nến trước nó). */
+/** _detect_spring port — klines NGAY cuoi (already close) so voi zone before that.
+ *  Zone = -(window+2)..-2 (not chua klines in progress test and klines before no). */
 export function detectSpring(d: Kline[]): WyTrigger | null {
   const w = pval("WYC_SPRING_WINDOW", WYC_SPRING_WINDOW);
   if (d.length < w + 2) return null;
@@ -159,16 +159,16 @@ export function detectSpring(d: Kline[]): WyTrigger | null {
   const prev = d[d.length - 2];
   const last = d[d.length - 1];
 
-  // prev hoặc last THẤP HƠN support (thủng trong ngày được chấp nhận như gốc)
+  // prev or last THAP HON support (thung in ngay is chap nhan nhu goc)
   if (prev.l >= support && last.l >= support) return null;
-  // last close phải thu hồi về TRÊN support
+  // last close must thu hoi ve TREN support
   if (last.c <= support) return null;
 
-  // vol_avg = mean 4 nến cuối của tail(5) bỏ nến cuối — gốc tail(5).iloc[:-1]
+  // vol_avg = mean 4 klines cuoi of tail(5) skip klines cuoi — goc tail(5).iloc[:-1]
   const volTail = d.slice(-5, -1).map((k) => k.v);
   const volAvg = volTail.reduce((s, x) => s + x, 0) / Math.max(volTail.length, 1);
   if (volAvg <= 0 || last.v < volAvg * pval("WYC_SPRING_VOL", WYC_SPRING_VOL)) return null;
-  // vol_expand: vol thu hồi / vol thăm dò ≥ 1.15 (nến trước = thăm dò)
+  // vol_expand: vol thu hoi / vol tham do ≥ 1.15 (klines before = tham do)
   const prevVol = prev.v;
   if (prevVol > 0 && last.v / prevVol < pval("WYC_SPRING_EXPAND", WYC_SPRING_EXPAND)) return null;
 
@@ -176,7 +176,7 @@ export function detectSpring(d: Kline[]): WyTrigger | null {
   return { kind: "spring", score: recovery, note: `Spring: broke below bottom ${support.toPrecision(6)} then closed +${recovery.toFixed(2)}% · vol ${volAvg > 0 ? (last.v / volAvg).toFixed(2) : "—"}×` };
 }
 
-/** _sos_volume_ratio port — vol cuối ≥ ×20n ref VÀ ≥ quantile 0.95 của ref. */
+/** _sos_volume_ratio port — vol cuoi ≥ ×20n ref VA ≥ quantile 0.95 of ref. */
 function sosVolumeRatio(vol: number[]): number | null {
   const ref = vol.slice(-(60 + 1), -1);
   if (ref.length === 0) return null;
@@ -189,8 +189,8 @@ function sosVolumeRatio(vol: number[]): number | null {
   return last / refAvg;
 }
 
-/** _detect_sos port — ngày cuối ≥ +6%, vol bùng nổ, breakout 60n (dung sai 1%)
- *  HOẶC crossover MA50. Score = vol ratio. */
+/** _detect_sos port — ngay cuoi ≥ +6%, vol bung no, breakout 60n (dung wrong 1%)
+ *  HOAC crossover MA50. Score = vol ratio. */
 export function detectSos(d: Kline[]): WyTrigger | null {
   const need = Math.max(60, pval("WYC_SOS_BREAKOUT", WYC_SOS_BREAKOUT)) + 2;
   if (d.length < need) return null;
@@ -203,11 +203,11 @@ export function detectSos(d: Kline[]): WyTrigger | null {
   const vr = sosVolumeRatio(d.map((k) => k.v));
   if (vr === null) return null;
 
-  // breakout 60 ngày (bỏ nến cuối) — close ≥ max_high × (1 − 1%)
+  // breakout 60 ngay (skip klines cuoi) — close ≥ max_high × (1 − 1%)
   const priorHighs = d.slice(-(pval("WYC_SOS_BREAKOUT", WYC_SOS_BREAKOUT) + 1), -1).map((k) => k.h);
   const maxHigh = Math.max(...priorHighs);
   const isBreakout = last.c >= maxHigh * (1 - pval("WYC_SOS_TOL", WYC_SOS_TOL));
-  // crossover MA50: prev close ≤ MA50(prev) và last close > MA50(last)
+  // crossover MA50: prev close ≤ MA50(prev) and last close > MA50(last)
   const ma50 = sma(closes, 50);
   const mLast = ma50[ma50.length - 1];
   const mPrev = ma50[ma50.length - 2];
@@ -217,9 +217,9 @@ export function detectSos(d: Kline[]): WyTrigger | null {
   return { kind: "sos", score: vr, note: `SOS: +${dayPct.toFixed(2)}% · vol ${vr.toFixed(2)}× · ${isBreakout ? `breakout ${maxHigh.toPrecision(6)}` : "crossover MA50"}` };
 }
 
-/** _detect_evr port — "nỗ lực không thành quả": 1 nến vol ≥ 1.8× (trong cửa
- *  book 20 trừ 2 nến cuối) nhưng biên độ ±2% — nằm gần bottom (close ≥ close 3n
- *  trước × 0.98). Candidate idx −2 (confirm 1 ngày). */
+/** _detect_evr port — "no luc not thanh qua": 1 klines vol ≥ 1.8× (in cua
+ *  book 20 tru 2 klines cuoi) but bien do ±2% — nam gan bottom (close ≥ close 3n
+ *  before × 0.98). Candidate idx −2 (confirm 1 ngay). */
 export function detectEvr(d: Kline[]): WyTrigger | null {
   if (d.length < 20 + 2 + 1) return null;
   const volRef = d.slice(-(20), -2).map((k) => k.v);
@@ -228,7 +228,7 @@ export function detectEvr(d: Kline[]): WyTrigger | null {
   const closes = d.map((k) => k.c);
   const last = d[d.length - 1];
 
-  // confirm_days gốc = 1 → chỉ xét idx −2; ngày −1 phải giữ trên low của ngày event
+  // confirm_days goc = 1 → only xet idx −2; ngay −1 must giu above low of ngay event
   const idx = d.length - 2;
   const ev = d[idx];
   const vr = ev.v / refAvg;
@@ -236,18 +236,18 @@ export function detectEvr(d: Kline[]): WyTrigger | null {
   const pct = ((ev.c - d[idx - 1].c) / d[idx - 1].c) * 100;
   const mv = pval("WYC_EVR_MOVE", WYC_EVR_MOVE);
   if (pct < -mv || pct > mv) return null;
-  // structure: close hôm nay ≥ close 3 ngày trước × 0.98 (không rơi khỏi đáy)
+  // structure: close hom nay ≥ close 3 ngay before × 0.98 (not roi khoi day)
   if (closes.length >= 4 && last.c < closes[closes.length - 4] * 0.98) return null;
-  // confirmation: close ngày −1 ≥ low event (allow_break 0%)
+  // confirmation: close ngay −1 ≥ low event (allow_break 0%)
   const evLow = ev.l;
   if (d[d.length - 1].c < evLow) return null;
 
   return { kind: "evr", score: vr, note: `EVR: vol ${vr.toFixed(2)}× day ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}% held bottom` };
 }
 
-/** _detect_trend_pullback port — MA20 đang dốc lên (10 ngày), pullback 5–20%
- *  trong cửa book 10 ngày, ngày cuối close HƠN hôm trước (đang ổn định), segment
- *  xuống có vol ≤ 0.6× segment lên. Score = 1 − vol_ratio. */
+/** _detect_trend_pullback port — MA20 in progress doc up (10 ngay), pullback 5–20%
+ *  in cua book 10 ngay, ngay cuoi close HON hom before (in progress on dinh), segment
+ *  down has vol ≤ 0.6× segment up. Score = 1 − vol_ratio. */
 export function detectTrendPullback(d: Kline[]): WyTrigger | null {
   const look = pval("WYC_TP_LOOKBACK", WYC_TP_LOOKBACK);
   if (d.length < 20 + look + 5) return null;
@@ -272,9 +272,9 @@ export function detectTrendPullback(d: Kline[]): WyTrigger | null {
   const lastClose = closes[closes.length - 1];
   const pullback = ((peak - Math.min(trough, lastClose)) / peak) * 100;
   if (pullback < pval("WYC_TP_MIN", WYC_TP_MIN) || pullback > pval("WYC_TP_MAX", WYC_TP_MAX)) return null;
-  if (lastClose <= closes[closes.length - 2]) return null; // chưa ổn định lại
+  if (lastClose <= closes[closes.length - 2]) return null; // not yet on dinh lai
 
-  // vol thu hẹp: mean vol segment xuống (bỏ ngày đỉnh) / mean vol segment lên
+  // vol thu hep: mean vol segment down (skip ngay dinh) / mean vol segment up
   const volTail = d.slice(-(look + 1));
   const volUp = volTail.slice(0, peakIdx + 1);
   const volDown = volTail.slice(peakIdx + 1);
@@ -291,15 +291,15 @@ export function detectTrendPullback(d: Kline[]): WyTrigger | null {
 //    _detect_upthrust_after_distribution / _detect_distribution_start ─────────
 
 export interface WyExitState {
-  accumLow: number; // accum low = min low 60 ngày trước entry
-  stopPrice: number; // stop cấu trúc hiện hành
+  accumLow: number; // accum low = min low 60 ngay before entry
+  stopPrice: number; // stop cau truc current hanh
   stopKind: "accum" | "trailing";
-  peak: number; // đỉnh cao nhất từ khi vào
+  peak: number; // dinh high most tu when enter
   trailArmed: boolean;
 }
 
 /** _compute_stop_loss port — stage Accum: accum low −7%; enabled trailing
- *  (giá ≥ bottom +15%): max(đỉnh 60n ×0.90, MA50 ×0.98). */
+ *  (gia ≥ bottom +15%): max(dinh 60n ×0.90, MA50 ×0.98). */
 export function wyckoffStopPrice(d: Kline[], st: WyExitState): { stop: number; kind: "accum" | "trailing"; reason: string } {
   const closes = d.map((k) => k.c);
   const lastClose = closes[closes.length - 1];
@@ -317,8 +317,8 @@ export function wyckoffStopPrice(d: Kline[], st: WyExitState): { stop: number; k
   return { stop, kind: "trailing", reason: "profit ≥ +15% from bottom → trailing max(peak−10%, MA50×0.98)" };
 }
 
-/** _stop_loss_exit_signal port — 2 ngày close below stop mới thoát; ngày
- *  "rửa chuồng" (vol < 0.8× ref 20n) KHÔNG tính; thâm hụt ≥ 5% thoát NGAY. */
+/** _stop_loss_exit_signal port — 2 ngay close below stop new thoat; ngay
+ *  "rua chuong" (vol < 0.8× ref 20n) KHONG compute; tham hut ≥ 5% thoat NGAY. */
 export function stopLossExitSignal(d: Kline[], stop: number): { exit: boolean; deep: boolean; reason: string } | null {
   if (d.length < 3 || stop <= 0) return null;
   const lastClose = d[d.length - 1].c;
@@ -334,7 +334,7 @@ export function stopLossExitSignal(d: Kline[], stop: number): { exit: boolean; d
   const allBelow = recentCloses.every((k) => k.c <= stop);
   if (!allBelow) return null;
 
-  // vol wash filter — đủ 20+confirm nến mới áp; thiếu → coi như đã confirm
+  // vol wash filter — du 20+confirm klines new ap; thieu → coi nhu already confirm
   const vol = d.map((k) => k.v);
   if (vol.length >= 20 + confirm) {
     const volRecent = vol.slice(-confirm).reduce((s, x) => s + x, 0) / confirm;
@@ -346,8 +346,8 @@ export function stopLossExitSignal(d: Kline[], stop: number): { exit: boolean; d
   return { exit: true, deep: false, reason: `${confirm} days closed below structural stop` };
 }
 
-/** _detect_upthrust_after_distribution port — thủng resistance (median 5 swing
- *  high 60n) ≥ +1%, close lại dưới resistance ≥ 0.3%, râu trên ≥ 35% biên ngày,
+/** _detect_upthrust_after_distribution port — thung resistance (median 5 swing
+ *  high 60n) ≥ +1%, close lai below resistance ≥ 0.3%, rau above ≥ 35% bien ngay,
  *  vol ≥ 1.5× ref 20n, bias200 ≥ 15%. */
 export function detectUpthrust(d: Kline[]): { reason: string } | null {
   const look = 60;
@@ -415,7 +415,7 @@ export interface L2Readout {
   rps120: number;
 }
 
-/** L2 — markup cấu trúc + RPS percentile trong universe (đúng ngưỡng gốc). */
+/** L2 — markup cau truc + RPS percentile in universe (correct nguong goc). */
 export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: { ret20s: number[]; ret60s: number[] }, tf: string = "1d"): L2Readout {
   const ma50s = sma(closes, 50);
   const ma200s = sma(closes, 200);
@@ -427,9 +427,9 @@ export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: {
   if (bias200 > pval("WYC_BIAS200_MAX", WYC_BIAS200_MAX)) {
     return { markupOk: false, reason: `bias200 +${bias200.toFixed(2)}% > ${pval("WYC_BIAS200_MAX", WYC_BIAS200_MAX)}% — too hot (orig global_entry_max_bias_200)`, bias200, rps50: 0, rps120: 0 };
   }
-  // markup confirm: MA50 > MA200 giữ N ngày — scale theo TF: 1d N nến, 1h N*24, 4h N*6
-  // Trước đây L2 luôn dùng daily, nên 1h/4h cũng cần daily markup (daily down → 0/169).
-  // Giờ MA trên TF, RPS vẫn trên daily (ret20/ret60 daily truyền vào).
+  // markup confirm: MA50 > MA200 giu N ngay — scale theo TF: 1d N klines, 1h N*24, 4h N*6
+  // Previous here L2 luon dung daily, should 1h/4h also need daily markup (daily down → 0/169).
+  // Gio MA above TF, RPS still above daily (ret20/ret60 daily truyen enter).
   const need = pval("WYC_MARKUP_CONFIRM_DAYS", WYC_MARKUP_CONFIRM_DAYS);
   const candlesPerDay = tf === "1h" ? 24 : tf === "4h" ? 6 : 1;
   const needCandles = need * candlesPerDay;
@@ -443,7 +443,7 @@ export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: {
   if (streak < needCandles) {
     return { markupOk: false, reason: `MA50 > MA200 held only ${streak}/${needCandles} candles (${need}d) (markup_ma_crossover_confirm_days)`, bias200, rps50: 0, rps120: 0 };
   }
-  // MA50 angle — % thay đổi MA50 trong 5 ngày (scale TF: 5*24=120 nến 1h, 5*6=30 nến 4h)
+  // MA50 angle — % thay change MA50 in 5 ngay (scale TF: 5*24=120 klines 1h, 5*6=30 klines 4h)
   const m50Prev = ma50s[ma50s.length - 1 - 5 * candlesPerDay];
   if (m50Prev != null && m50Prev > 0) {
     const angle = ((m50 - m50Prev) / m50Prev) * 100;
@@ -451,7 +451,7 @@ export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: {
       return { markupOk: false, reason: `MA50 angle ${angle.toFixed(2)}%/5d < ${pval("WYC_MA50_ANGLE_MIN", WYC_MA50_ANGLE_MIN)}%`, bias200, rps50: 0, rps120: 0 };
     }
   }
-  // RPS percentile trong universe
+  // RPS percentile in universe
   const rankOf = (val: number, arr: number[]): number => {
     if (arr.length === 0) return 0;
     const below = arr.filter((x) => x <= val).length;
@@ -464,7 +464,7 @@ export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: {
   if (rps120 < rps120Min) {
     return { markupOk: false, reason: `RPS120 ${rps120.toFixed(2)} < ${rps120Min}`, bias200, rps50, rps120 };
   }
-  // bypass gốc: RPS120 ≥ 80 → RPS50 chỉ cần ≥ 50
+  // bypass goc: RPS120 ≥ 80 → RPS50 only need ≥ 50
   const strong = rps120 >= pval("WYC_RPS120_STRONG", WYC_RPS120_STRONG);
   const need50 = strong ? 50 : rps50Min;
   if (rps50 < need50) {
@@ -473,7 +473,7 @@ export function layer2(closes: number[], ret20: number, ret60: number, rpsMap: {
   return { markupOk: true, reason: `markup OK · bias200 ${bias200.toFixed(2)}% · RPS ${rps50.toFixed(2)}/${rps120.toFixed(2)}`, bias200, rps50, rps120 };
 }
 
-// ── book C — chuỗi vốn + tick ───────────────────────────────────────────────────
+// ── book C — chuoi von + tick ───────────────────────────────────────────────────
 
 interface DailyCache {
   at: number;
@@ -489,7 +489,7 @@ async function daily(symbol: string, tf = "1d"): Promise<Kline[] | null> {
   if (hit && now - hit.at < DAILY_TTL) return hit.klines;
   try {
     const kl = await fetchKlinesDirect(symbol, tf, 260);
-    // chỉ nến ngày ĐÃ ĐÓNG
+    // only klines ngay DA DONG
     const tfMs = tf === "1h" ? 3600_000 : tf === "4h" ? 4 * 3600_000 : DAY_MS;
     const closed = kl.filter((k) => k.t + tfMs <= now);
     if (closed.length < 60) return null;
@@ -507,7 +507,7 @@ async function wyckoffChainHead(): Promise<number> {
   return wallet.capital ?? 1000;
 }
 
-/** % nến giảm giá trung bình quote volume 20 ngày (USDT) — L1 crypto. */
+/** % klines decrease gia trung binh quote volume 20 ngay (USDT) — L1 crypto. */
 function quoteVol20(d: Kline[]): number {
   const z = d.slice(-20);
   return z.reduce((s, k) => s + k.v * k.c, 0) / Math.max(z.length, 1);
@@ -524,7 +524,7 @@ function logStatus(s: string): void {
   }
 }
 
-/** Trạng thái book C cho UI (/auto StrategyCards, qua engineSnapshot). */
+/** Trang thai book C cho UI (/auto StrategyCards, qua engineSnapshot). */
 export function wyckoffEngineStatus(): { breadth: number | null; status: string; tickAt: number } {
   return { breadth: lastBreadth, status: lastStatus, tickAt: lastTickAt };
 }
@@ -535,18 +535,18 @@ async function wyckoffTick(): Promise<void> {
   const breadth = await breadthPct(syms);
   const breadthVal = breadth?.pct ?? null;
   lastBreadth = breadthVal;
-  // Breadth theo khung: 1d lag 1 ngày, 1h/4h bắt đảo chiều intraday
+  // Breadth theo khung: 1d lag 1 ngay, 1h/4h bat dao chieu intraday
   const breadth1h = (await breadthPctForTf(syms, "1h").catch(() => null))?.pct ?? null;
   const breadth4h = (await breadthPctForTf(syms, "4h").catch(() => null))?.pct ?? null;
   const minB = pval("WYC_BREADTH_MIN", WYC_BREADTH_MIN);
   const riskOnDaily = breadthVal !== null && breadthVal >= minB;
   const riskOn1h = breadth1h !== null && breadth1h >= minB;
   const riskOn4h = breadth4h !== null && breadth4h >= minB;
-  // C mở khi BẤT KỲ khung nào RISK_ON — trước đây chỉ check 1d nên sáng tăng intraday vẫn bị khóa
+  // C open when BAT KY khung nao RISK_ON — before here only check 1d should sang increase intraday still is khoa
   const riskOn = riskOnDaily || riskOn1h || riskOn4h;
   const riskOnAny = riskOn;
 
-  // ── L5 exit cho vị thế đang mở (chạy DÙ C bật hay tắt) ──────────────────────
+  // ── L5 exit cho vi the in progress open (chay DU C bat hay tat) ──────────────────────
   if (openRow) {
     const d = await daily(openRow.symbol);
     if (d && d.length >= 60) {
@@ -593,21 +593,21 @@ async function wyckoffTick(): Promise<void> {
         const price = d[d.length - 1].c;
         const raw = (price - openRow.entryPrice) / openRow.entryPrice;
         const movePct = Math.round(raw * 100 * 100) / 100;
-        // L4 fix — clamp -100% thanh lý (đồng bộ helper chung với book A/B/D)
+        // L4 fix — clamp -100% thanh ly (dong bo helper chung voi book A/B/D)
         const rawPnl = Math.round((movePct * WYC_LEV - feeRoi(WYC_LEV)) * 100) / 100;
         const liq = liquidationClampPnl("LONG", movePct, WYC_LEV);
         const pnlPct = liq !== null ? liq : Math.max(-100, rawPnl);
         const stakeAmtC = (openRow as any).stakeAmt ?? 0;
-        // H2/M2 — claim-first: path nào đổi được status=open mới được settle
+        // H2/M2 — claim-first: path nao change is status=open new is settle
         const claim = await db.wyckoffBook.updateMany({
           where: { id: openRow.id, status: "open" },
           data: { status: "closed", exitPrice: price, exitTime: new Date(), exitKind, exitReason, movePct, pnlPct },
         });
-        if (claim.count === 0) return; // đã close ở nhịp khác — không settle lần hai
+        if (claim.count === 0) return; // already close o nhip different — not settle lan hai
         const after = await settleToWallet(stakeAmtC, pnlPct).catch((e) => { console.error(`[wyckoff-C] SETTLE FAIL ${openRow.symbol} id=${openRow.id}: ${e instanceof Error ? e.message : e}`); return 0; });
         // settle qua staking.ts
         console.log(`[wyckoff-C] CLOSE LONG ${openRow.symbol} @ ${price} (${exitKind}) move ${movePct}% ROI ${pnlPct}% stake S=${stakeAmtC} → B=${after} — ${exitReason}`);
-        // D4 — Telegram CLOSE book C (fire-and-forget, cùng style OPEN C)
+        // D4 — Telegram CLOSE book C (fire-and-forget, same style OPEN C)
         void tgSendMessage(
           [
             `CLOSE C - LONG ${openRow.symbol}`,
@@ -621,11 +621,11 @@ async function wyckoffTick(): Promise<void> {
         return;
       }
       logStatus(`holding LONG ${openRow.symbol} · stop ${stop.toPrecision(6)} (${openRow.stopKind})${breadthVal !== null ? ` · breadth ${breadthVal}%` : ""}`);
-      return; // một vị thế toàn cục — thoát trước khi quét entry
+      return; // mot vi the toan cuc — thoat before when quet entry
     }
   }
 
-  // ── L1→L4 funnel entry (chỉ khi C bật, breadth RISK_ON và chưa có vị thế) ─────
+  // ── L1→L4 funnel entry (only when C bat, breadth RISK_ON and not yet has vi the) ─────
   if (!pval("WYC_C_ON", WYC_C_ON) || !bookCOn()) {
     logStatus("book C is OFF — exit-only management (re-enable via strategy toggle /auto)");
     return;
@@ -636,17 +636,17 @@ async function wyckoffTick(): Promise<void> {
     return;
   }
 
-  // fetch daily toàn universe (cache 15 phút)
+  // fetch daily toan universe (cache 15 phut)
   const dailies = new Map<string, Kline[]>();
   for (const tf of ["1h", "4h", "1d"]) for (const sym of syms) {
     const d = await daily(sym, tf);
     if (d) dailies.set(sym + ":" + tf, d);
   }
-  // RPS input: ret20/ret60 toàn universe (nến ngày: 20/60 ngày)
+  // RPS input: ret20/ret60 toan universe (klines ngay: 20/60 ngay)
   const ret20s: number[] = [];
   const ret60s: number[] = [];
   for (const [key, d] of dailies) {
-    if (!key.endsWith(":1d")) continue; // RPS chỉ từ 1d, không trộn 1h/4h
+    if (!key.endsWith(":1d")) continue; // RPS only tu 1d, not tron 1h/4h
     const n = d.length;
     if (n > 21) ret20s.push((d[n - 1].c / d[n - 21].c - 1) * 100);
     if (n > 61) ret60s.push((d[n - 1].c / d[n - 61].c - 1) * 100);
@@ -658,12 +658,12 @@ async function wyckoffTick(): Promise<void> {
     cntTotal++;
     const sym = key.split(":")[0];
     const tf = key.split(":")[1];
-    if (!d || d.length < 200) continue; // L2 cần MA200; Spring cần 62
-    // Breadth theo khung: 1h cần breadth 1h >= min, 4h cần breadth 4h, 1d cần breadth 1d
+    if (!d || d.length < 200) continue; // L2 need MA200; Spring need 62
+    // Breadth theo khung: 1h need breadth 1h >= min, 4h need breadth 4h, 1d need breadth 1d
     const tfBreadth = tf === "1h" ? breadth1h : tf === "4h" ? breadth4h : breadthVal;
     if (tfBreadth !== null && tfBreadth < minB) continue;
     cntBreadth++;
-    // L1 trên nến ngày (quoteVol 5M) — L2: MA50/MA200 trên TF (d), RPS trên daily (ret20/ret60 daily)
+    // L1 above klines ngay (quoteVol 5M) — L2: MA50/MA200 above TF (d), RPS above daily (ret20/ret60 daily)
     const dailyD = dailies.get(sym + ":1d") ?? d;
     if (quoteVol20(dailyD) < pval("WYC_L1_QUOTE_VOL", WYC_L1_QUOTE_VOL)) continue;
     cntL1++;
@@ -673,7 +673,7 @@ async function wyckoffTick(): Promise<void> {
     const l2 = layer2(d.map((k) => k.c), ret20, ret60, { ret20s, ret60s }, tf);
     if (!l2.markupOk) continue;
     cntL2++;
-    // L4 trigger — SOS ưu tiên (breakout > fake-out, đúng như gốc cho SOS check sau Spring)
+    // L4 trigger — SOS uu tien (breakout > fake-out, correct nhu goc cho SOS check after Spring)
     const trig =
       detectSos(d) ??
       detectSpring(d) ??
@@ -688,14 +688,14 @@ async function wyckoffTick(): Promise<void> {
     logStatus(`funnel C: 0/${syms.length} symbol qua L1→L4${breadthVal !== null ? ` · breadth ${breadthVal}%` : ""} · breakdown total ${cntTotal} breadth ${cntBreadth} L1 ${cntL1} L2 ${cntL2} trig ${cntTrig}`);
     return;
   }
-  // chọn score cao nhất — SOS vol ratio thường 3+, Spring recovery nhỏ →
-  // chuẩn hoá: sos/evr ratio giữ nguyên, spring×10, tp×10 (cùng thang ~0–10)
+  // chon score high most — SOS vol ratio thuong 3+, Spring recovery small →
+  // chuan hoa: sos/evr ratio giu nguyen, spring×10, tp×10 (same thang ~0–10)
   const norm = (t: WyTrigger): number => (t.kind === "spring" ? t.score * 10 : t.kind === "trend_pullback" ? t.score * 10 : t.score);
   candidates.sort((a, b) => norm(b.trig) - norm(a.trig));
   const pick = candidates[0];
   const d = dailies.get(pick.sym + ":" + pick.tf)!;
   const head = await wyckoffChainHead();      const S = await stakeFromWallet(pval("WYC_STAKE_PCT", WYC_STAKE_PCT)); // SINGLE LEDGER: mo tru stake
-  // H2 — create fail thì hoàn stake; created tạo trong try bên dưới
+  // H2 — create fail then hoan stake; created tao in try ben below
 
   const entry = d[d.length - 1].c;
   const accumLow = Math.min(...d.slice(-60).map((k) => k.l));
@@ -723,12 +723,12 @@ async function wyckoffTick(): Promise<void> {
       stakeAmt: S,
     },
     }).catch(async (e) => {
-      // H2 — create fail thì hoàn stake bù đã trừ
+      // H2 — create fail then hoan stake bu already tru
       await settleToWallet(S, 0).catch((re) => console.error(`[wyckoff-C] REFUND FAIL ${pick.sym} S=${S}: ${re instanceof Error ? re.message : re}`));
       throw e;
     });
   const created = await createdP;
-  console.log(`[wyckoff-C] OPEN LONG ${pick.sym} @ ${entry} trigger ${pick.trig.kind} score ${pick.trig.score.toFixed(2)} stop ${stop.toPrecision(6)} (bottom ${accumLow.toPrecision(6)}) vốn ${head} · ${pick.note}${candidates.length > 1 ? ` · ${candidates.length} candidates, pick highest score` : ""}`);
+  console.log(`[wyckoff-C] OPEN LONG ${pick.sym} @ ${entry} trigger ${pick.trig.kind} score ${pick.trig.score.toFixed(2)} stop ${stop.toPrecision(6)} (bottom ${accumLow.toPrecision(6)}) von ${head} · ${pick.note}${candidates.length > 1 ? ` · ${candidates.length} candidates, pick highest score` : ""}`);
     const unifiedBalC = await readUnifiedSettled().then((u) => u.balance).catch(() => undefined);
     void tgSendMessage(
       [
@@ -747,8 +747,8 @@ async function wyckoffTick(): Promise<void> {
 
 let cStarted = false;
 
-/** Tick book C có báo trạng thái: mọi lỗi đều THẤY trên card C (/auto) — hết kẹt
- *  "booting first tick" vĩnh viễn khi dữ liệu/DB trục trặc (0.2.99). */
+/** Tick book C has bao trang thai: moi error deu THAY above card C (/auto) — het ket
+ *  "booting first tick" vinh vien when du lieu/DB truc trac (0.2.99). */
 async function wyckoffTickStatus(): Promise<void> {
   try {
     await wyckoffTick();
@@ -759,7 +759,7 @@ async function wyckoffTickStatus(): Promise<void> {
   }
 }
 
-/** Khởi động nhịp book C — gọi MỘT lần lúc boot (engine.ts). */
+/** Khoi dong nhip book C — goi MOT lan luc boot (engine.ts). */
 export function startWyckoffEngine(): void {
   if (cStarted) return;
   cStarted = true;

@@ -1,13 +1,13 @@
 "use client";
 
-// ─── Tune2Card (v0.3.12 redesign) — Level-2 Upgrade trên /auto ────────────────
-// Theo mockup: header tím + nút Recompute; thân 3 khối ngang:
-//   1) card trạng thái dữ liệu (Đủ dữ liệu: N trades · Cập nhật)
-//   2) bảng Strategy | Current RR | Quality Floor | Recommendation (A/B/C/D)
-//   3) card Key Insight (RR hợp lý · Quality Floor · Ưu tiên)
-// LOGIC GIỮ NGUYÊN 0.3.0: GET /api/tune2 (db/tune2-proposal.json), POST
-// refresh/apply/dismiss; apply book B → cfgPatch lên trang. D đã có current RR/Floor từ /api/tune2 → hiện RR/Floor thật; pill vẫn "Chờ dữ liệu" cho tới khi đủ 5 lệnh đóng.
-// Recommendation: book có đề xuất pending → "Nâng nhẹ"; hết/không có → "Giữ".
+// ─── Tune2Card (v0.3.12 redesign) — Level-2 Upgrade above /auto ────────────────
+// Theo mockup: header tim + nut Recompute; than 3 khoi ngang:
+//   1) card trang thai du lieu (Du du lieu: N trades · Cap nhat)
+//   2) bang Strategy | Current RR | Quality Floor | Recommendation (A/B/C/D)
+//   3) card Key Insight (RR hop ly · Quality Floor · Uu tien)
+// LOGIC GIU NGUYEN 0.3.0: GET /api/tune2 (db/tune2-proposal.json), POST
+// refresh/apply/dismiss; apply book B → cfgPatch up trang. D already has current RR/Floor tu /api/tune2 → current RR/Floor that; pill still "Cho du lieu" cho toi when du 5 closed trade.
+// Recommendation: book has de xuat pending → "Nang nhe"; het/not has → "Giu".
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, SlidersHorizontal } from "lucide-react";
@@ -29,7 +29,7 @@ interface Tune2Response {
 
 interface Props {
   lang: Lang;
-  /** book B áp floor xong → trang cha patch cfg (localStorage + sync) khớp engine */
+  /** book B ap floor xong → trang cha patch cfg (localStorage + sync) khop engine */
   onBcfgApplied?: (patch: Record<string, number>) => void;
   pushToast: (toast: { kind: "entry" | "flip" | "error" | "warn" | "wy" | "xgb"; text: string }) => void;
 }
@@ -60,7 +60,7 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
       const j = (await res.json()) as Tune2Response;
       if (aliveRef.current && res.ok && j.ok) setData(j);
     } catch {
-      /* giữ cũ */
+      /* giu old */
     }
   }, []);
 
@@ -103,19 +103,19 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
   const itemsOf = (book: BookId): Tune2Item[] => data?.items.filter((i) => i.book === book) ?? [];
   const pendingOf = (book: BookId): number => itemsOf(book).filter((i) => i.status === "pending").length;
 
-  // tổng trades đã đóng của các book có dữ liệu tune2 (a/b/c)
+  // tong trades already close of cac book has du lieu tune2 (a/b/c)
   const totalTrades = data ? (["a", "b", "c", "d"] as BookId[]).reduce((s, b) => s + (data.books[b]?.n ?? 0), 0) : 0;
   const enoughData = totalTrades >= TUNE2_MIN_N;
 
-  // dải RR / floor hiện hành (bỏ book chưa có số)
-  // ?. — phòng proposal file cũ chưa có key "d" (stale) → lọc bỏ thay vì crash
+  // dai RR / floor current hanh (skip book not yet has so)
+  // ?. — phong proposal file old not yet has key "d" (stale) → loc skip thay because crash
   const curVals = data ? (["a", "b", "c", "d"] as BookId[]).map((b) => data.current[b]) : [];
   const rrs = curVals.map((c) => c?.rr).filter((v) => Number.isFinite(v) && v > 0);
   const floors = curVals.map((c) => c?.floor).filter((v) => Number.isFinite(v) && v > 0);
   const rrRange = rrs.length ? `${num(Math.min(...rrs))} – ${num(Math.max(...rrs))}` : "—";
   const floorRange = floors.length ? `${num(Math.min(...floors))} – ${num(Math.max(...floors))}` : "—";
 
-  // book ưu tiên = book có đề xuất pending (engine đang gợi ý chỉnh) — thật, không bịa
+  // book uu tien = book has de xuat pending (engine in progress goi y chinh) — that, not bia
   const priorityBooks = data ? (["a", "b", "c", "d"] as BookId[]).filter((b) => pendingOf(b) > 0) : [];
 
   const updatedAt = data
@@ -159,7 +159,7 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[220px_minmax(0,1fr)_240px]">
-        {/* 1) card trạng thái dữ liệu */}
+        {/* 1) card trang thai du lieu */}
         <div className="flex flex-col justify-center rounded-xl border border-violet-800/50 bg-gradient-to-b from-violet-950/50 to-[#0d1526] p-3.5">
           <span className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-xl border border-violet-600/40 bg-[#0b1424] shadow-[0_0_14px_rgba(139,92,246,0.25)]">
             {/* brain icon */}
@@ -176,7 +176,7 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
           {updatedAt && <p className="mt-1 text-center font-mono text-[9px] text-zinc-600">Updated: {updatedAt}</p>}
         </div>
 
-        {/* 2) bảng Strategy | Current RR | Quality Floor | Recommendation */}
+        {/* 2) bang Strategy | Current RR | Quality Floor | Recommendation */}
         <div className="overflow-hidden rounded-xl border border-[#1e2d4d]/80 bg-[#0b1222]/80">
           <div className="grid grid-cols-[minmax(0,1.4fr)_0.8fr_1fr_1.3fr] gap-x-2 border-b border-[#1e2d4d]/70 bg-[#0d1526] px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-zinc-500">
             <span>→ Strategy</span>
@@ -215,7 +215,7 @@ export function Tune2Card({ lang, onBcfgApplied, pushToast }: Props) {
                       Waiting for data
                     </span>
                   )}
-                  {/* nút apply/dismiss gọn khi có đề xuất pending */}
+                  {/* nut apply/dismiss gon when has de xuat pending */}
                   {pending > 0 && isReal && (
                     <>
                       <button

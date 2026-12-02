@@ -1,23 +1,23 @@
 "use client";
 
-// ─── /stats — APM CONTROL ROOM (0.3.4, thiết kế lại theo ảnh tham chiếu) ────
-// User yêu cầu "thiết kế lại Y NHƯ" ảnh NetGitFinancial (Dribbble — giao diện
-// Application Performance Monitoring): shell APM 3 vùng:
-//   • TOP BAR — ☰ + brand + pill phải (Dive /ai · EN/VI · Refresh lime)
-//   • SIDEBAR TRÁI — điều hướng từng "trạm" (icon + nhãn, active sáng)
-//   • CENTER — "Trading Flow Map": sơ đồ funnel Sankey 2 cột node nối bằng
-//     dải băng cong DÀY THEO SỐ LƯỢNG, MÀU THEO TÌNH TRẠNG (lime Success /
-//     đỏ Error / xám Normal / đỏ đứt Pending) + cột "Net result" bên phải map
-//     + tabs bottom (Equity / Win rate / Exits) — y cấu trúc "Application Flow
-//     Map + Net result + Load/Response/Errors" của ảnh.
-//   • RAIL PHẢI — Events · Gate Health · Engine Health · Session Health ·
-//     Trade Scorecard (bar + count) — y cấu trúc Events/Business Transaction
-//     Health/Nodes Health/Server Health/Transaction Scorecard của ảnh.
-// Bấm node/side bar → CENTER đổi sang trang chi tiết trạm (metrics + charts +
-// cơ sở logic + nhất quán + độ tin cậy Wilson — GIỮ NGUYÊN 100% nội dung kiểm
-// toán của các bản 0.2.x/0.3.x, chỉ đổi lớp vỏ). DQF giữ công tắc riêng.
-// Dữ liệu: /api/stats (snapshot 9 section + khối `flow` số liệu thô 0.3.4) +
-// /api/journal + /api/view cho 2 trạm client (journal/lab) — không đổi API.
+// ─── /stats — APM CONTROL ROOM (0.3.4, thiet ke lai theo anh tham chieu) ────
+// User yeu cau "thiet ke lai Y NHU" anh NetGitFinancial (Dribbble — giao dien
+// Application Performance Monitoring): shell APM 3 vung:
+//   • TOP BAR — ☰ + brand + pill must (Dive /ai · EN/VI · Refresh lime)
+//   • SIDEBAR TRAI — dieu huong tung "tram" (icon + nhan, active sang)
+//   • CENTER — "Trading Flow Map": so do funnel Sankey 2 cot node noi bang
+//     dai bang cong DAY THEO SO LUONG, MAU THEO TINH TRANG (lime Success /
+//     do Error / xam Normal / do dut Pending) + cot "Net result" ben must map
+//     + tabs bottom (Equity / Win rate / Exits) — y cau truc "Application Flow
+//     Map + Net result + Load/Response/Errors" of anh.
+//   • RAIL PHAI — Events · Gate Health · Engine Health · Session Health ·
+//     Trade Scorecard (bar + count) — y cau truc Events/Business Transaction
+//     Health/Nodes Health/Server Health/Transaction Scorecard of anh.
+// Bam node/side bar → CENTER change sang trang chi tiet tram (metrics + charts +
+// co so logic + most quan + do tin cay Wilson — GIU NGUYEN 100% noi dung kiem
+// toan of cac ban 0.2.x/0.3.x, only change lop vo). DQF giu cong tac rieng.
+// Du lieu: /api/stats (snapshot 9 section + khoi `flow` so lieu tho 0.3.4) +
+// /api/journal + /api/view cho 2 tram client (journal/lab) — not change API.
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,8 +37,8 @@ import { SESSIONS } from "@/lib/market";
 import type { VariantRow } from "@/lib/history";
 import type { KpiStats } from "@/lib/papers";
 import type { Paper } from "@/lib/types";
-// 0.2.67 — chỉ import TYPE (erased lúc build) nên bundle trình duyệt không kéo
-// db/engine của stats.ts vào; màu do SERVER gắn qua field tone, client chỉ tô.
+// 0.2.67 — only import TYPE (erased luc build) should bundle trinh duyet not keo
+// db/engine of stats.ts enter; mau do SERVER gan qua field tone, client only to.
 import type { StatChart, StatTone } from "@/lib/stats";
 import { fetchView, type ViewPayload } from "@/lib/view";
 import { DEFAULT_SETTINGS, DEFAULT_WYCKOFF, SYMBOLS, type EngineSettings } from "@/lib/types";
@@ -66,8 +66,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
-// ─── hình dạng snapshot (khớp src/lib/stats.ts — khai tại chỗ để trang client
-// không kéo db/engine vào bundle trình duyệt) ─────────────────────────────────
+// ─── hinh dang snapshot (khop src/lib/stats.ts — khai tai cho to trang client
+// not keo db/engine enter bundle trinh duyet) ─────────────────────────────────
 interface StatMetric { k: string; v: string; sub?: string; wide?: boolean; tone?: StatTone; hint?: string }
 interface StatSection {
   key: string;
@@ -89,8 +89,8 @@ const PICK_TFS = ["5m", "15m", "1h", "4h"];
 const PICK_ALL = "ALL";
 const PICK_SYMBOLS: readonly string[] = SYMBOLS;
 
-// 0.2.67 — màu ngữ nghĩa cho MỌI field: server gắn tone theo ngưỡng thật,
-// client chỉ tra bảng — không tự suy từ chữ nên không bao giờ lệch màu.
+// 0.2.67 — mau ngu nghia cho MOI field: server gan tone theo nguong that,
+// client only tra bang — not tu suy tu chu should not bao gio lech mau.
 const TONE_TEXT: Record<StatTone, string> = {
   ok: "text-emerald-400",
   warn: "text-amber-300",
@@ -108,7 +108,7 @@ const TONE_EDGE: Record<StatTone, string> = {
 const toneText = (tone?: StatTone): string => (tone ? TONE_TEXT[tone] : "text-zinc-100");
 const toneEdge = (tone?: StatTone): string => (tone ? TONE_EDGE[tone] : "border-l-zinc-800/80");
 
-// ── bảng màu APM khớp ảnh tham chiếu ──
+// ── bang mau APM khop anh tham chieu ──
 const LIME = "#34d399";
 const GREY = "#9aa0a6";
 
@@ -156,12 +156,12 @@ function BarRow({ label, sub, pct, color, badge }: { label: string; sub?: string
   );
 }
 
-/** một dòng bảng con theo cặp của /api/journal?symbol=ALL */
+/** mot dong bang con theo cap of /api/journal?symbol=ALL */
 interface PerPair { symbol: string; kpi: KpiStats; signals: number }
 interface JournalAllResp { kpi: KpiStats; basis: number; per: PerPair[] | null; failed: string[]; papers: Paper[] }
 type JournalOneResp = { kpi: KpiStats; basis: number; papers: Paper[] };
 
-// ─── điều hướng sidebar — 12 trạm (flow = tổng quan, còn lại = chi tiết) ────
+// ─── dieu huong sidebar — 12 tram (flow = tong quan, con lai = chi tiet) ────
 const NAV = [
   { id: "flow", key: "apm.nav.flow", icon: Activity },
   { id: "market", key: "apm.nav.market", icon: Globe },
@@ -182,9 +182,9 @@ const SESS_NAME: Record<string, string> = {
   sydney: "Sydney", tokyo: "Tokyo", london: "London", newyork: "New York",
 };
 
-/** ô field có tooltip — React state (mouseenter + tap), không CSS :hover
- *  (Tailwind 4 bọc group-hover trong @media(hover:hover) — state chạy mọi nơi).
- *  Đặt ở MODULE LEVEL để state tooltip không bị reset khi trang re-render. */
+/** o field has tooltip — React state (mouseenter + tap), not CSS :hover
+ *  (Tailwind 4 boc group-hover in @media(hover:hover) — state chay moi noi).
+ *  Dat o MODULE LEVEL to state tooltip not is reset when trang re-render. */
 function Field({ m }: { m: StatMetric; lang: Lang }) {
   const [show, setShow] = useState(false);
   const hint = m.hint;
@@ -207,7 +207,7 @@ function Field({ m }: { m: StatMetric; lang: Lang }) {
   );
 }
 
-/** Metric cho trạm client-side (journal) — wrapper của Field */
+/** Metric cho tram client-side (journal) — wrapper of Field */
 function Metric({ lang, k, v, sub, tone, hint }: { lang: Lang; k: string; v: string; sub?: string; tone?: StatTone; hint?: string }) {
   return <Field m={{ k, v, sub, tone, hint }} lang={lang} />;
 }
@@ -218,12 +218,12 @@ export default function StatsPage() {
   const [at, setAt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
-  // trạm đang xem — mặc định Flow Overview (màn hình chính của ảnh tham chiếu)
+  // tram in progress xem — mac dinh Flow Overview (man hinh chinh of anh tham chieu)
   const [view, setView] = useState<ViewId>("flow");
   const router = useRouter();
   const [navOpen, setNavOpen] = useState(false); // drawer mobile
 
-  // combo picker cho 2 trạm client-side
+  // combo picker cho 2 tram client-side
   const [pickSym, setPickSym] = useState<string>("BTCUSDT");
   const [pickTf, setPickTf] = useState("15m");
   const [journal, setJournal] = useState<(KpiStats & { basis: string }) | null>(null);
@@ -233,7 +233,7 @@ export default function StatsPage() {
   const [clientBusy, setClientBusy] = useState(false);
   const [labApplied, setLabApplied] = useState<{ name: string; sl: number; tp: number; key: number; period: number } | null>(null);
   const [tabsRefresh, setTabsRefresh] = useState(0);
-  // 0.3.2 — công tắc DQF (sàn chất lượng động học từ toàn bộ Elliott session)
+  // 0.3.2 — cong tac DQF (san chat luong dong hoc tu toan bo Elliott session)
   const [dqfOn, setDqfOn] = useState<boolean>(true);
   const [dqfBusy, setDqfBusy] = useState(false);
 
@@ -253,8 +253,8 @@ export default function StatsPage() {
     }
   }, []);
 
-  // 2 trạm client-side — tính Ở SERVER qua /api/journal (200 nến) + /api/view
-  // (500 nến deep analysis) — giữ nguyên cơ chế 0.2.52/0.2.80/0.2.82.
+  // 2 tram client-side — compute O SERVER qua /api/journal (200 klines) + /api/view
+  // (500 klines deep analysis) — giu nguyen co che 0.2.52/0.2.80/0.2.82.
   useEffect(() => {
     let alive = true;
     if (view !== "journal" && view !== "lab") return;
@@ -321,11 +321,11 @@ export default function StatsPage() {
     };
   }, [load]);
 
-  /** 0.3.2 — công tắc DQF */
+  /** 0.3.2 — cong tac DQF */
   const toggleDqf = useCallback(
     async (on: boolean) => {
       setDqfBusy(true);
-      setDqfOn(on); // optimistic — snapshot kế sẽ xác nhận lại
+      setDqfOn(on); // optimistic — snapshot ke will xac nhan lai
       try {
         const res = await fetch("/api/dqf", {
           method: "POST",
@@ -334,7 +334,7 @@ export default function StatsPage() {
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
       } catch {
-        setDqfOn(!on); // lỗi → rollback
+        setDqfOn(!on); // error → rollback
       } finally {
         setDqfBusy(false);
       }
@@ -348,7 +348,7 @@ export default function StatsPage() {
     return () => window.clearTimeout(id);
   }, [snap?.dqfOn]);
 
-  // 0.2.82 — Lab apply variant → utp.settings (giữ nguyên cơ chế cũ)
+  // 0.2.82 — Lab apply variant → utp.settings (giu nguyen co che old)
   const applyVariantStats = useCallback((v: VariantRow) => {
     try {
       const raw = localStorage.getItem("utp.settings");
@@ -365,7 +365,7 @@ export default function StatsPage() {
       };
       localStorage.setItem("utp.settings", JSON.stringify(next));
     } catch {
-      // storage blocked — biến thể vẫn được đánh dấu applied ở DB
+      // storage blocked — bien the still is danh dau applied o DB
     }
     setLabApplied({
       name: v.name,
@@ -384,7 +384,7 @@ export default function StatsPage() {
   for (const s of snap?.sections ?? []) byKey[s.key] = s;
 
   const flow = snap?.flow ?? null;
-  // bấm node trên sơ đồ → mở trạm chi tiết tương ứng (st-root → /ai, dive LLM)
+  // bam node above so do → open tram chi tiet tuong ung (st-root → /ai, dive LLM)
   const nodeToView = (id: string): ViewId =>
     id === "st-universe" ? "universe"
     : id === "st-dock" ? "dock"
@@ -405,7 +405,7 @@ export default function StatsPage() {
     [router],
   );
 
-  // ── số liệu thô cho sơ đồ (flow null → khung số 0, trang vẫn sống) ──
+  // ── so lieu tho cho so do (flow null → khung so 0, trang still live) ──
   const fc: ApmFlowCounts = {
     universePool: flow?.universePool ?? 0,
     publishedTop: flow?.publishedTop ?? 0,
@@ -450,7 +450,7 @@ export default function StatsPage() {
     </span>
   );
 
-  /** nội dung 1 trạm server: metrics + charts + basis/consistency */
+  /** noi dung 1 tram server: metrics + charts + basis/consistency */
   const secBody = (k: string): ReactNode => {
     const s = byKey[k];
     if (!s) {
@@ -480,10 +480,10 @@ export default function StatsPage() {
     );
   };
 
-  // ── RAIL PHẢI — Events / Gate Health / Engine Health / Session Health / Scorecard
-  // (đọc snap + byKey qua closure của component — KHÔNG nhận prop)
+  // ── RAIL PHAI — Events / Gate Health / Engine Health / Session Health / Scorecard
+  // (read snap + byKey qua closure of component — KHONG nhan prop)
   const renderRail = () => {
-    // Events tổng hợp từ snapshot (toàn bộ số liệu do server cung cấp)
+    // Events tong hop tu snapshot (toan bo so lieu do server cung cap)
     const ev: { dot: string; text: string; right?: string; dim?: boolean }[] = [];
     if (flow) {
       if (flow.scanAgeMin == null) ev.push({ dot: GREY, text: t(lang, "apm.ev.never"), dim: true });
@@ -519,13 +519,13 @@ export default function StatsPage() {
     const freshPct = flow?.scanAgeMin != null ? Math.max(0, 1 - flow.scanAgeMin / 15) : 0;
     const passPct = flow && flow.scanCombos > 0 ? flow.gatePass / flow.scanCombos : 0;
     const bcPct = flow && flow.bcastTotal > 0 ? flow.bcastPass / flow.bcastTotal : 0;
-    // Engine Health — 3 kiểm chéo chính (state section do server chấm)
+    // Engine Health — 3 kiem cheo chinh (state section do server cham)
     const engRows = [
       { label: t(lang, "apm.eng.chain"), sub: t(lang, "apm.eng.chainSub"), state: byKey.auto?.state ?? "na" },
       { label: t(lang, "apm.eng.labels"), sub: t(lang, "apm.eng.labelsSub", { n: flow?.unlabeled ?? 0 }), state: byKey.hist?.state ?? "na" },
       { label: t(lang, "apm.eng.outcomes"), sub: t(lang, "apm.eng.outcomesSub"), state: byKey.sg?.state ?? "na" },
     ];
-    // Session Health — phiên theo timestamp server (snap.at) để SSR = client
+    // Session Health — phien theo timestamp server (snap.at) to SSR = client
     const activeSet = new Set((flow?.activeSessions ?? []).map((x) => x));
     // Trade Scorecard
     const sc = [
@@ -630,7 +630,7 @@ export default function StatsPage() {
     );
   };
 
-  // ── cột "Net result" (bên phải sơ đồ — y ảnh tham chiếu) ──
+  // ── cot "Net result" (ben must so do — y anh tham chieu) ──
   const NetCard = ({ label, value, sub, color = "#e9e9ec" }: { label: string; value: string; sub?: string; color?: string }) => (
     <div className="rounded-xl border border-[#232329] bg-[#101014]/95 px-3 py-2.5">
       <p className="text-[9.5px] uppercase tracking-wide text-zinc-500">{label}</p>
@@ -638,8 +638,8 @@ export default function StatsPage() {
       {sub && <p className="mt-0.5 whitespace-normal leading-snug text-[9.5px] text-zinc-500">{sub}</p>}
     </div>
   );
-  // ── dãy "Net result" — DÃY NGANG full-width dưới sơ đồ (1 hàng 6 ô trên xl) ──
-  // Trước đây nằm ở cột dọc 180px cạnh sơ đồ → dính chùm, chữ nhỏ khó đọc.
+  // ── day "Net result" — DAY NGANG full-width below so do (1 hang 6 o above xl) ──
+  // Previous here nam o cot doc 180px canh so do → dinh chum, chu small kho read.
   const netCardsData = () => {
     const eq = flow?.equity ?? null;
     const openRoi = flow?.open?.roi ?? null;
@@ -661,9 +661,9 @@ export default function StatsPage() {
     </div>
   );
 
-  // ── tabs bottom view flow: Equity / Win rate / Exits (y cấu trúc Load/Response/Errors)
-  // Equity curve nằm ở section auto (line $); Win rate ở combo (bars max 100);
-  // Exit mix ở hist (stack) — tra theo kind cho chắc, không theo index.
+  // ── tabs bottom view flow: Equity / Win rate / Exits (y cau truc Load/Response/Errors)
+  // Equity curve nam o section auto (line $); Win rate o combo (bars max 100);
+  // Exit mix o hist (stack) — tra theo kind cho chac, not theo index.
   const eqChart = byKey.auto?.charts?.find((c) => c.kind === "line");
   const wrChart = byKey.combo?.charts?.find((c) => c.kind === "bars" && c.max === 100);
   const exChart = byKey.hist?.charts?.find((c) => c.kind === "stack");
@@ -699,7 +699,7 @@ export default function StatsPage() {
     </Panel>
   );
 
-  // ── bộ chọn combo (journal + lab) ──
+  // ── bo chon combo (journal + lab) ──
   const comboPicker = (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-[11px] font-medium text-zinc-400">{t(lang, "stats.pick")}:</span>
@@ -728,7 +728,7 @@ export default function StatsPage() {
     </div>
   );
 
-  // ── trang chi tiết trạm (center khi view != flow) ──
+  // ── trang chi tiet tram (center when view != flow) ──
   const navItem = NAV.find((n) => n.id === view);
   const stationView = () => {
     if (view === "journal") {
@@ -880,7 +880,7 @@ export default function StatsPage() {
         </Panel>
       );
     }
-    // các trạm server (market/universe/combo/dock/auto/dqf/open/hist/sg)
+    // cac tram server (market/universe/combo/dock/auto/dqf/open/hist/sg)
     const s = byKey[view];
     return (
       <Panel>
@@ -905,7 +905,7 @@ export default function StatsPage() {
     );
   };
 
-  // điều hướng bấm: đổi view + đóng drawer mobile + về đầu trang
+  // dieu huong bam: change view + close drawer mobile + ve dau trang
   const go = (id: ViewId) => {
     setView(id);
     setNavOpen(false);
@@ -914,7 +914,7 @@ export default function StatsPage() {
 
   return (
     <div className="min-h-screen text-zinc-200">
-      {/* nav dùng chung 5 trang */}
+      {/* nav dung chung 5 trang */}
       <AppHeader />
       {/* ── TOP BAR ── */}
       <header className="sticky top-9 z-40 border-b border-[#1d1d23] bg-[#0b0b0e]/95 backdrop-blur">
@@ -931,7 +931,7 @@ export default function StatsPage() {
             <p className="whitespace-normal leading-snug text-[15px] font-bold tracking-tight text-zinc-50">{t(lang, "apm.brand")}</p>
             <span className="hidden text-[10px] text-zinc-500 sm:inline">APM</span>
           </div>
-          {/* điều hướng nhanh md–xl (xl+ đã có sidebar) */}
+          {/* dieu huong fast md–xl (xl+ already has sidebar) */}
           <nav className="ml-3 hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto md:flex xl:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {NAV.map((n) => (
               <button
@@ -968,7 +968,7 @@ export default function StatsPage() {
       </header>
 
       <div className="flex">
-        {/* ── SIDEBAR TRÁI (xl+ cố định; <xl overlay drawer) ── */}
+        {/* ── SIDEBAR TRAI (xl+ co dinh; <xl overlay drawer) ── */}
         <aside
           className={`fixed inset-y-0 left-0 z-50 w-56 shrink-0 overflow-y-auto border-r border-[#1d1d23] bg-[#0c0c10] pt-3 transition-transform duration-200 xl:sticky xl:top-12 xl:z-0 xl:h-[calc(100vh-3rem)] xl:translate-x-0 ${
             navOpen ? "translate-x-0" : "-translate-x-full"
@@ -1035,7 +1035,7 @@ export default function StatsPage() {
 
           {snap && view === "flow" && (
             <div className="space-y-3">
-              {/* sơ đồ full-width + dãy Net result NGANG bên dưới (dãn hàng ngang) */}
+              {/* so do full-width + day Net result NGANG ben below (dan hang ngang) */}
               <div className="space-y-3">
                 <Panel>
                   <PanelHead
@@ -1043,7 +1043,7 @@ export default function StatsPage() {
                     dot={LIME}
                     right={
                       <span className="flex items-center gap-2">
-                        {/* legend tình trạng — y các chip Normal/Success/Error/Pending ảnh ref */}
+                        {/* legend tinh trang — y cac chip Normal/Success/Error/Pending anh ref */}
                         {[
                           { c: LIME, l: t(lang, "apm.band.success") },
                           { c: "#fb7185", l: t(lang, "apm.band.error") },
@@ -1071,14 +1071,14 @@ export default function StatsPage() {
                     <Link href="/ai" className="underline decoration-dotted hover:text-zinc-400">/ai → Root-cause dive (LLM)</Link>
                   </div>
                 </Panel>
-                {/* Net result — 1 hàng ngang 6 ô (xl), 2/3 ô màn nhỏ */}
+                {/* Net result — 1 hang ngang 6 o (xl), 2/3 o man small */}
                 {netRow}
               </div>
 
               {/* tabs bottom — Equity / Win rate / Exits */}
               {bottomTabs}
 
-              {/* Rail xếp chồng cho màn <2xl */}
+              {/* Rail xep chong cho man <2xl */}
               <div className="grid gap-3 lg:grid-cols-2 2xl:hidden">{renderRail()}</div>
             </div>
           )}
@@ -1097,7 +1097,7 @@ export default function StatsPage() {
           )}
         </main>
 
-        {/* ── RAIL PHẢI cố định (2xl+) — y cột phải ảnh tham chiếu ── */}
+        {/* ── RAIL PHAI co dinh (2xl+) — y cot must anh tham chieu ── */}
         <aside className="sticky top-12 hidden h-[calc(100vh-3rem)] w-[330px] shrink-0 overflow-y-auto border-l border-[#1d1d23] bg-[#0c0c10] p-3 2xl:block">
           {renderRail()}
         </aside>

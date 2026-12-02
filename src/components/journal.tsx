@@ -18,11 +18,11 @@ interface Props {
   interval: string;
   /** Tailwind max-height class for the scrollable list (terminal tabs use a smaller one) */
   maxListClass?: string;
-  /** 0.2.80 — chế độ “trần”: bỏ wrapper Card, chỉ render hàng filter + bảng —
-   *  dùng khi nhúng VÀO một card có sẵn (card Trade journal trên /stats) */
+  /** 0.2.80 — che do “tran”: skip wrapper Card, only render hang filter + bang —
+   *  dung when nhung VAO mot card has san (card Trade journal above /stats) */
   bare?: boolean;
-  /** 0.2.80 — thêm cột SYMBOL (chế độ ALL trên /stats: nhiều cặp trộn trong
-   *  một bảng); CSV đã có cột Symbol từ trước nên không đổi */
+  /** 0.2.80 — them cot SYMBOL (che do ALL above /stats: many cap tron in
+   *  mot bang); CSV already has cot Symbol tu before should not change */
   showSymbol?: boolean;
 }
 
@@ -114,8 +114,8 @@ export function Journal({ lang, papers, symbol, interval, maxListClass = "max-h-
     { key: "open", label: t(lang, "journal.openF") },
   ];
 
-  // hàng tiêu đề: đếm lệnh (đổi theo filter) + chip lọc + xuất CSV — dùng chung
-  // cho cả 2 chế độ (bare lược tiêu đề lớn vì card cha đã có tiêu đề riêng)
+  // hang tieu de: dem trade (change theo filter) + chip loc + xuat CSV — dung chung
+  // cho ca 2 che do (bare luoc tieu de large because card cha already has tieu de rieng)
   const toolbar = (
     <div className="flex flex-wrap items-center justify-between gap-2">
       {bare ? (
@@ -257,7 +257,7 @@ export function Journal({ lang, papers, symbol, interval, maxListClass = "max-h-
     </p>
   );
 
-  // bare — nhúng trong card cha (/stats): không Card wrapper, không tiêu đề lớn
+  // bare — nhung in card cha (/stats): not Card wrapper, not tieu de large
   if (bare) {
     return (
       <div className="space-y-2.5">

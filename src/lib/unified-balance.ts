@@ -18,9 +18,9 @@ const r2 = (x: number): number => Math.round(x * 100) / 100;
 const SETTLED_ID = "wallet-settled";
 
 async function sumClosedDelta(): Promise<{ delta: number; closed: number; wins: number }> {
-  // H8 — delta từng lệnh đóng = stakeAmt × pnlPct/100 (single ledger: S khoá lúc
-  // mở, ROI trên S). Chuỗi capitalBefore/capitalAfter đã chết sau migration —
-  // dùng nó là delta luôn = 0 và syncsettle kéo balance về start giả.
+  // H8 — delta tung closed trade = stakeAmt × pnlPct/100 (single ledger: S khoa luc
+  // open, ROI above S). Chuoi capitalBefore/capitalAfter already dead after migration —
+  // dung no is delta luon = 0 and syncsettle keo balance ve start gia.
   let delta = 0, closed = 0, wins = 0;
   const books = [
     { model: "vulcanBook", pct: "roePct" },
@@ -60,9 +60,9 @@ export async function syncSettledWallet(): Promise<number> {
 
 export async function bumpSettledWallet(delta: number): Promise<void> {
   if (!Number.isFinite(delta) || delta === 0) return;
-  // H4 — row thiếu thì sync từ lịch sử TRƯỚC rồi vẫn áp delta; trước đây hàm
-  // return sớm và BỎ nguyên delta đang gọi (stake không khoá / close không cộng
-  // tiền). Lỗi DB không còn bị nuốt: caller (settle path) sẽ thấy và hoàn lệnh.
+  // H4 — row thieu then sync tu lich su TRUOC roi still ap delta; before here ham
+  // return som and BO nguyen delta in progress goi (stake not khoa / close not cong
+  // tien). Error DB not con is nuot: caller (settle path) will thay and hoan trade.
   const existing = await db.dryRunState.findUnique({ where: { id: SETTLED_ID } }).catch(() => null);
   if (!existing) await syncSettledWallet();
   await db.dryRunState.update({
@@ -102,11 +102,11 @@ export async function readUnifiedSettled(): Promise<UnifiedSettled> {
   return { balance, closed, wins, winRate: closed ? (wins / closed) * 100 : 0, netPnlPct: start > 0 ? r2(((balance - start) / start) * 100) : 0 };
 }
 
-// Real-wallet helpers — H9: MỘT định nghĩa "Locked" duy nhất theo stakeAmt.
-// Định nghĩa cũ (capitalBefore × stakePct/100) luôn trả 0 sau migration single
-// ledger vì không còn ai ghi capitalBefore → guard "hết vốn" của engine thành
-// dead code (H1 nửa hai). Locked = tổng stakeAmt lệnh open trên cả 4 book,
-// dùng chung cho staking.getLocked và engine guard.
+// Real-wallet helpers — H9: MOT dinh nghia "Locked" duy most theo stakeAmt.
+// Dinh nghia old (capitalBefore × stakePct/100) luon tra 0 after migration single
+// ledger because not con ai write capitalBefore → guard "het von" of engine thanh
+// dead code (H1 nua hai). Locked = tong stakeAmt trade open above ca 4 book,
+// dung chung cho staking.getLocked and engine guard.
 export async function sumOpenStakeAmt(): Promise<number> {
   let locked = 0;
   const models = ["autoTrade", "vulcanBook", "wyckoffBook", "liquidBook"] as const;

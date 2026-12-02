@@ -215,7 +215,7 @@ export function SignalDock({
           </p>
         )}
 
-        {/* ── Đề xuất chiến lược (presets + AI) ───────────────────── */}
+        {/* ── De xuat chien luoc (presets + AI) ───────────────────── */}
         <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5">
           <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
             {t(lang, "strat.title")}
@@ -255,8 +255,8 @@ export function SignalDock({
           </div>
         </div>
 
-        {/* ── Open position — VIỆT: "Vị trí ảo" — bộ giả lập ĐỘC LẬP với Auto
-            dry-run; tiêu đề tô TÍM để không bao giờ nhầm với thẻ Auto (xanh) ── */}
+        {/* ── Open position — VIET: "Vi tri ao" — bo gia lap DOC LAP voi Auto
+            dry-run; tieu de to TIM to not bao gio nham voi the Auto (xanh) ── */}
         {openPaper ? (
           <div className="rounded-lg border border-violet-900/60 bg-zinc-900 p-3">
             <div className="mb-1 flex items-center justify-between">
@@ -279,10 +279,10 @@ export function SignalDock({
                 icon={<Gauge className="h-3.5 w-3.5" />}
               />
             )}
-            {/* % khoảng cách giá từ entry → SL/TP (tính từ giá thật đã lưu trên
-                lệnh, không phải slPct/tpPct prop — props có thể đã đổi sau khi
-                lệnh mở). leverage > 1 → kèm ROI% (= price% × leverage) y hệt
-                khối "Entry plan" bên dưới cho nhất quán. */}
+            {/* % khoang cach gia tu entry → SL/TP (compute tu gia that already luu above
+                trade, not must slPct/tpPct prop — props has the already change after when
+                trade open). leverage > 1 → kem ROI% (= price% × leverage) y het
+                khoi "Entry plan" ben below cho most quan. */}
             {(() => {
               const slMovePct = openPaper.entry > 0 ? Math.abs((openPaper.sl - openPaper.entry) / openPaper.entry) * 100 : 0;
               const tpMovePct = openPaper.entry > 0 ? Math.abs((openPaper.tp - openPaper.entry) / openPaper.entry) * 100 : 0;

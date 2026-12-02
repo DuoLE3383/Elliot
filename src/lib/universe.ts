@@ -1,5 +1,5 @@
 // ─── Hardcoded scan universe — ATR + trending pairs, re-ranked every 8h ──────
-// "Add cứng các cặp từ source bằng ATR và trending pair — scan mỗi 8h":
+// "Add cung cac cap tu source bang ATR and trending pair — scan each 8h":
 // the pair list below lives in SOURCE (no browser localStorage dependency —
 // watchlists differ per browser, this does not). Every 8 hours (cadence —
 // UNIVERSE_SCAN_MS) the engine re-ranks; each pass scores the LAST 10 DAYS of
@@ -12,7 +12,7 @@
 import { EMA_FAST, atr, ema } from "./indicators";
 import type { Kline } from "./types";
 
-// Tham số universe scan sống ở ./params — MỘT nguồn; re-export cho chỗ cũ.
+// Tham so universe scan live o ./params — MOT nguon; re-export cho cho old.
 export {
   UNIVERSE_BCAST_TOP,
   UNIVERSE_INTERVAL,
@@ -36,7 +36,7 @@ import {
  * pairs (BTC ETH BNB XRP SOL TRX ZEC DOGE XMR ADA BCH) always lead the list
  * so they can never be ranked out of the scan. */
 export const UNIVERSE: readonly string[] = [
-  // staples — theo yêu cầu, luôn có mặt
+  // staples — theo yeu cau, luon has mat
   "BTCUSDT", "ETHUSDT", "BNBUSDT", "XRPUSDT", "SOLUSDT", "TRXUSDT",
   "ZECUSDT", "DOGEUSDT", "XMRUSDT", "ADAUSDT", "BCHUSDT",
   // high-ATR / trending alts
@@ -108,15 +108,15 @@ export function ret10dAt(k: Kline[]): number {
 
 /**
  * Trend score −1..1 of the last closed candle:
- *   60% — EMA20 vs EMA89 spread (±2.5% spread saturates; EMA89 từ 0.2.73 —
- *         chậm hơn EMA50 cũ nên xu hướng universe ít giật hơn)
- *   40% — close position in the 20-bar Donchian range (0=bottom → 1=đỉnh)
+ *   60% — EMA20 vs EMA89 spread (±2.5% spread saturates; EMA89 tu 0.2.73 —
+ *         slow hon EMA50 old should xu huong universe few giat hon)
+ *   40% — close position in the 20-bar Donchian range (0=bottom → 1=dinh)
  * Pure function of closed candles only.
  */
 export function trendScore(k: Kline[]): number {
   const n = k.length;
-  // EMA89 cần tối thiểu 89 nến đóng (i = n−2 ≥ 88) — thiếu thì trả 0 thay vì
-  // đọc EMA nửa vời (guard cũ 55 tương ứng EMA50).
+  // EMA89 need toi thieu 89 klines close (i = n−2 ≥ 88) — thieu then tra 0 thay because
+  // read EMA nua voi (guard old 55 tuong ung EMA50).
   if (n < EMA_FAST + 1) return 0;
   const e20 = ema(k, 20);
   const e89 = ema(k, EMA_FAST);
@@ -162,8 +162,8 @@ export function scorePair(symbol: string, k: Kline[]): UniverseRow {
 }
 
 /** Sort by score descending, keep the top `top`.
- *  top đọc pval tại chỗ gọi — chỉnh UNIVERSE_TOP trên panel /ai có hiệu lực
- *  ở lần scan/broadcast kế tiếp, không cần restart. */
+ *  top read pval tai cho goi — chinh UNIVERSE_TOP above panel /ai has hieu luc
+ *  o lan scan/broadcast ke tiep, not need restart. */
 export function rankUniverse(rows: UniverseRow[], top = pval("UNIVERSE_TOP", UNIVERSE_TOP)): UniverseRow[] {
   const minVol = pval("UNIVERSE_MIN_QUOTE_VOL_7D", UNIVERSE_MIN_QUOTE_VOL_7D);
   return [...rows].filter((r) => (r.quoteVolume7d ?? 0) >= minVol).sort((x, y) => y.score - x.score).slice(0, top);
@@ -176,7 +176,7 @@ export function universeBucket(now = Date.now()): number {
 
 /**
  * Telegram broadcast text — TOP-10 compact. The full top-30 stays on the
- * panel; the message carries a "…và N coin khác" footer instead of dumping
+ * panel; the message carries a "…and N coin different" footer instead of dumping
  * the whole list into the channel.
  */
 /** Stable fingerprint of the ranked list — used to skip identical Telegram posts. */
@@ -231,12 +231,12 @@ export function universeBroadcastText(
     ).trimEnd();
   });
 
-  // header dựng bằng ĐÚNG độ rộng ô của rows (2·9·6·6·5·3) → cột không bao giờ lệch
+  // header dung bang DUNG do rong o of rows (2·9·6·6·5·3) → cot not bao gio lech
   const head =
     `${" #".padStart(2)} ${"COIN".padEnd(9)} ${"24h%".padStart(6)} ${"10d%".padStart(6)} ${"ATR%".padStart(5)}` +
     (showDelta ? ` ${"Δ".padStart(3)}` : "");
 
-  // cold start (không có prev) → KHÔNG in In/Out (mọi coin đều "mới" là vô nghĩa)
+  // cold start (not has prev) → KHONG in In/Out (moi coin deu "new" is vo nghia)
   const entered = showDelta
     ? show.map((r) => r.symbol.replace("USDT", "")).filter((s) => !prevRank.has(s))
     : [];
@@ -246,7 +246,7 @@ export function universeBroadcastText(
   if (entered.length) changes.push(`<b>In:</b> ${entered.join(", ")}`);
   if (exited.length) changes.push(`<b>Out:</b> ${exited.join(", ")}`);
 
-  // TG UPGRADE — header Agent + gate, footer giải thích vì sao không lệnh
+  // TG UPGRADE — header Agent + gate, footer giai thich because why not trade
   const lines = [
     `📡 <b>UNIVERSE · TOP ${show.length}</b> · ${hhmm} · ⚖ Agent HERCULES (gate 55/0.72/68) · Runner 50/2/0.5`,
     "",

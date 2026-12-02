@@ -1,19 +1,19 @@
-// ─── TechBackground — nền circuit-tech toàn cục (0.2.83) ─────────────────────
-// Tái lập hình nền user gửi: nền navy đen sâu, các đường mạch PCB kiểu
-// Manhattan chạy ngang từ hai mép vào giữa (đối xứng gương) kết thúc bằng node
-// tròn phát sáng, dải ô pixel xanh dày ở tâm và sao trắng lấp lánh rải rác.
-// Toàn bộ animation là CSS thuần (keyframes trong globals.css): dòng điện chạy
-// dọc mạch (stroke-dashoffset), node nhấp nháy, pixel sáng mờ dần dần, sao
-// twinkle — không JS loop, không đụng scroll/perf.
-// QUAN TRỌNG: mọi vị trí/độ mờ đều sinh bằng CÔNG THỨC cố định (không
-// Math.random) → SSR và client render giống hệt nhau, không hydration mismatch.
-// Mount MỘT LẦN trong src/app/layout.tsx, trước {children}; z-[-1] để nằm dưới
-// toàn bộ nội dung nhưng trên nền canvas của body.
+// ─── TechBackground — nen circuit-tech toan cuc (0.2.83) ─────────────────────
+// Tai lap hinh nen user gui: nen navy den sau, cac duong mach PCB kieu
+// Manhattan chay ngang tu hai mep enter between (doi xung guong) ket thuc bang node
+// tron phat sang, dai o pixel xanh day o tam and why trang lap lanh rai rac.
+// Toan bo animation is CSS thuan (keyframes in globals.css): dong dien chay
+// doc mach (stroke-dashoffset), node nhap nhay, pixel sang mo dan dan, why
+// twinkle — not JS loop, not dung scroll/perf.
+// QUAN TRONG: moi vi tri/do mo deu sinh bang CONG THUC co dinh (not
+// Math.random) → SSR and client render giong het nhau, not hydration mismatch.
+// Mount MOT LAN in src/app/layout.tsx, before {children}; z-[-1] to nam below
+// toan bo noi dung but above nen canvas of body.
 
 const W = 1440;
 const H = 900;
 
-// trace bên trái: từ mép chạy vào trong, kiểu góc vuông PCB, cuối là node
+// trace ben trai: tu mep chay enter in, kieu goc vuong PCB, cuoi is node
 const TRACES: { d: string; node: [number, number] }[] = [
   { d: "M0,150 H180 L220,190 H340", node: [340, 190] },
   { d: "M0,262 H120 L160,300 H262 L300,262 H384", node: [384, 262] },
@@ -25,10 +25,10 @@ const TRACES: { d: string; node: [number, number] }[] = [
   { d: "M0,64 H96 L136,104 H212", node: [212, 104] },
 ];
 
-// 3 "bus" ngang chạy hết chiều rộng phía sau pixel mosaic — dòng dữ liệu chính
+// 3 "bus" ngang chay het chieu rong phia after pixel mosaic — dong du lieu chinh
 const BUSES = ["M0,334 H1440", "M0,562 H1440", "M0,676 H1440"];
 
-// pixel mosaic ở tâm — 30×12 ô, opacity + nhấp nháy theo công thức phần tử-fixed
+// pixel mosaic o tam — 30×12 o, opacity + nhap nhay theo cong thuc phan tu-fixed
 const MC = 30;
 const MR = 12;
 const CELL = 11;
@@ -47,7 +47,7 @@ for (let r = 0; r < MR; r++) {
   }
 }
 
-// 22 ngôi sao 4 cánh — vị trí công thức cố định, vài ngôi cyan vài ngôi trắng
+// 22 ngoi why 4 canh — vi tri cong thuc co dinh, vai ngoi cyan vai ngoi trang
 const STARS = Array.from({ length: 22 }, (_, i) => {
   const s = 2.6 + ((i * 7) % 5);
   return {
@@ -80,7 +80,7 @@ export function TechBackground() {
         </defs>
         <rect width={W} height={H} fill="url(#tb-glow)" />
 
-        {/* bus ngang full-width + dòng điện chạy dọc */}
+        {/* bus ngang full-width + dong dien chay doc */}
         {BUSES.map((d, i) => (
           <path key={`b${i}`} d={d} fill="none" stroke="#155e75" strokeWidth="1" opacity="0.32" />
         ))}
@@ -96,7 +96,7 @@ export function TechBackground() {
           />
         ))}
 
-        {/* mạch hai mép: bản trái + gương phải, mỗi trace có node + xung điện */}
+        {/* mach hai mep: ban trai + guong must, each trace has node + xung dien */}
         {[false, true].map((mir) => (
           <g key={mir ? "r" : "l"} transform={mir ? `translate(${W},0) scale(-1,1)` : undefined}>
             {TRACES.map((t, i) => (
@@ -127,7 +127,7 @@ export function TechBackground() {
           </g>
         ))}
 
-        {/* pixel mosaic ở tâm — dày dặc, một phần ô nhấp nháy chậm */}
+        {/* pixel mosaic o tam — day dac, mot phan o nhap nhay slow */}
         <g>
           {MOSAIC.map((m, i) => (
             <rect
@@ -145,7 +145,7 @@ export function TechBackground() {
           ))}
         </g>
 
-        {/* sao trắng/cyan lấp lánh */}
+        {/* why trang/cyan lap lanh */}
         {STARS.map((st, i) => (
           <path
             key={i}
@@ -159,7 +159,7 @@ export function TechBackground() {
         ))}
       </svg>
 
-      {/* phủ tối dần về bottom — nội dung chữ vẫn dễ đọc trên nền động */}
+      {/* phu toi dan ve bottom — noi dung chu still de read above nen dong */}
       <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#020617]/30 to-[#020617]/75" />
     </div>
   );

@@ -1,8 +1,8 @@
 // ─── Market context: sessions, whale (taker) delta, volume profile ───────────
 //
 // Pure helpers powering the Elliott-style panels:
-//  - "Phiên giao dịch"  → which global session is open + Bull% / drift per session
-//  - "Cá voi"           → net taker delta (buy volume − sell volume) recent candles
+//  - "Phien giao dich"  → which global session is open + Bull% / drift per session
+//  - "Ca voi"           → net taker delta (buy volume − sell volume) recent candles
 //  - volume profile     → volume-by-price histogram with a taker buy/sell split
 //
 // Everything reads ONLY closed candles so values never flicker mid-candle.
@@ -92,7 +92,7 @@ export function sessionAge(t: number): number {
 
 /**
  * Weekday of a candle OPEN time as sin/cos (period 7 days, Mon=0 … Sun=6) —
- * lets the model learn weekly cycles ("thứ Ba hay giảm", "cuối tuần mỏng")
+ * lets the model learn weekly cycles ("thu Ba hay decrease", "cuoi tuan mong")
  * the same way the 📅 cycle block counts them, but per-coin and with
  * interactions instead of raw frequency.
  */
@@ -106,9 +106,9 @@ export function dowFeatures(t: number): [number, number] {
 /**
  * Calendar-window flags from the candle OPEN time (UTC day — matches Binance
  * daily candles): [domStart, domEnd, qEnd]
- *   domStart — 1st–3rd of the month (đầu tháng: dòng tiền tái phân bổ)
- *   domEnd   — 3 ngày cuối tháng (cuối tháng: rebalance, chốt lãi)
- *   qEnd     — domEnd ∩ tháng cuối quý (3/6/9/12 — kết quý, mạnh hơn cuối tháng)
+ *   domStart — 1st–3rd of the month (dau thang: dong tien tai phan bo)
+ *   domEnd   — 3 ngay cuoi thang (cuoi thang: rebalance, chot lai)
+ *   qEnd     — domEnd ∩ thang cuoi quy (3/6/9/12 — ket quy, manh hon cuoi thang)
  * All pure functions of the timestamp → no lookahead, safe as features.
  */
 export function calendarFlags(t: number): [number, number, number] {

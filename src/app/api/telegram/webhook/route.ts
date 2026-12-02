@@ -1,19 +1,19 @@
-// ─── /api/telegram/webhook — nhận Telegram update (callback_query inline keyboard) ──
-// tgMainKeyboard() bắn 4 nút callback_data (tg_train/tg_balance/tg_roi/tg_audit) —
-// trước 0.3.54 CHƯA CÓ handler nào (bot chỉ gửi đi, không nhận về). Route này hoàn
-// chỉnh mạch: Telegram POST update lên đây → answerCallbackQuery (tắt spinner) +
-// gửi lại số liệu tương ứng nút.
+// ─── /api/telegram/webhook — nhan Telegram update (callback_query inline keyboard) ──
+// tgMainKeyboard() ban 4 nut callback_data (tg_train/tg_balance/tg_roi/tg_audit) —
+// before 0.3.54 CHUA CO handler nao (bot only gui di, not nhan ve). Route this hoan
+// chinh mach: Telegram POST update up here → answerCallbackQuery (tat spinner) +
+// gui lai so lieu tuong ung nut.
 //
-// Đăng ký webhook trên VPS (domain public đã có Caddy/cloudflared):
-//   SECRET=$(openssl rand -hex 16)   # lưu vào TELEGRAM_WEBHOOK_SECRET rồi restart app
+// Dang ky webhook above VPS (domain public already has Caddy/cloudflared):
+//   SECRET=$(openssl rand -hex 16)   # luu enter TELEGRAM_WEBHOOK_SECRET roi restart app
 //   curl -s "https://api.telegram.org/bot<TOKEN>/setWebhook" \
 //     -d "url=https://<domain>/api/telegram/webhook" \
 //     -d "secret_token=$SECRET"
 //
-// An toàn: (1) nếu đặt TELEGRAM_WEBHOOK_SECRET thì header
-// X-Telegram-Bot-Api-Secret-Token phải khớp; (2) CHỈ trả lời callback từ chat ĐÃ
-// LINK (effectiveChatId) — chat lạ chỉ được tắt spinner; (3) toàn bộ reply là
-// ĐỌC-THÔNG-KÊ, không có action nặng (không train LLM, không gọi Binance).
+// Safe: (1) if dat TELEGRAM_WEBHOOK_SECRET then header
+// X-Telegram-Bot-Api-Secret-Token must khop; (2) CHI tra loi callback tu chat DA
+// LINK (effectiveChatId) — chat la only is tat spinner; (3) toan bo reply is
+// DOC-THONG-KE, not has action nang (not train LLM, not goi Binance).
 
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
@@ -33,7 +33,7 @@ const BOOKS: Array<{ k: string; model: string; col: string }> = [
 const fmtU = (n: number): string => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sgn = (n: number): string => `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
 
-/** Σ closed per book theo chuẩn single ledger: S × pct/100 (pct = pnlPct/roePct) */
+/** Σ closed per book theo chuan single ledger: S × pct/100 (pct = pnlPct/roePct) */
 async function bookAgg(): Promise<Array<{ k: string; closed: number; wins: number; roi: number; usd: number }>> {
   const out: Array<{ k: string; closed: number; wins: number; roi: number; usd: number }> = [];
   for (const b of BOOKS) {
@@ -47,7 +47,7 @@ async function bookAgg(): Promise<Array<{ k: string; closed: number; wins: numbe
         if (pct > 0) wins++;
         roi += pct;
         const s = Number(r.stakeAmt);
-        if (Number.isFinite(s) && s > 0) usd += (s * pct) / 100; // row cổ thiếu stakeAmt → góp 0, không bịa
+        if (Number.isFinite(s) && s > 0) usd += (s * pct) / 100; // row co thieu stakeAmt → gop 0, not bia
       }
       out.push({ k: b.k, closed, wins, roi: Math.round(roi * 100) / 100, usd: Math.round(usd * 100) / 100 });
     } catch {
@@ -70,7 +70,7 @@ async function buildReply(data: string): Promise<string> {
         `Closed: ${u.closed} · WR: ${u.closed ? `${u.winRate.toFixed(2)}%` : "—"} · Net ROI: ${sgn(u.netPnlPct)}%`,
       ].join("\n");
     }
-    // tg_audit — bất biến B = Free + Locked, drift = Free − (start + realized − Locked)
+    // tg_audit — bat bien B = Free + Locked, drift = Free − (start + realized − Locked)
     const agg = await bookAgg();
     const realized = Math.round(agg.reduce((a, b) => a + b.usd, 0) * 100) / 100;
     const wallet = await db.dryRunState.findUnique({ where: { id: "wallet" } }).catch(() => null);
@@ -108,7 +108,7 @@ async function buildReply(data: string): Promise<string> {
 }
 
 export async function POST(req: NextRequest) {
-  // Telegram chỉ cần 200 nhanh — mọi xử lý gói trong try, lỗi không văng ra
+  // Telegram only need 200 fast — moi xu ly goi in try, error not vang exit
   try {
     const secret = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
     if (secret) {
@@ -118,14 +118,14 @@ export async function POST(req: NextRequest) {
     let up: any = null;
     try { up = await req.json(); } catch {}
     const cb = up?.callback_query;
-    if (!cb?.id) return NextResponse.json({ ok: true }); // message/other update — bỏ qua
+    if (!cb?.id) return NextResponse.json({ ok: true }); // message/other update — skip
     const tok = effectiveToken().token;
     const bound = effectiveChatId().id;
     const chatId = String(cb?.message?.chat?.id ?? "");
     const data = String(cb?.data ?? "");
     if (!tok) return NextResponse.json({ ok: true });
     if (!bound || chatId !== String(bound)) {
-      // chat lạ: chỉ tắt spinner, không lộ số liệu
+      // chat la: only tat spinner, not lo so lieu
       await tgApi("answerCallbackQuery", { callback_query_id: String(cb.id), text: "This chat is not linked to the bot" });
       return NextResponse.json({ ok: true });
     }

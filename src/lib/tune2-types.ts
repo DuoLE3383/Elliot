@@ -1,21 +1,21 @@
-// ─── tune2-types — TYPE + HẰNG SỐ DÙNG CHUNG client ↔ server (0.3.0) ─────────
-// File THUẦN (không fs/db/prisma) — client component (tune2-card.tsx) import
-// được an toàn, không dính lỗi "Can't resolve 'fs'" kiểu 0.2.55. Logic luật số
-// + đo DB + persist nằm ở tune2.ts (server-only).
+// ─── tune2-types — TYPE + HANG SO DUNG CHUNG client ↔ server (0.3.0) ─────────
+// File THUAN (not fs/db/prisma) — client component (tune2-card.tsx) import
+// is an toan, not dinh error "Can't resolve 'fs'" kieu 0.2.55. Logic luat so
+// + do DB + persist nam o tune2.ts (server-only).
 
 export type BookId = "a" | "b" | "c" | "d";
 
-/** Số lệnh đóng tối thiểu của MỘT book trước khi luật được phép phát ngôn. */
+/** So closed trade toi thieu of MOT book before when luat is phep phat ngon. */
 export const TUNE2_MIN_N = 5;
 
 export interface Tune2Stats {
   n: number;
   wr: number; // % (roi > 0)
-  avgWin: number; // % ROI TB lệnh thắng
-  avgLoss: number; // % ROI TB lệnh thua (số ÂM)
+  avgWin: number; // % ROI TB trade win
+  avgLoss: number; // % ROI TB trade loss (so AM)
   payoff: number; // |avgWin / avgLoss|
-  expectancy: number; // % ROI TB/lệnh = netRoi / n
-  netRoi: number; // % ROI cộng dồn
+  expectancy: number; // % ROI TB/trade = netRoi / n
+  netRoi: number; // % ROI cong don
 }
 
 export interface Tune2Extra {
@@ -27,14 +27,14 @@ export interface Tune2Extra {
 export interface Tune2Item {
   book: BookId;
   kind: "rr" | "floor";
-  /** tham số CHÍNH — hiển thị from → to; extras đi kèm (áp cùng lúc). */
+  /** tham so CHINH — hien thi from → to; extras di kem (ap same luc). */
   param: string;
   extras: Tune2Extra[];
   from: number;
   to: number;
-  /** key i18n — client render lý do theo ngôn ngữ đang bật */
+  /** key i18n — client render ly do theo ngon ngu in progress bat */
   reasonKey: string;
-  /** số liệu cắm vào reasonKey ({wr} {pay} {n} {from} {to}…) */
+  /** so lieu cam enter reasonKey ({wr} {pay} {n} {from} {to}…) */
   args: Record<string, string | number>;
   status: "pending" | "applied" | "dismissed";
   appliedAt: string | null;

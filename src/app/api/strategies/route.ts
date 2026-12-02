@@ -1,16 +1,16 @@
-// ─── /api/strategies — Strategy Lab: ứng viên chiến lược A/B ─────────────────
-// GET    ?symbol&interval            → các biến thể của combo (mới trước)
+// ─── /api/strategies — Strategy Lab: ung vien chien luoc A/B ─────────────────
+// GET    ?symbol&interval            → cac bien the of combo (new before)
 // POST   {action:"generate", symbol, interval}
-//                                    → server sinh ứng viên (grid + feature
-//                                      importance của champion) + backtest
-//                                      TẤT CẢ trên klines thật rồi lưu; trả count
-// PATCH  {id, action:"apply"}        → đánh dấu đã áp dụng (client tự nạp config
-//                                      vào settings như apply-best cũ)
-// DELETE ?id                         → xoá một biến thể
+//                                    → server sinh ung vien (grid + feature
+//                                      importance of champion) + backtest
+//                                      TAT CA above klines that roi luu; tra count
+// PATCH  {id, action:"apply"}        → danh dau already ap dung (client tu nap config
+//                                      enter settings nhu apply-best old)
+// DELETE ?id                         → xoa mot bien the
 //
-// 0.2.36 — suggestFrom() cũ greedy top-1 vứt ~21 ứng viên mỗi lần train; lab
-// này giữ lại toàn bộ để so sánh thật. Chạy thuần server (0.2.35 dọn compute
-// khỏi trình duyệt).
+// 0.2.36 — suggestFrom() old greedy top-1 vut ~21 ung vien each lan train; lab
+// this giu lai toan bo to so sanh that. Chay thuan server (0.2.35 don compute
+// khoi trinh duyet).
 
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
@@ -57,7 +57,7 @@ const serialize = (r: {
     const parsed = JSON.parse(r.config) as unknown;
     if (typeof parsed === "object" && parsed != null) config = parsed as LabConfig;
   } catch {
-    // corrupted row → default rỗng, client sẽ bỏ qua biến thể này
+    // corrupted row → default rong, client will skip bien the this
   }
   let metrics: LabMetrics | null = null;
   if (r.metrics) {
@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
   if (!symbol || !interval) {
     return NextResponse.json({ error: "symbol, interval required" }, { status: 400 });
   }
-  // cfg hiện tại của engine — baseline của lab; engine chưa init thì dùng default
+  // cfg current of engine — baseline of lab; engine not yet init then dung default
   let baseCfg: unknown = null;
   try {
     baseCfg = engineSnapshot().cfg;

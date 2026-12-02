@@ -1,20 +1,20 @@
-// ─── Scan broadcast — "TOP coin tiềm năng" Telegram template ─────────────────
+// ─── Scan broadcast — "TOP coin tiem nang" Telegram template ─────────────────
 // Rebuilds the scan message in the user's favourite signal-bot format:
 //
-//   🏆 PEPE ENA — TOP 2 COIN TIỀM NĂNG NHẤT
-//   ⏰ 20h34 29/10/2026 │ Lần #6689
+//   🏆 PEPE ENA — TOP 2 COIN TIEM NANG NHAT
+//   ⏰ 20h34 29/10/2026 │ Lan #6689
 //   📋 Vol≥$7M │ PL1≥5%
 //
 //   ✅ PEPE/USDT 1h │ Score: 60.8 (61%) │ BUY ⚡NEW
 //   ────────────────────────────
 //   💰 Last price : …
 //   … (Support/Res, Volume 24h, R:R, ATR %, PL1 %, Buy pressure)
-//   📡 Technical signals: (EMA stack, RSI zone, MACD momentum, áp lực)
+//   📡 Technical signals: (EMA stack, RSI zone, MACD momentum, ap luc)
 //   💡 Trade idea: (Entry range, SL, TP1, TP2)
 //
 //   ═════════════════════════════════
-//   📊 Tổng: 2 coins đạt tiêu chí
-//   ⏱ Quét lại sau 5 phút
+//   📊 Tong: 2 coins reach tieu chi
+//   ⏱ Quet lai after 5 phut
 //
 // The message is ALWAYS Vietnamese (it mirrors the user's reference template).
 // Data sources: the ranked scan rows (per symbol×TF) + a fresh 1h kline fetch
@@ -51,8 +51,8 @@ import {
 import { SCAN_DIGEST_POOL, SCAN_DIGEST_TOP_N, pval } from "./params";
 import { getMarketPulse } from "./market-pulse";
 
-// MỘT thuật toán gate sống ở ./bcast-gate — re-export để chỗ cũ (test, panel)
-// vẫn import từ đây được mà không tạo bản sao thuật toán.
+// MOT thuat toan gate live o ./bcast-gate — re-export to cho old (test, panel)
+// still import tu here is that not tao ban why thuat toan.
 export {
   BCAST_VOL_MIN,
   BCAST_PL1_MIN,
@@ -73,16 +73,16 @@ const CANDIDATE_POOL = 8; // ranked rows inspected before giving up on filters
 
 const HR_LINE = "─────────────────";
 const HEAVY_LINE = "═══════════════";
-// (escHtml đã bỏ 0.2.45 — tin quét không còn nhúng lý do chặn từ dữ liệu động)
+// (escHtml already skip 0.2.45 — tin quet not con nhung ly do block tu du lieu dong)
 
 export interface BcastState {
-  /** message counter — "Lần #N" */
+  /** message counter — "Lan #N" */
   n: number;
   /** `${symbol}-${interval}` keys already broadcast → ⚡NEW tagging */
   seen: Record<string, number>;
   /** symbol → epoch-ms of its last broadcast, ANY interval — re-broadcast cooldown */
   lastB: Record<string, number>;
-  /** epoch-ms của lần gửi tin "QUÉT LỆNH · TOP 10" gần nhất (0.2.35) */
+  /** epoch-ms of lan gui tin "QUET LENH · TOP 10" gan most (0.2.35) */
   scan10?: number;
 }
 
@@ -333,8 +333,8 @@ function coinBlock(c: CoinTech): string[] {
   return lines;
 }
 
-/** Phán quyết gate cho MỘT combo quét — upsert vào bảng BcastVerdict (custom.db)
- *  và hiện thẳng trên panel; Telegram chỉ đăng combo verdict "pass". */
+/** Phan quyet gate cho MOT combo quet — upsert enter bang BcastVerdict (custom.db)
+ *  and current thang above panel; Telegram only dang combo verdict "pass". */
 export interface BcastVerdictRow {
   symbol: string;
   interval: string;
@@ -348,21 +348,21 @@ export interface BcastVerdictRow {
 
 /**
  * Build the whole broadcast message. Returns `text: null` when nothing passes
- * the filters (no message is sent rather than spamming an empty one) — nhưng
- * `verdicts` LUÔN đầy đủ cho mọi combo đầu vào: đây là phán quyết của thuật
- * toán gate duy nhất (bcast-gate.gateRow) mà panel đọc lại qua DB.
+ * the filters (no message is sent rather than spamming an empty one) — but
+ * `verdicts` LUON day du cho moi combo dau enter: here is phan quyet of thuat
+ * toan gate duy most (bcast-gate.gateRow) that panel read lai qua DB.
  */
 export async function buildTopCoinsMessage(
   rows: ScanRow[],
   tickers: Record<string, Ticker>,
   state: BcastState,
   uniSyms?: Set<string>,
-  /** ngưỡng chất lượng chung từ cfg — không truyền → BCAST_* mặc định */
+  /** nguong chat luong chung tu cfg — not truyen → BCAST_* mac dinh */
   sp?: QualSp,
 ): Promise<{ text: string | null; picked: ScanRow[]; verdicts: BcastVerdictRow[] }> {
   const spEff = sp ?? { score: BCAST_SCORE_MIN, auc: BCAST_AUC_MIN, acc: BCAST_ACC_MIN };
   const nowMs = Date.now();
-  // ── MỘT lần chấm duy nhất bằng gateRow cho TẤT CẢ combo ──────────────────
+  // ── MOT lan cham duy most bang gateRow cho TAT CA combo ──────────────────
   const verdicts: BcastVerdictRow[] = rows.map((r) => {
     const g = gateRow(r, {
       now: nowMs,
@@ -406,13 +406,13 @@ export async function buildTopCoinsMessage(
       });
       if (contra) {
         console.info(`[bcast] ${cand.symbol} ${cand.interval} type: ${contra}`);
-        // cập nhật phán quyết — coherence là một phần của CÙNG thuật toán
+        // cap nhat phan quyet — coherence is mot phan of CUNG thuat toan
         const vd = verdicts.find((x) => x.symbol === cand.symbol && x.interval === cand.interval);
         if (vd) {
           vd.verdict = "reject";
           vd.reason = contra;
         }
-        continue; // tín hiệu tự mâu thuẫn — thử combo kế tiếp
+        continue; // tin hieu tu mau thuan — thu combo ke tiep
       }
       picked.push(c);
     }
@@ -452,24 +452,24 @@ export async function buildTopCoinsMessage(
     `Data: ${CANDIDATE_POOL} best combos out of ${rows.length} scanned combos`,
   ];
   for (const c of picked) out.push(...coinBlock(c), "");
-  // PHẢN QUYẾT ĐẦY ĐỦ cả khi có tin — trước đây trả `verdicts: []` khiến
-  // broadcastTick (tick 5 phút) không persist được pass verdict vào bảng
-  // BcastVerdict: Telegram đăng "PASSED THE GATE" nhưng panel web đếm thiếu,
-  // `at` của pass không được refresh. Coherence-reject đã mutate trong mảng
-  // ở trên nên mảng này luôn là phán quyết cuối cùng của tick.
+  // PHAN QUYET DAY DU ca when has tin — before here tra `verdicts: []` khien
+  // broadcastTick (tick 5 phut) not persist is pass verdict enter bang
+  // BcastVerdict: Telegram dang "PASSED THE GATE" but panel web dem thieu,
+  // `at` of pass not is refresh. Coherence-reject already mutate in mang
+  // o above should mang this luon is phan quyet cuoi same of tick.
   out.push(HEAVY_LINE, `📊 Total: ${picked.length} coins passed the criteria`, `⏱ Next scan in 5 minutes`);
   return { text: out.join("\n"), picked: picked.map((c) => c.row), verdicts };
 }
 
-// ─── Scan digest — tin "QUÉT LỆNH" 8 giờ/lần (0.2.35, khoét gọn 0.2.45) ─────
-// 0.2.35: tin tổng hợp 8h/lần — 10 combo tốt nhất theo điểm model KỂ CẢ chưa
-// đạt cổng (kèm lý do chặn). 0.2.45 theo yêu cầu "điểm dưới điểm cài đặt thì
-// khỏi post cho đỡ spam — post những thứ cần thiết thôi như thông tin thị
-// trường, tình hình phiên": tin CHỈ liệt kê combo ĐẠT CỔNG (🚀 + SL/TP);
-// 0 combo đạt → KHÔNG gửi gì cả (verdict vẫn ghi đủ bảng BcastVerdict cho
-// panel web). Đáy tin thêm 1 dòng thông tin thị trường (F&G · BTC.D ·
-// funding · long/short) từ market-pulse (0.2.43) — fail-soft, lỗi nguồn ngoài
-// không cản tin quét.
+// ─── Scan digest — tin "QUET LENH" 8 gio/lan (0.2.35, khoet gon 0.2.45) ─────
+// 0.2.35: tin tong hop 8h/lan — 10 combo tot most theo diem model KE CA not yet
+// reach cong (kem ly do block). 0.2.45 theo yeu cau "diem below diem cai dat then
+// khoi post cho do spam — post nhung thu need thiet thoi nhu thong tin thi
+// truong, tinh hinh phien": tin CHI liet ke combo DAT CONG (🚀 + SL/TP);
+// 0 combo reach → KHONG gui gi ca (verdict still write du bang BcastVerdict cho
+// panel web). Day tin them 1 dong thong tin thi truong (F&G · BTC.D ·
+// funding · long/short) tu market-pulse (0.2.43) — fail-soft, error nguon outside
+// not can tin quet.
 
 /** F&G label for the market footer line — English is the app's main language. */
 const FG_VN: Record<string, string> = {
@@ -480,7 +480,7 @@ const FG_VN: Record<string, string> = {
   "Extreme Greed": "Extreme Greed",
 };
 
-/** 1 dòng "🌡 Thị trường: …" — F&G · BTC.D · funding · long/short. */
+/** 1 dong "🌡 Thi truong: …" — F&G · BTC.D · funding · long/short. */
 async function marketPulseLine(): Promise<string | null> {
   try {
     const mp = await getMarketPulse();
@@ -500,7 +500,7 @@ async function marketPulseLine(): Promise<string | null> {
     if (parts.length === 0) return null;
     return `🌡 <b>Market:</b> ${parts.join(" · ")}`;
   } catch {
-    return null; // nguồn ngoài chết — tin quét vẫn gửi, chỉ thiếu dòng này
+    return null; // nguon outside dead — tin quet still gui, only thieu dong this
   }
 }
 
@@ -513,7 +513,7 @@ export async function buildScanTop10Message(
 ): Promise<{ text: string | null; picked: ScanRow[]; verdicts: BcastVerdictRow[] }> {
   const spEff = sp ?? { score: BCAST_SCORE_MIN, auc: BCAST_AUC_MIN, acc: BCAST_ACC_MIN };
   const nowMs = Date.now();
-  // MỘT lần chấm duy nhất bằng gateRow cho TẤT CẢ combo — cùng thuật toán
+  // MOT lan cham duy most bang gateRow cho TAT CA combo — same thuat toan
   const verdicts: BcastVerdictRow[] = rows.map((r) => {
     const g = gateRow(r, {
       now: nowMs,
@@ -534,8 +534,8 @@ export async function buildScanTop10Message(
     };
   });
 
-  // pool: CHỈ combo ĐẠT CỔNG (0.2.45 — combo bị chặn không vào tin nữa), mỗi
-  // symbol một combo, điểm giảm dần, tối đa SCAN_DIGEST_POOL để làm giàu
+  // pool: CHI combo DAT CONG (0.2.45 — combo is block not enter tin nua), each
+  // symbol mot combo, diem decrease dan, toi da SCAN_DIGEST_POOL to lam giau
   const seenSym = new Set<string>();
   const candidates: ScanRow[] = [];
   for (const r of [...rows].sort((a, b) => b.score - a.score)) {
@@ -550,7 +550,7 @@ export async function buildScanTop10Message(
   const enriched: CoinTech[] = [];
   for (const cand of candidates) {
     const c = await enrich(cand, tickers, state.seen);
-    if (!c) continue; // vol/fetch hỏng — bỏ khỏi tin (verdict giữ như buildTopCoinsMessage)
+    if (!c) continue; // vol/fetch hong — skip khoi tin (verdict giu nhu buildTopCoinsMessage)
     const vd = verdicts.find((x) => x.symbol === cand.symbol && x.interval === cand.interval);
     const contra = passesCoherence({
       long: cand.bias !== "SHORT",
@@ -562,13 +562,13 @@ export async function buildScanTop10Message(
     if (contra && vd) {
       vd.verdict = "reject";
       vd.reason = contra;
-      continue; // tự mâu thuẫn → thành reject — không liệt kê
+      continue; // tu mau thuan → thanh reject — not liet ke
     }
     enriched.push(c);
     if (enriched.length >= pval("SCAN_DIGEST_TOP_N", SCAN_DIGEST_TOP_N)) break;
   }
-  // 0 combo đạt cổng sau enrich → KHÔNG gửi tin (đỡ spam — 0.2.45);
-  // verdict đã đầy đủ ở trên, engine vẫn ghi DB cho panel trước khi check text.
+  // 0 combo reach cong after enrich → KHONG gui tin (do spam — 0.2.45);
+  // verdict already day du o above, engine still write DB cho panel before when check text.
   if (enriched.length === 0) return { text: null, picked: [], verdicts };
 
   // clock in the CHANNEL's timezone — the server runs UTC, the reader is VN

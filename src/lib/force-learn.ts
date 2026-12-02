@@ -1,7 +1,7 @@
-// ─── FORCE LEARN — server-side, đọc từ AutoTrade methodId="force" ───
-// Không dùng localStorage: close chạy ở server, browser không thấy.
-// Train auto: EXCLUDE methodId="force" (không nhiễu model).
-// Force learn: chỉ học OUTCOME theo symbol+TF+side.
+// ─── FORCE LEARN — server-side, read tu AutoTrade methodId="force" ───
+// Not dung localStorage: close chay o server, browser not thay.
+// Train auto: EXCLUDE methodId="force" (not nhieu model).
+// Force learn: only hoc OUTCOME theo symbol+TF+side.
 export type ForceStats = { n: number; wins: number; wr: number; netUsd: number; netPct: number };
 export async function fetchForceStats(symbol: string, interval: string, side: string): Promise<ForceStats | null> {
   const r = await fetch(`/api/force-stats?symbol=${symbol}&interval=${interval}&side=${side}`, { cache: "no-store" });

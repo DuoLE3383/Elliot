@@ -1,17 +1,17 @@
-// ─── tg-alerts — 3 tầng thông báo Telegram cho auto engine (0.2.71) ──────────
-// "suggest what user need to notify" — trả lời bằng cấu trúc, không phải cảm
-// tính:
-//   1. ALERT  🔴 sự kiện chủ bot PHẢI biết NGAY (loss streak, drawdown) —
-//      KHÔNG BAO GIỜ bị mute; bắn đúng lúc chạm ngưỡng (crossing/bội N) để
-//      không spam mỗi lệnh.
-//   2. DIGEST 📊 hourly/daily đã gộp bảng lệnh (0.2.70) — kết quả luôn nhìn
-//      được sau 1 tiếng kể cả khi mute push per-trade.
-//   3. MUTE   🔕 tin rờm không hành động được (near/veto/autopsy/scan/close)
-//      — tắt THEO LOẠI qua TG_MUTE, chỉnh runtime trên panel /ai.
+// ─── tg-alerts — 3 tang thong bao Telegram cho auto engine (0.2.71) ──────────
+// "suggest what user need to notify" — tra loi bang cau truc, not must cam
+// compute:
+//   1. ALERT  🔴 su kien chu bot PHAI biet NGAY (loss streak, drawdown) —
+//      KHONG BAO GIO is mute; ban correct luc cham nguong (crossing/boi N) to
+//      not spam each trade.
+//   2. DIGEST 📊 hourly/daily already gop bang trade (0.2.70) — ket qua luon nhin
+//      is after 1 tieng ke ca when mute push per-trade.
+//   3. MUTE   🔕 tin rom not hanh dong is (near/veto/autopsy/scan/close)
+//      — tat THEO LOAI qua TG_MUTE, chinh runtime above panel /ai.
 //
-// Pure helpers (lossStreakOf/ddCrossOf) tách riêng để test không chạm mạng;
-// notifyClosed() là điểm dồn duy nhất sau khi đóng lệnh — thay 5 chỗ gọi
-// msgClose rải rác trong engine.ts nên sửa một chỗ là ăn cả 5.
+// Pure helpers (lossStreakOf/ddCrossOf) tach rieng to test not cham mang;
+// notifyClosed() is diem don duy most after when close trade — thay 5 cho goi
+// msgClose rai rac in engine.ts should sua mot cho is an ca 5.
 
 import { pval, TG_DD_ALERT, TG_MUTE, TG_STREAK_ALERT } from "./params";
 import { type AutoState, type AutoTradeRow } from "./autotrade";
@@ -20,11 +20,11 @@ import { effectiveChatId, effectiveToken, tgSendMessage } from "./telegram-store
 import { msgClose, msgDrawdown, msgLossStreak } from "./tg-msgs";
 import { readUnifiedSettled } from "./unified-balance";
 
-/** các loại tin có thể bị TẮT qua TG_MUTE (alert nằm ngoài danh sách này) */
+/** cac loai tin has the is TAT qua TG_MUTE (alert nam outside danh sach this) */
 export type TgMuteCat = "near" | "veto" | "autopsy" | "scan" | "close";
 
-/** cat này có đang bị TẮT không? — đọc runtime override mỗi lần gọi (rẻ:
- *  pval chỉ tra globalThis), token lạ/rỗng bị bỏ qua im lặng. */
+/** cat this has in progress is TAT not? — read runtime override each lan goi (re:
+ *  pval only tra globalThis), token la/rong is skip im lang. */
 export function tgMuted(cat: TgMuteCat): boolean {
   const raw = String(pval("TG_MUTE", TG_MUTE) ?? "");
   return raw
@@ -33,20 +33,20 @@ export function tgMuted(cat: TgMuteCat): boolean {
     .includes(cat);
 }
 
-/** hình dạng tối thiểu một lệnh đã đóng cần cho streak/dd — đủ để test ghép */
+/** hinh dang toi thieu mot closed trade need cho streak/dd — du to test ghep */
 export type ClosedLike = {
   status: string;
   exitTime?: string | Date | null;
   pnlPct?: number | null;
-  /** M6/single-ledger — margin (USDT) đã khóa lúc mở (null = row cổ) */
+  /** M6/single-ledger — margin (USDT) already khoa luc open (null = row co) */
   stakeAmt?: number | null;
   capitalBefore?: number | null;
   capitalAfter?: number | null;
 };
 
-/** PnL USDT của 1 lệnh đóng — chuẩn single ledger S × pnlPct/100; row cổ còn
- *  chuỗi capitalBefore/After THẬT (khác null) thì fallback chuỗi. Không đoán
- *  được → NaN (chặn bẫy Number(null)=0 từng bịa "+0.00"). */
+/** PnL USDT of 1 closed trade — chuan single ledger S × pnlPct/100; row co con
+ *  chuoi capitalBefore/After THAT (different null) then fallback chuoi. Not doan
+ *  is → NaN (block bay Number(null)=0 tung bia "+0.00"). */
 export function deltaUsdOf(t: ClosedLike): number {
   const s = Number((t as any).stakeAmt);
   const p = Number(t.pnlPct);
@@ -57,8 +57,8 @@ export function deltaUsdOf(t: ClosedLike): number {
   return NaN;
 }
 
-/** Các lệnh thua LIÊN TIẾP tính tới hiện tại, mới nhất trước (pnl ≤ 0 = thua —
- *  hoà không reset chuỗi; thắng cắt chuỗi ngay). lossStreakOf = .length. */
+/** Cac trade loss LIEN TIEP compute toi current, new most before (pnl ≤ 0 = loss —
+ *  hoa not reset chuoi; win cat chuoi ngay). lossStreakOf = .length. */
 export function losingStreakTrades<T extends ClosedLike>(trades: T[]): T[] {
   const closed = trades
     .filter((x) => x.status === "closed" && x.exitTime)
@@ -83,11 +83,11 @@ export interface DdCross {
 }
 
 /**
- * Drawdown crossing — đỉnh vốn trong cửa book `windowMs` (dựng NGƯỢC từ anchor
- * thật nowEq − Σ delta chuẩn của MỌI lệnh đóng trong cửa book), mức báo động
- * = peak × (1 − ddPct%). Bắn ĐÚNG LẦN đường vốn đi XUỐNG qua mức đó
- * (trước đó ≥ level, bây giờ < level) — hồi phục rồi phá tiếp mới bắn lại.
- * Không đủ dữ liệu cửa book (cold start) → null, không đoán.
+ * Drawdown crossing — dinh von in cua book `windowMs` (dung NGUOC tu anchor
+ * that nowEq − Σ delta chuan of MOI closed trade in cua book), muc bao dong
+ * = peak × (1 − ddPct%). Ban DUNG LAN duong von di XUONG qua muc that
+ * (before that ≥ level, bay gio < level) — hoi phuc roi pha tiep new ban lai.
+ * Not du du lieu cua book (cold start) → null, not doan.
  */
 export function ddCrossOf(
   trades: ClosedLike[],
@@ -100,15 +100,15 @@ export function ddCrossOf(
   if (!(ddPct > 0) || !(windowMs > 0)) return null;
   const win = trades.filter((x) => x.status === "closed" && x.exitTime && +new Date(x.exitTime) >= atMs - windowMs);
   if (win.length === 0) return null;
-  // Peak era CỔ: giá trị capitalBefore/After THẬT của lệnh trong cửa sổ (hành vi
-  // giữ nguyên cho row legacy còn chuỗi von).
+  // Peak era CO: gia tri capitalBefore/After THAT of trade in cua so (hanh vi
+  // giu nguyen cho row legacy con chuoi von).
   let peak = 0;
   for (const t of win) peak = Math.max(peak, t.capitalBefore ?? 0, t.capitalAfter ?? 0);
   if (!(peak > 0)) {
-    // capitalBefore/After đã ngừng ghi (era stakeAmt) → peak cũ luôn = 0 →
-    // drawdown KHÔNG BAO GIỜ bắn. Dựng peak NGƯỢC từ anchor thật nowEq (balance
-    // sau lệnh vừa đóng), trừ dần delta chuẩn (S × pnlPct/100) theo thứ tự đóng
-    // mới → cũ; lệnh không đo được delta (NaN) thì bỏ qua — không bịa.
+    // capitalBefore/After already ngung write (era stakeAmt) → peak old luon = 0 →
+    // drawdown KHONG BAO GIO ban. Dung peak NGUOC tu anchor that nowEq (balance
+    // after trade vua close), tru dan delta chuan (S × pnlPct/100) theo thu tu close
+    // new → old; trade not do is delta (NaN) then skip — not bia.
     let eq = nowEq;
     peak = eq > 0 ? eq : 0;
     const seq = win
@@ -127,15 +127,15 @@ export function ddCrossOf(
   return null;
 }
 
-/** tg ready check giống engine (token + chatId đều phải có) */
+/** tg ready check giong engine (token + chatId deu must has) */
 const tgReady = (): boolean => Boolean(effectiveToken().token && effectiveChatId().id);
 
 /**
- * Điểm dồn SAU KHI ĐÓNG LỆNH — gọi thay cho cụm "if (tgReady) { s2 = await
- * readAutoState(); void tgSendMessage(msgClose(...)) }" lặp 5 chỗ trong
- * engine.ts: (1) push AUTO CLOSE trừ khi mute "close"; (2) 🔴 loss streak
- * khi chuỗi thua chạm bội TG_STREAK_ALERT; (3) 🔴 drawdown khi vốn cắt xuống
- * mức đỉnh 24h × (1 − TG_DD_ALERT%). Telegram là phụ — lỗi gửi không throw.
+ * Diem don SAU KHI DONG LENH — goi thay cho cum "if (tgReady) { s2 = await
+ * readAutoState(); void tgSendMessage(msgClose(...)) }" lap 5 cho in
+ * engine.ts: (1) push AUTO CLOSE tru when mute "close"; (2) 🔴 loss streak
+ * when chuoi loss cham boi TG_STREAK_ALERT; (3) 🔴 drawdown when von cat down
+ * muc dinh 24h × (1 − TG_DD_ALERT%). Telegram is phu — error gui not throw.
  */
 export async function notifyClosed(closed: AutoTradeRow): Promise<void> {
   if (!tgReady()) return;
@@ -146,8 +146,8 @@ export async function notifyClosed(closed: AutoTradeRow): Promise<void> {
     // the Binance API call, never from this helper.
     const unified = await readUnifiedSettled().catch(() => null);
     const balAfter = unified?.balance ?? st.capital ?? (closed.capitalAfter ?? 0);
-    // Delta chuẩn single-ledger (S × pnlPct/100, fallback chuỗi cổ thật);
-    // NaN → giữ 0 như hành vi cũ — balBefore chỉ phụ vụ cho ngưỡng dd.
+    // Delta chuan single-ledger (S × pnlPct/100, fallback chuoi co that);
+    // NaN → giu 0 nhu hanh vi old — balBefore only phu vu cho nguong dd.
     const dSelf = deltaUsdOf(closed);
     const deltaUsdt = Number.isFinite(dSelf) ? dSelf : 0;
     const balBefore = balAfter - deltaUsdt;
@@ -170,6 +170,6 @@ export async function notifyClosed(closed: AutoTradeRow): Promise<void> {
       if (x) await tgSendMessage(msgDrawdown(x, closed), "HTML");
     }
   } catch {
-    // telegram là phụ — không chặn vòng engine
+    // telegram is phu — not block vong engine
   }
 }

@@ -41,8 +41,8 @@ export function replayExit(
   const notes: string[] = ["close-price replay - do not use wick price", "dcaCount=0 (DB does not store DCA count)"];
   const entry = trade.entryPrice;
   const entryMs = new Date(trade.entryTime).getTime();
-  // 1) Tái tạo act/dist như updateTrail — khóa 1 lần từ ATR lúc vào lệnh
-  // trail-roi: không ATR. act chỉ để chẩn đoán trailArmed (arm ROI net / lev).
+  // 1) Tai tao act/dist nhu updateTrail — khoa 1 lan tu ATR luc enter trade
+  // trail-roi: not ATR. act only to chan doan trailArmed (arm ROI net / lev).
   const act = cfg.trailRoiArm / Math.max(1, trade.leverage);
   let peak = entry;
   let p1Pct: number | null = trade.p1Pct ?? null, p1Share: number | null = trade.p1Share ?? null, tp2Pct = trade.tp2Pct ?? 0, trailPct = trade.trailPct ?? 0;
@@ -57,7 +57,7 @@ export function replayExit(
   }
   const peakRoi = peakPrice != null ? Math.round(trailMovePct(trade.side, entry, peakPrice) * trade.leverage * 100) / 100 : null;
   const trailArmed = peakRoi != null && peakRoi >= 0 && peakRoi >= act * Math.max(1, trade.leverage); // peak ROI >= act ROI
-  // Missed close: nếu peak đã armed mà replay vẫn đóng thấp hơn nhiều → giá trail lẽ ra chốt = peak lùi 1% ROI (roiStop)
+  // Missed close: if peak already armed that replay still close low hon many → gia trail le exit chot = peak lui 1% ROI (roiStop)
   let missedClosePrice: number | null = null, missedPnlPct: number | null = null;
   if (peakPrice != null && peakRoi != null && peakRoi > 3) {
     const roiStopP = trailRoiStopPrice(trade.side, entry, peakRoi, trade.leverage);
@@ -78,7 +78,7 @@ export function replayExit(
       return finish(price, sorted[i].t, "sl", p1Pct, p1Share, trade, notes, { peakPrice, peakRoi, trailArmed, missedClosePrice, missedPnlPct });
     }
     if (runner) {
-      // trail-roi: runner dùng cùng logic, tp1Done=true (arm 3% net nằm trong trail-roi.ts)
+      // trail-roi: runner dung same logic, tp1Done=true (arm 3% net nam in trail-roi.ts)
       peak = trailNextPeak(trade.side, peak, trade.side === "SHORT" ? (bar.l ?? price) : (bar.h ?? price));
       const worst = trade.side === "SHORT" ? (bar.h ?? price) : (bar.l ?? price);
       const dR = trailRoiDecide({ side: trade.side, entry, lev: trade.leverage, price: worst, peakPrice: peak,
@@ -89,7 +89,7 @@ export function replayExit(
     // NORMAL PHASE - trail before SL/TP like evalExit
     // 0.3.42 - peak uses WICK (H/L), hit check uses WICK - matches live engine
     if (cfg.trailOn) {
-      // trail-roi: peak + hit theo WICK, ROI net, không ATR
+      // trail-roi: peak + hit theo WICK, ROI net, not ATR
       const peakWick = trade.side === "SHORT" ? (bar.l ?? bar.c) : (bar.h ?? bar.c);
       const worstWick = trade.side === "SHORT" ? (bar.h ?? bar.c) : (bar.l ?? bar.c);
       peak = trailNextPeak(trade.side, peak, peakWick);

@@ -65,7 +65,7 @@ interface AllTrainState {
   total: number;
   current: string;
   saved: number;
-  /** số worker đang chạy song song (1 = fallback tuần tự) */
+  /** so worker in progress chay song song (1 = fallback tuan tu) */
   workers: number;
   best: { symbol: string; interval: string; acc: number; auc: number; score: number } | null;
 }
@@ -157,34 +157,34 @@ export default function Home() {
   const [xgbRuns, setXgbRuns] = useState<RunRow[]>([]);
   /** best-ever run of the current combo (auc → acc → newest) — crowned in history */
   const [xgbChampion, setXgbChampion] = useState<RunRow | null>(null);
-  /** bộ đề xuất AI ĐÃ LƯU của combo trên server — phương án dự phòng cho nút
-   *  🤖 AI khi chưa có kết quả train trong phiên (reload trang/pm2 restart làm
-   *  mất `xgb` trong RAM; combo đã train bao giờ thì bảng Suggestion luôn còn). */
+  /** bo de xuat AI DA LUU of combo above server — phuong an du phong cho nut
+   *  🤖 AI when not yet has ket qua train in phien (reload trang/pm2 restart lam
+   *  mat `xgb` in RAM; combo already train bao gio then bang Suggestion luon con). */
   const [aiSaved, setAiSaved] = useState<SuggestionRow | null>(null);
   /** applying the champion suggestion right now */
   const [applyingBest, setApplyingBest] = useState(false);
   /** progress of a "train ALL pairs × all timeframes" pass (null = idle) */
   const [allTrain, setAllTrain] = useState<AllTrainState | null>(null);
-  /** tổng tín hiệu tích luỹ per combo `SYM|TF` (bảng SignalTotal — 0.2.32);
-   *  đọc từ snapshot /api/engine mà poller 2s đã fetch sẵn */
+  /** tong tin hieu tich luy per combo `SYM|TF` (bang SignalTotal — 0.2.32);
+   *  read tu snapshot /api/engine that poller 2s already fetch san */
   const [sigTotals, setSigTotals] = useState<Record<string, number>>({});
   /** bumped after any DB mutation → history lists reload */
   const [histRefresh, setHistRefresh] = useState(0);
-  // ── market context (ticker strip) + view tính Ở SERVER ──────────────────
+  // ── market context (ticker strip) + view compute O SERVER ──────────────────
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
   /** open auto dry-run position — polled lightly for the KPI right panel */
   const [autoOpen, setAutoOpen] = useState<AutoTradeRow | null>(null);
-  /** MỌI thứ panel cần — signals/papers/wyckoff/kpi/analysis/pies/sessions/
-   *  watchlist đều từ /api/view (poll 2s). Client chỉ vẽ: chart + JSON (0.2.35) */
+  /** MOI thu panel need — signals/papers/wyckoff/kpi/analysis/pies/sessions/
+   *  watchlist deu tu /api/view (poll 2s). Client only ve: chart + JSON (0.2.35) */
   const [view, setView] = useState<ViewPayload | null>(null);
-  // ── live chart (SSE /api/stream — giá realtime kiểu sàn) ────────────────────
-  /** hướng tick gần nhất → giá lớn trong header chấm màu xanh/đỏ như sàn */
+  // ── live chart (SSE /api/stream — gia realtime kieu san) ────────────────────
+  /** huong tick gan most → gia large in header cham mau xanh/do nhu san */
   const [live, setLive] = useState<{ price: number; up: boolean } | null>(null);
-  /** luồng SSE đang nối — badge LIVE nháy xanh; false = đang tự nối lại */
+  /** luong SSE in progress noi — badge LIVE nhay xanh; false = in progress tu noi lai */
   const [liveOn, setLiveOn] = useState(false);
-  /** "ws" = bám websocket Binance server-side, "poll" = Node cũ rơi về REST */
+  /** "ws" = bam websocket Binance server-side, "poll" = Node old roi ve REST */
   const [liveMode, setLiveMode] = useState<LiveSrc | null>(null);
-  /** ticker 24h tươi đi kèm luồng live — đè lên board 30s cho ĐÚNG cặp đang mở */
+  /** ticker 24h tuoi di kem luong live — de up board 30s cho DUNG cap in progress open */
   const [liveTicker, setLiveTicker] = useState<Ticker | null>(null);
 
   const prevPapersRef = useRef<Map<string, Paper> | null>(null);
@@ -203,7 +203,7 @@ export default function Home() {
     }, 7000);
   }, []);
 
-  /** DB mutated → history lists (tab Đề xuất, XgbPanel runs) reload */
+  /** DB mutated → history lists (tab De xuat, XgbPanel runs) reload */
   const bumpHist = useCallback(() => setHistRefresh((k) => k + 1), []);
 
   // ── localStorage hydration (client only, after first paint) ────────────────
@@ -295,7 +295,7 @@ export default function Home() {
   }, [showExtra]);
 
   const loadData = useCallback(async (sym: string, itv: Interval, announce: boolean, silent = false) => {
-    // silent — nạp đè nền (vá lịch sử giữa luồng live): không bật spinner
+    // silent — nap de nen (va lich su between luong live): not bat spinner
     if (!silent) setLoading(true);
     try {
       const res = await fetch(`/api/klines?symbol=${encodeURIComponent(sym)}&interval=${itv}`);
@@ -322,15 +322,15 @@ export default function Home() {
       prevKeyRef.current = `${symbol}-${interval}`;
       prevPapersRef.current = null; // key switch → no toast burst
       setPinnedTime(null);
-      setView(null); // đổi cặp/khung → panel đợi view MỚI của combo đó (kéo snapshot cũ)
+      setView(null); // change cap/khung → panel doi view MOI of combo that (keo snapshot old)
     }, 0);
     return () => window.clearTimeout(id);
   }, [symbol, interval, loadData]);
 
-  // Nhịp "vá lịch sử" — luồng SSE chỉ vá ĐUÔI dãy nến (nến đang chạy + nến mới);
-  // mỗi LIVE_REPAIR_MS nạp đè toàn bộ 500 nến để trượt cửa book/khớp server, kèm
-  // ticker board cho các cặp KHÁC cặp đang mở. Spinner tắt (silent) vì chart
-  // đã cập nhật liên tục — chớp spinner mỗi 90s giữa luồng live là nhiễu mắt.
+  // Nhip "va lich su" — luong SSE only va DUOI day klines (klines in progress chay + klines new);
+  // each LIVE_REPAIR_MS nap de toan bo 500 klines to truot cua book/khop server, kem
+  // ticker board cho cac cap KHAC cap in progress open. Spinner tat (silent) because chart
+  // already cap nhat lien tuc — chop spinner each 90s between luong live is nhieu mat.
   useEffect(() => {
     const timer = window.setInterval(() => {
       void loadData(symbol, interval, true, true);
@@ -338,12 +338,12 @@ export default function Home() {
     return () => window.clearInterval(timer);
   }, [symbol, interval, loadData]);
 
-  // ── LIVE STREAM — SSE /api/stream: nến hiện tại nhảy từng tick như sàn ──────
-  // Mỗi event chỉ vá 1-2 nến cuối (mergeTail) → engine/wyckoff memo recompute
-  // nhẹ (~vài ms) thay vì nạp lại 500 nến. NGUYÊN TẮC SỐNG SÓT: server trả HTTP
-  // lỗi (502 lúc pm2 restart, 503 cloudflared flip) thì EventSource đóng HẲN và
-  // KHÔNG tự nối lại theo spec — mình tự ping lại sau 5s, chart không bao giờ
-  // chết vĩnh viễn; badge LIVE xám trong lúc chờ là hành vi đúng.
+  // ── LIVE STREAM — SSE /api/stream: klines current nhay tung tick nhu san ──────
+  // Moi event only va 1-2 klines cuoi (mergeTail) → engine/wyckoff memo recompute
+  // nhe (~vai ms) thay because nap lai 500 klines. NGUYEN TAC SONG SOT: server tra HTTP
+  // error (502 luc pm2 restart, 503 cloudflared flip) then EventSource close HAN and
+  // KHONG tu noi lai theo spec — minh tu ping lai after 5s, chart not bao gio
+  // dead vinh vien; badge LIVE xam in luc cho is hanh vi correct.
   useEffect(() => {
     let es: EventSource | null = null;
     let retryTimer: number | null = null;
@@ -358,7 +358,7 @@ export default function Home() {
           tail: Kline[];
           tk?: Ticker;
         };
-        if (dataKeyRef.current !== `${symbol}-${interval}`) return; // dữ liệu cặp cũ
+        if (dataKeyRef.current !== `${symbol}-${interval}`) return; // du lieu cap old
         if (Array.isArray(d.tail) && d.tail.length) {
           const candle = d.tail[d.tail.length - 1];
           setKlines((prev) => mergeTail(prev, d.tail, KLINE_LIMIT));
@@ -371,7 +371,7 @@ export default function Home() {
         if (d.tk && d.tk.price > 0) setLiveTicker(d.tk);
         setLiveMode(d.src);
       } catch {
-        // event bẩn → bỏ qua, luồng vẫn chạy
+        // event ban → skip, luong still chay
       }
     };
 
@@ -380,12 +380,12 @@ export default function Home() {
       es = new EventSource(`/api/stream?symbol=${encodeURIComponent(symbol)}&interval=${interval}`);
       es.onopen = () => setLiveOn(true);
       es.onerror = () => {
-        setLiveOn(false); // badge xám — đang chờ nối lại
+        setLiveOn(false); // badge xam — in progress cho noi lai
         if (es && es.readyState === EventSource.CLOSED && !stopped) {
           es.close();
           retryTimer = window.setTimeout(connect, 5_000);
         }
-        // readyState CONNECTING → browser đang tự retry theo `retry:` của SSE
+        // readyState CONNECTING → browser in progress tu retry theo `retry:` of SSE
       };
       es.addEventListener("hello", () => {
         setLiveOn(true);
@@ -406,9 +406,9 @@ export default function Home() {
   }, [symbol, interval]);
 
   const key = `${symbol}-${interval}`;
-  // 0.2.35 — ENGINE CHẠY Ở SERVER: signals/papers/sma/stop/trend + kpi + wyckoff
-  // + analysis + pies + sessions + watchlist đều từ /api/view (poll 2s bên dưới).
-  // Trình duyệt chỉ vẽ: chart (/api/klines + SSE) và các panel từ JSON có sẵn.
+  // 0.2.35 — ENGINE CHAY O SERVER: signals/papers/sma/stop/trend + kpi + wyckoff
+  // + analysis + pies + sessions + watchlist deu tu /api/view (poll 2s ben below).
+  // Trinh duyet only ve: chart (/api/klines + SSE) and cac panel tu JSON has san.
 
   // Toast diffing — announce new papers (entries) and flips
   useEffect(() => {
@@ -449,7 +449,7 @@ export default function Home() {
     }
   }, [view, key, symbol, lang, pushToast]);
 
-  // ── Wyckoff Schematic Auto Detect — máy trạng thái chạy Ở SERVER (/api/view) ──
+  // ── Wyckoff Schematic Auto Detect — may trang thai chay O SERVER (/api/view) ──
   const wyckoff = view?.wyckoff ?? null;
 
   // Wyckoff event toasts — same dataKey discipline as paper toasts; keys use
@@ -490,7 +490,7 @@ export default function Home() {
   const latestSignal = view?.signals.at(-1);
   const confirmedSignal = view?.confirmed.at(-1);
   // DIRECTIONAL gate state — a close below the SMA blocks BUYs but NEVER SELLs
-  // (tính Ở SERVER cùng engine, cùng logic)
+  // (compute O SERVER same engine, same logic)
   const gateInfo = view?.gate ?? { long: true, short: true, sma: null as number | null };
 
   // unrealized ROI % of the open position (price move × leverage)
@@ -698,10 +698,10 @@ export default function Home() {
     if (xgbRunId) void markApplied("run", xgbRunId).then((ok) => ok && bumpHist());
   }, [xgb, lang, pushToast, xgbSavedId, xgbRunId, bumpHist]);
 
-  /** Nút 🤖 AI ở dock: kết quả train TRONG PHIÊN của đúng cặp/khung thì áp
-   *  dụng trực tiếp (như cũ); chưa có (vừa tải lại trang, pm2 restart, đổi
-   *  máy…) thì rơi về bộ đề xuất ĐÃ LƯU của combo trên server — hết cảnh
-   *  "không cho chọn chiến thuật AI" chỉ vì chưa train lại trong phiên. */
+  /** Nut 🤖 AI o dock: ket qua train TRONG PHIEN of correct cap/khung then ap
+   *  dung truc tiep (nhu old); not yet has (vua tai lai trang, pm2 restart, change
+   *  may…) then roi ve bo de xuat DA LUU of combo above server — het canh
+   *  "not cho chon chien thuat AI" only because not yet train lai in phien. */
   const applyAi = useCallback(() => {
     if (xgb && xgb.key === key) {
       applyXgb();
@@ -730,7 +730,7 @@ export default function Home() {
     void markApplied("suggestion", aiSaved.id).then((ok) => ok && bumpHist());
   }, [xgb, key, aiSaved, applyXgb, lang, pushToast, bumpHist]);
 
-  /** "Chọn bản tốt nhất" — server picks the combo's best-ever suggestion and its
+  /** "Chon ban tot most" — server picks the combo's best-ever suggestion and its
    *  SL/TP/ATR levels become the active strategy (monotonic by construction:
    *  the best roll so far is what trades). */
   const applyBestXgb = useCallback(async () => {
@@ -796,9 +796,9 @@ export default function Home() {
     };
   }, [symbol, interval, histRefresh]);
 
-  // bộ đề xuất đã lưu cho nút 🤖 AI — chỉ nạp khi CHƯA có kết quả trong phiên
-  // khớp combo (xgb.key === key): có rồi thì bộ trong phiên luôn mới hơn. Ref
-  // chặn nạp lại liên tục mỗi khi xgb đổi; đổi combo thì nạp lại theo combo.
+  // bo de xuat already luu cho nut 🤖 AI — only nap when CHUA has ket qua in phien
+  // khop combo (xgb.key === key): has roi then bo in phien luon new hon. Ref
+  // block nap lai lien tuc each when xgb change; change combo then nap lai theo combo.
   const aiSavedRef = useRef("");
   useEffect(() => {
     let alive = true;
@@ -806,7 +806,7 @@ export default function Home() {
     if (!alive) return;
     if (xgb && xgb.key === key) {
       aiSavedRef.current = key;
-      setAiSaved(null); // kết quả phiên mới hơn — bỏ fallback
+      setAiSaved(null); // ket qua phien new hon — skip fallback
       return;
     }
     if (aiSavedRef.current === key) return;
@@ -827,7 +827,7 @@ export default function Home() {
   }, [symbol, interval, key, xgb]);
 
   // auto-retrain when the shown model belongs to another pair/interval — the
-  // stale banner used to sit there until the user clicked "Train lại"; now the
+  // stale banner used to sit there until the user clicked "Train lai"; now the
   // panel silently recomputes instead (one attempt per key, nothing persisted).
   // Waits until the runs list of the NEW pair has loaded so the difficulty
   // level derives from that pair's own history, not the previous pair's.
@@ -840,10 +840,10 @@ export default function Home() {
     void trainXgb(false);
   }, [xgbStale, xgbBusy, key, klines, trainXgb]);
 
-  // ── outcome scoring — chấm outcome gợi ý giờ chạy HOÀN TOÀN Ở SERVER:
-  // engine.resolveTick mỗi 5 phút lấy giá từ board 24h Binance cho MỌI symbol
-  // có suggestion chờ (kể cả cặp ngoài watchlist) — client không còn phải nộp
-  // giá mỗi 5 phút nữa (0.2.35).
+  // ── outcome scoring — cham outcome goi y gio chay HOAN TOAN O SERVER:
+  // engine.resolveTick each 5 phut fetch gia tu board 24h Binance cho MOI symbol
+  // has suggestion cho (ke ca cap outside watchlist) — client not con must nop
+  // gia each 5 phut nua (0.2.35).
 
   const pinnedIndex = useMemo(() => {
     if (pinnedTime == null || !view) return null;
@@ -932,9 +932,9 @@ export default function Home() {
   /**
    * Train ALL watched pairs × all timeframes — ON THE BACKEND. Enqueues the
    * "train:all" job (the Node worker pool runs it, persists every combo and
-   * posts the 🧠 TRAIN TOÀN BỘ XONG summary to Telegram itself). The poller
+   * posts the 🧠 TRAIN TOAN BO XONG summary to Telegram itself). The poller
    * above mirrors done/total/current/saved/best into the panel; concurrent
-   * clicks coalesce or WAIT in the queue ("nhiều người ấn chạy thì bắt chờ").
+   * clicks coalesce or WAIT in the queue ("many nguoi an chay then bat cho").
    */
   const trainAllXgb = useCallback(async () => {
     if (xgbBusy) return;
@@ -999,9 +999,9 @@ export default function Home() {
     };
   }, []);
 
-  // ── /api/view — engine + panels tính Ở SERVER, poll 2s (ngưng khi tab ẩn) ──
-  // sKey/wKey là chuỗi JSON ỔN ĐỊNH để effect chỉ chạy lại khi setting ĐỔI THẬT
-  // (object settings/wySettings mới mỗi render nhưng chuỗi không đổi).
+  // ── /api/view — engine + panels compute O SERVER, poll 2s (ngung when tab an) ──
+  // sKey/wKey is chuoi JSON ON DINH to effect only chay lai when setting DOI THAT
+  // (object settings/wySettings new each render but chuoi not change).
   const sKey = JSON.stringify({
     slPct: settings.slPct,
     tpPct: settings.tpPct,
@@ -1029,7 +1029,7 @@ export default function Home() {
         w: JSON.parse(wKey),
         pairs: pairListKey.split(",").filter(Boolean),
       });
-      // snapshot của combo cũ giữa chừng đổi cặp → bỏ, đừng render nhầm panel
+      // snapshot of combo old between chung change cap → skip, do not render nham panel
       if (alive && v && v.symbol === symbol && v.interval === interval) setView(v);
     };
     void load();
@@ -1047,23 +1047,23 @@ export default function Home() {
     };
   }, [symbol, interval, sKey, wKey, pairListKey]);
 
-  // Ticker hiển thị cho cặp ĐANG MỞ: luồng live (60s/refresh, đi kèm mỗi flush)
-  // đè lên board 30s — % đổi + H/L + vol của header chart luôn khớp giá đang chạy
+  // Ticker hien thi cho cap DANG MO: luong live (60s/refresh, di kem each flush)
+  // de up board 30s — % change + H/L + vol of header chart luon khop gia in progress chay
   const activeTicker = liveTicker ?? tickers[symbol];
   const tickerUp = (activeTicker?.changePct ?? 0) >= 0;
 
   return (
     <div className="flex min-h-dvh flex-col bg-transparent text-zinc-100 lg:h-dvh lg:min-h-0 lg:overflow-hidden">
-      {/* ── Nav dùng chung 5 trang (Home · Analytics · Arena · AI Lab · AI Revolution) ── */}
+      {/* ── Nav dung chung 5 trang (Home · Analytics · Arena · AI Lab · AI Revolution) ── */}
       <AppHeader />
-      {/* ── Header — terminal bar (sticky trên mobile: refresh/settings
-          luôn trong tầm tay khi cuộn dọc panel dài). Logo ELLIOTT chỉ còn MỘT
-          cái, nằm giữa nav AppHeader phía trên — bar này không nhắc lại */}
+      {/* ── Header — terminal bar (sticky above mobile: refresh/settings
+          luon in tam tay when cuon doc panel dai). Logo ELLIOTT only con MOT
+          cai, nam between nav AppHeader phia above — bar this not nhac lai */}
       <header className="sticky top-9 z-40 shrink-0 border-b border-zinc-800/70 bg-[#020617]/85 backdrop-blur">
         <div className="flex h-12 items-center gap-2 px-3">
-          {/* timeframes — mobile: chiếm phần dư và CUỘN NGANG trong lòng nó
-              (đừng đẩy EN/settings/refresh tràn khỏi màn hình); lg: co giãn được,
-              chật thì cuộn ngang trong lòng bar chứ không đẩy nút phải rơi khỏi màn */}
+          {/* timeframes — mobile: chiem phan du and CUON NGANG in long no
+              (do not day EN/settings/refresh tran khoi man hinh); lg: co gian is,
+              chat then cuon ngang in long bar chu not day nut must roi khoi man */}
           <div className="flex min-w-0 flex-1 overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 [scrollbar-width:none] lg:flex-initial lg:shrink [&::-webkit-scrollbar]:hidden">
             {INTERVALS.map((itv) => (
               <button
@@ -1078,8 +1078,8 @@ export default function Home() {
             ))}
           </div>
 
-          {/* live badge — TRUNG THỰC: xanh nháy khi luồng SSE đang chảy, xám khi
-              đang tự nối lại (mạng chớp/pm2 restart); tooltip kèm nguồn dữ liệu */}
+          {/* live badge — TRUNG THUC: xanh nhay when luong SSE in progress chay, xam when
+              in progress tu noi lai (mang chop/pm2 restart); tooltip kem nguon du lieu */}
           <span
             className={`hidden shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium md:flex ${liveOn
                 ? "border-emerald-900 bg-emerald-950/40 text-emerald-400"
@@ -1214,8 +1214,8 @@ export default function Home() {
                 onSelect={setSymbol}
                 defaultPairs={SYMBOLS}
               />
-              {/* 0.2.97 — universe 8h dời từ /auto về watchlist: đề xuất pair
-                  ATR+trending, người dùng tự bấm thêm vào watchlist */}
+              {/* 0.2.97 — universe 8h doi tu /auto ve watchlist: de xuat pair
+                  ATR+trending, nguoi dung tu bam them enter watchlist */}
               <UniverseCard lang={lang} existing={allPairs} onAddSymbol={(s) => void addPair(s)} />
             </div>
 
@@ -1230,12 +1230,12 @@ export default function Home() {
               {t(lang, showExtra ? "ui.hideExtra" : "ui.showExtra")}
             </button>
 
-            {/* ── CENTER: chart — terminal thuần (>0.2.82 tab Suggestions /
-                Lab / Analysis dời hẳn sang /stats, nối tiếp Journal 0.2.80) ── */}
+            {/* ── CENTER: chart — terminal thuan (>0.2.82 tab Suggestions /
+                Lab / Analysis doi han sang /stats, noi tiep Journal 0.2.80) ── */}
             <div className="rail-scroll order-2 flex min-h-0 w-full flex-col gap-3 lg:order-2 lg:overflow-hidden lg:pr-0.5">
               {/* gap-3/py-3 override the Card defaults (gap-6/py-6) — reclaims ~72px
                   of chart height; on lg the card fills the WHOLE visible rail height
-                  (h-full + flex-none) nên chart chiếm trọn cột terminal.
+                  (h-full + flex-none) should chart chiem tron cot terminal.
                   lg:min-h keeps the chart usable on short viewports (the rail scrolls
                   instead of the card collapsing) */}
                   {/* ── KPI row ────────────────────────────────────────────────── */}
@@ -1273,7 +1273,7 @@ export default function Home() {
                           )}
                         </span>
                       </CardTitle>
-                      {/* giá lớn chấm màu theo hướng tick gần nhất — như sàn */}
+                      {/* gia large cham mau theo huong tick gan most — nhu san */}
                       <span
                         className={`font-mono text-sm font-bold transition-colors duration-300 ${live ? (live.up ? "text-emerald-400" : "text-rose-400") : "text-zinc-100"
                           }`}
@@ -1289,8 +1289,8 @@ export default function Home() {
                           {activeTicker.changePct.toFixed(2)}%
                         </span>
                       )}
-                      {/* LIVE chip nhỏ cho mobile — desktop đã có badge ở thanh
-                          terminal; mất kết nối thì xám, tooltip nói đang nối lại */}
+                      {/* LIVE chip small cho mobile — desktop already has badge o thanh
+                          terminal; mat ket noi then xam, tooltip noi in progress noi lai */}
                       <span
                         className={`flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-bold tracking-wider md:hidden ${liveOn
                             ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
@@ -1306,8 +1306,8 @@ export default function Home() {
                       </span>
                       <span className="text-[10px] text-zinc-600 sm:hidden">{interval}</span>
                     </div>
-                    {/* phải: giờ cập nhật compact cho mobile + nút refresh chart
-                        — hiện ở MỌI breakpoint (cả mobile lẫn desktop giống hệt) */}
+                    {/* must: gio cap nhat compact cho mobile + nut refresh chart
+                        — current o MOI breakpoint (ca mobile lan desktop giong het) */}
                     <div className="ml-auto flex shrink-0 items-center gap-2">
                       <span className="font-mono text-[10px] text-zinc-600 md:hidden">
                         {updatedAt ? `${t(lang, "header.updated")} ${fmtTime(updatedAt, lang)}` : t(lang, "header.loading")}
@@ -1437,9 +1437,9 @@ export default function Home() {
                   <WyckoffPanel lang={lang} wy={wyckoff} on={wySettings.enabled} sens={wySettings.sens} />
                 </TabsContent>
               </Tabs>
-              {/* Auto Trade — tách sang trang riêng /auto (0.2.95): rail hẹp
-                  không đủ cho book dry-run A/B; launcher còn hiển thị vị thế
-                  đang mở để biết engine còn sống */}
+              {/* Auto Trade — tach sang trang rieng /auto (0.2.95): rail hep
+                  not du cho book dry-run A/B; launcher con hien thi vi the
+                  in progress open to biet engine con live */}
               <Button
                 variant="outline"
                 className="h-9 w-full shrink-0 justify-between gap-2 border-zinc-800 bg-zinc-900/60 px-3 hover:bg-zinc-800"

@@ -77,25 +77,25 @@ export interface XgbResult {
    *  trades existed for the combo: n samples from real win/lose outcomes,
    *  `agree` = how many the trained model labels correctly (in-sample fit) */
   lessons?: { n: number; wins: number; losses: number; agree: number };
-  /** champion–challenger finetune — điểm val của từng ứng viên trong grid +
-   *  bộ thắng. Vắng mặt khi TUNE_GRID = false (train 1 bộ base). */
+  /** champion–challenger finetune — diem val of tung ung vien in grid +
+   *  bo win. Vang mat when TUNE_GRID = false (train 1 bo base). */
   tuned?: { picked: string; grid: { name: string; auc: number; logloss: number }[] };
-  /** prob thô trước calibration tại nến đóng cuối — chẩn đoán: so với
-   *  suggestion.prob để thấy Platt kéo prob về mức trung thực bao nhiêu */
+  /** prob tho before calibration tai klines close cuoi — chan doan: so voi
+   *  suggestion.prob to thay Platt keo prob ve muc trung thuc bao nhieu */
   probRaw?: number;
-  /** Platt scaling fit trên val split (§6c params.ts) — vắng mặt khi
-   *  CALIBRATE = false hoặc val quá ít / suy biến (chỉ 1 class, a ≤ 0) */
+  /** Platt scaling fit above val split (§6c params.ts) — vang mat when
+   *  CALIBRATE = false or val too few / suy bien (only 1 class, a ≤ 0) */
   platt?: PlattCal;
-  /** bảng độ tin cậy trên val (prob phe model nghiêng về vs tỉ lệ thắng
-   *  thật theo bucket) — prob phe model nghiêng về vs tỉ lệ thắng thật theo
-   *  bucket — sau calibration nếu có, không thì prob thô. n = 4 bucket. */
+  /** bang do tin cay above val (prob phe model nghieng ve vs ti le win
+   *  that theo bucket) — prob phe model nghieng ve vs ti le win that theo
+   *  bucket — after calibration if has, not then prob tho. n = 4 bucket. */
   reliability?: ReliabilityBin[];
 }
 
-// XgbParams + bộ hyper gốc (XGB_BASE) + grid finetune (XGB_GRID/TUNE_GRID)
-// sống ở ./params (section 6b) — MỘT file config dùng chung; import + re-export
-// ngay dưới (khối "Knob train/Prob"). Type dùng ở XgbResult phía trên vẫn hợp
-// lệ: interface không cần khai báo trước điểm nhắc tới.
+// XgbParams + bo hyper goc (XGB_BASE) + grid finetune (XGB_GRID/TUNE_GRID)
+// live o ./params (section 6b) — MOT file config dung chung; import + re-export
+// ngay below (khoi "Knob train/Prob"). Type dung o XgbResult phia above still hop
+// le: interface not need khai bao before diem nhac toi.
 
 /** Forward horizon per timeframe — "how many bars ahead do we predict". */
 const HORIZON: Record<string, number> = { "1m": 6, "5m": 6, "15m": 5, "30m": 4, "1h": 4, "4h": 3, "1d": 2, "1w": 1 };
@@ -120,8 +120,8 @@ import {
   xgbBase,
 } from "./params";
 
-// Knob train/Prob sống ở ./params — MỘT nguồn; re-export cho engine/autotrade
-// và chỗ cũ không đổi path.
+// Knob train/Prob live o ./params — MOT nguon; re-export cho engine/autotrade
+// and cho old not change path.
 export { CALIBRATE, LESSON_WEIGHT, MAX_DIFFICULTY, NOISE_BAND, PLATT_MIN_VAL, TUNE_GRID, XGB_BASE, XGB_GRID } from "./params";
 export type { XgbParams } from "./params";
 const HORIZON_STEP = 2; // one extra bar per N difficulty levels
@@ -130,9 +130,9 @@ const MARGIN_STEP = 0.05; // dead-zone growth per level (× ATR)
 const MARGIN_CAP = 0.3; // dead-zone ceiling (× ATR)
 const MIN_ROWS_WITH_MARGIN = 150; // fall back to no dead-zone below this
 
-/** Ngưỡng chết cho bias — prob trong (0.44, 0.56) là "không rõ", không trade.
- *  Xuất khẩu để confluence pooling (autotrade.ts) sinh lại bias bằng ĐÚNG
- *  công thức gốc sau khi ghép phiếu đa khung — không có thuật toán thứ hai. */
+/** Nguong dead cho bias — prob in (0.44, 0.56) is "not ro", not trade.
+ *  Xuat khau to confluence pooling (autotrade.ts) sinh lai bias bang DUNG
+ *  cong thuc goc after when ghep phieu da khung — not has thuat toan thu hai. */
 export const BIAS_LONG_MIN = 0.5 + NOISE_BAND; // 1 nguon duy nhat: 0.5+NOISE_BAND
 export const BIAS_SHORT_MAX = 0.5 - NOISE_BAND; // 1 nguon duy nhat: 0.5-NOISE_BAND
 export const biasFrom = (prob: number): XgbBias => {
@@ -167,15 +167,15 @@ export const FEATURE_NAMES = [
   "hourSin",
   "hourCos",
   // calendar cycles (weekday / month windows) + volatility regime — the
-  // trained counterpart of the 📅 "Chu kỳ lịch" frequency block
+  // trained counterpart of the 📅 "Chu ky lich" frequency block
   "dowSin",
   "dowCos",
   "domStart",
   "domEnd",
   "qEnd",
   // pre-explosion regime: where today's ATR% and Bollinger width sit in their
-  // trailing 100-bar distribution (low = nén biến động → tiền đề bùng nổ) and
-  // where price sits in the 20-bar range (0=đáy, 1=đỉnh — breakout context)
+  // trailing 100-bar distribution (low = nen bien dong → tien de bung no) and
+  // where price sits in the 20-bar range (0=day, 1=dinh — breakout context)
   "atrRank",
   "bbwRank",
   "donchian",
@@ -197,7 +197,7 @@ export const FEATURE_NAMES = [
 export interface XgbCtx {
   sma20: (number | null)[];
   sma100: (number | null)[];
-  /** EMA(EMA_FAST = 89) — đổi kèm EMA_FAST, không phải số cứng (0.2.73) */
+  /** EMA(EMA_FAST = 89) — change kem EMA_FAST, not must so cung (0.2.73) */
   ema89: (number | null)[];
   rsi14: (number | null)[];
   atr14: (number | null)[];
@@ -250,7 +250,7 @@ export function buildCtx(klines: Kline[], atrKey: number, atrPeriod: number): Xg
   }
 
   // Bollinger bandwidth = (2σ up + 2σ down) / SMA20 — rolling σ over 20 closes.
-  // Narrow band = "nén biến động" — the classic pre-explosion state.
+  // Narrow band = "nen bien dong" — the classic pre-explosion state.
   const bbw: (number | null)[] = new Array(n).fill(null);
   let cSum = 0;
   let cSumSq = 0;
@@ -475,7 +475,7 @@ export function buildDataset(
   return { rows, y, idx, ctx, horizon };
 }
 
-// ─── Học từ lịch sử trade thực (win/lose) ─────────────────────────────────────
+// ─── Hoc tu lich su trade thuc (win/lose) ─────────────────────────────────────
 // The kline dataset teaches the model "what usually happens next"; it says
 // nothing about how THIS strategy's own trades died. Closed dry-run trades are
 // real, strategy-shaped evidence: features are read at the last CLOSED candle
@@ -511,7 +511,7 @@ const ITV_MS: Record<string, number> = {
   "1w": 604_800_000,
 };
 
-// LESSON_WEIGHT sống ở ./params (re-export đầu file) — "a handful of trades
+// LESSON_WEIGHT live o ./params (re-export dau file) — "a handful of trades
 // must outshout ~300 synthetic kline rows to leave a mark".
 
 export interface LessonSample {
@@ -807,24 +807,24 @@ export function rocAuc(y: number[], p: number[]): number {
   return (sumPos - (nPos * (nPos + 1)) / 2) / (nPos * nNeg);
 }
 
-// ─── Calibration — prob sát thực tế trên val split (params.ts §6c) ─────────────
+// ─── Calibration — prob sat thuc te above val split (params.ts §6c) ─────────────
 
 const LOGIT_EPS = 1e-6;
-/** logit an toàn — kẹp cả hai mép để không overflow khi prob bão hoà 0/1. */
+/** logit an toan — kep ca hai mep to not overflow when prob bao hoa 0/1. */
 export const logitOf = (p: number): number => {
   const q = Math.min(1 - LOGIT_EPS, Math.max(LOGIT_EPS, p));
   return Math.log(q / (1 - q));
 };
 
-/** Platt scaling — p_cal = σ(a·logit(p_raw) + b). a,b fit trên val split nên
- *  prob mà model đưa ra giờ ĐÚNG NGHĨA xác suất (bucket 80%+ thật sự thắng
- *  quanh 80% trên dữ liệu chưa thấy). */
+/** Platt scaling — p_cal = σ(a·logit(p_raw) + b). a,b fit above val split should
+ *  prob that model dua exit gio DUNG NGHIA xac suat (bucket 80%+ that su win
+ *  quanh 80% above du lieu not yet thay). */
 export interface PlattCal {
   a: number;
   b: number;
-  /** Expected Calibration Error theo phe model — TRƯỚC hiệu chỉnh */
+  /** Expected Calibration Error theo phe model — TRUOC hieu chinh */
   eceRaw: number;
-  /** ECE SAU hiệu chỉnh — phải ≤ eceRaw trong hầu hết trường hợp */
+  /** ECE SAU hieu chinh — must ≤ eceRaw in hau het truong hop */
   eceCal: number;
 }
 
@@ -833,16 +833,16 @@ export function applyPlatt(p: number, cal: { a: number; b: number }): number {
 }
 
 /**
- * Fit Platt bằng Newton–Raphson (IRLS) + line search trên (x = logit p_raw, y)
- * — 2 tham số, loss LỒI nên có line search thì LUÔN hội tụ optimum toàn cục.
- * Ba bảo hộ:
- *  • target làm mượt Laplace t± = (N± ± 1)/(N± + 2) — MLE tồn tại cả khi val
- *    gần tách lớp hoàn hảo (Newton target 0/1 sẽ chạy ra ∞);
- *  • line search backtracking — Newton thuần KHÔNG toàn cục: trên val nhiễu/
- *    interleaved nó dao động và đậu ở điểm rác (đã gặp thật: a=3.16 trên dữ
- *    liệu win 46%); mỗi bước phải giảm loss mới được nhận;
- *  • guard vào/ra — val quá ít, 1 class, model đảo chiều (AUC < 0.5) hay a ≤ 0
- *    đều trả null → caller giữ nguyên prob thô (an toàn hơn fit rác).
+ * Fit Platt bang Newton–Raphson (IRLS) + line search above (x = logit p_raw, y)
+ * — 2 tham so, loss LOI should has line search then LUON hoi tu optimum toan cuc.
+ * Ba bao ho:
+ *  • target lam muot Laplace t± = (N± ± 1)/(N± + 2) — MLE ton tai ca when val
+ *    gan tach lop hoan hao (Newton target 0/1 will chay exit ∞);
+ *  • line search backtracking — Newton thuan KHONG toan cuc: above val nhieu/
+ *    interleaved no dao dong and dau o diem rac (already gap that: a=3.16 above du
+ *    lieu win 46%); each buoc must decrease loss new is nhan;
+ *  • guard enter/exit — val too few, 1 class, model dao chieu (AUC < 0.5) hay a ≤ 0
+ *    deu tra null → caller giu nguyen prob tho (an toan hon fit rac).
  */
 export function fitPlatt(pRaw: number[], y: number[]): { a: number; b: number } | null {
   const n = pRaw.length;
@@ -852,11 +852,11 @@ export function fitPlatt(pRaw: number[], y: number[]): { a: number; b: number } 
   if (nPos === 0 || nPos === n) { if (process.env.DEBUG_PLATT) console.error("[platt] null: single class", nPos, n); return null; }
   if (rocAuc(y, pRaw) < 0.5) { if (process.env.DEBUG_PLATT) console.error("[platt] null: inverted model, auc<0.5"); return null; }
   const x = pRaw.map(logitOf);
-  // target làm mượt — hết "tách lớp hoàn hảo" cho MLE chạy trốn ra vô cực
+  // target lam muot — het "tach lop hoan hao" cho MLE chay tron exit vo cuc
   const tPos = (nPos + 1) / (nPos + 2);
   const tNeg = 1 / (n - nPos + 2);
-  const RIDGE = 1e-6; // Hessian có thể gần suy biến khi prob bão hoà
-  // negative log-likelihood (có ridge) — loss cần giảm mỗi bước line search
+  const RIDGE = 1e-6; // Hessian has the gan suy bien when prob bao hoa
+  // negative log-likelihood (has ridge) — loss need decrease each buoc line search
   const lossOf = (a: number, b: number): number => {
     let s = RIDGE * (a * a + b * b);
     for (let i = 0; i < n; i++) {
@@ -889,7 +889,7 @@ export function fitPlatt(pRaw: number[], y: number[]): { a: number; b: number } 
     if (!Number.isFinite(det) || Math.abs(det) < 1e-12) { if (process.env.DEBUG_PLATT) console.error("[platt] null: det", det, "it", it); return null; }
     let dA = (hBB * gA - hAB * gB) / det;
     let dB = (hAA * gB - hAB * gA) / det;
-    dA = Math.max(-5, Math.min(5, dA)); // kẹp bước gốc — line search lo phần còn lại
+    dA = Math.max(-5, Math.min(5, dA)); // kep buoc goc — line search lo phan con lai
     dB = Math.max(-5, Math.min(5, dB));
     let step = 1;
     let na = a + dA;
@@ -905,14 +905,14 @@ export function fitPlatt(pRaw: number[], y: number[]): { a: number; b: number } 
     a = na;
     b = nb;
     cur = lNew;
-    if (gain < 1e-10) break; // đã tới bottom — thêm vòng chỉ phí thời gian
+    if (gain < 1e-10) break; // already toi bottom — them vong only phi thoi gian
   }
   if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0) { if (process.env.DEBUG_PLATT) console.error("[platt] null: final", a, b); return null; }
   return { a, b };
 }
 
-/** ECE theo PHE model nghiêng về: q = max(p, 1−p), thắng = phe đó đúng không.
- *  Đây là con số trả lời trực tiếp "nói 85% thì có thật 85% thắng không". */
+/** ECE theo PHE model nghieng ve: q = max(p, 1−p), win = phe that correct not.
+ *  Day is con so tra loi truc tiep "noi 85% then has that 85% win not". */
 export function eceSide(p: number[], y: number[], bins = 10): number {
   if (p.length === 0 || p.length !== y.length) return 0;
   const byBin: { sumQ: number; sumW: number; n: number }[] = Array.from({ length: bins }, () => ({ sumQ: 0, sumW: 0, n: 0 }));
@@ -933,20 +933,20 @@ export function eceSide(p: number[], y: number[], bins = 10): number {
 }
 
 export interface ReliabilityBin {
-  /** mép dưới/không của bucket theo prob PHE model nghiêng về */
+  /** mep below/not of bucket theo prob PHE model nghieng ve */
   lo: number;
   hi: number;
-  /** số mẫu val trong bucket */
+  /** so mau val in bucket */
   n: number;
-  /** prob trung bình model dự báo trong bucket */
+  /** prob trung binh model du bao in bucket */
   avgP: number;
-  /** tỉ lệ thắng thực tế của bucket — chênh lệch xa avgP nghĩa là prob còn sai lệch */
+  /** ti le win thuc te of bucket — chenh lech xa avgP nghia is prob con wrong lech */
   win: number;
 }
 
-/** Bảng độ tin cậy kiểu sàn: gom mẫu val theo prob phe model nghiêng về
- *  (50–60 / 60–70 / 70–80 / 80+%), so với tỉ lệ thắng thật. Truyền probs ĐÃ
- *  hiệu chỉnh (applyPlatt từng phần tử) nếu muốn bảng sau calibration. */
+/** Bang do tin cay kieu san: gom mau val theo prob phe model nghieng ve
+ *  (50–60 / 60–70 / 70–80 / 80+%), so voi ti le win that. Truyen probs DA
+ *  hieu chinh (applyPlatt tung phan tu) if muon bang after calibration. */
 export function reliabilityTable(p: number[], y: number[]): ReliabilityBin[] {
   const edges = [0.5, 0.6, 0.7, 0.8, 1.0];
   return edges.slice(0, -1).map((lo, i) => {
@@ -956,7 +956,7 @@ export function reliabilityTable(p: number[], y: number[]): ReliabilityBin[] {
     let sumW = 0;
     for (let k = 0; k < p.length; k++) {
       const q = Math.max(p[k], 1 - p[k]);
-      if (q < lo || q > hi) continue; // 1.0 rơi vào bucket cuối (q ≤ hi)
+      if (q < lo || q > hi) continue; // 1.0 roi enter bucket cuoi (q ≤ hi)
       n++;
       sumQ += q;
       sumW += p[k] >= 0.5 ? y[k] : 1 - y[k];
@@ -1125,17 +1125,17 @@ export async function runXgb(
   }
 
   // ── champion–challenger finetune (XGB_GRID, params.ts §6b) ─────────────────
-  // Mọi ứng viên đấu trên CÙNG split train/val, CÙNG seed (row/col mask giữ
-  // hằng — khác nhau chỉ hyper) và CÙNG bins → khác biệt thuần là hyper.
+  // Moi ung vien dau above CUNG split train/val, CUNG seed (row/col mask giu
+  // hang — different nhau only hyper) and CUNG bins → different biet thuan is hyper.
   // Winner = highest EV on val, tie -> higher AUC, then lower logloss. EV uses TP:SL 2:1.
-  // mốc nên grid không bao giờ thua "làm như cũ".
-  // base = XGB_BASE + override runtime (panel /ai — xgbBase() đọc pval tại
-  // chỗ gọi nên lần train kế tiếp dùng ngay giá trị mới, không cần restart).
+  // moc should grid not bao gio loss "lam nhu old".
+  // base = XGB_BASE + override runtime (panel /ai — xgbBase() read pval tai
+  // cho goi should lan train ke tiep dung ngay gia tri new, not need restart).
   const baseEff = xgbBase();
   const cands: { name: string; p: XgbParams }[] = pval("TUNE_GRID", TUNE_GRID)
     ? XGB_GRID.map((g) => ({ name: g.name, p: { ...baseEff, ...g.patch } }))
     : [{ name: "base", p: { ...baseEff } }];
-  const bins = makeBins(trainRows, baseEff.bins); // quantise 1 lần, dùng chung
+  const bins = makeBins(trainRows, baseEff.bins); // quantise 1 lan, dung chung
   const seed = 20260101 + lv * 7919; // per-level seed → each difficulty trains a fresh ensemble
   const grid: { name: string; auc: number; logloss: number; ev: number; acc: number }[] = [];
   let best: { name: string; model: TrainedModel; imp: number[]; valP: number[]; auc: number; ll: number; ev: number; acc: number } | null = null;
@@ -1164,19 +1164,19 @@ export async function runXgb(
       best = { name: c.name, model, imp, valP: candP, auc, ll, ev: evCand, acc: accCand };
     }
   }
-  const winner = best!; // cands luôn ≥ 1 ứng viên
+  const winner = best!; // cands luon ≥ 1 ung vien
   const valP = winner.valP;
   const correct = valP.reduce((acc, p, i) => acc + ((p >= 0.5 ? 1 : 0) === valY[i] ? 1 : 0), 0);
 
-  // ── calibration — prob sát thực tế trước khi thành confidence/bias/score ──
-  // Fit trên CHÍNH val split (out-of-sample) rồi áp lên probNow. AUC/ACC/logloss
-  // giữ nguyên (Platt với a>0 đơn điệu tăng) — chỉ phần "đọc" prob được sửa.
+  // ── calibration — prob sat thuc te before when thanh confidence/bias/score ──
+  // Fit above CHINH val split (out-of-sample) roi ap up probNow. AUC/ACC/logloss
+  // giu nguyen (Platt voi a>0 don dieu increase) — only phan "read" prob is sua.
   const plattFit = pval("CALIBRATE", CALIBRATE) ? fitPlatt(valP, valY) : null;
   const eceRaw = eceSide(valP, valY);
   const calP = plattFit ? valP.map((p) => applyPlatt(p, plattFit)) : valP;
   const reliability = reliabilityTable(calP, valY);
 
-  // current read-out at the last CLOSED candle — model của bộ thắng
+  // current read-out at the last CLOSED candle — model of bo win
   const lastClosed = klines.length - 2;
   const featsNow = featuresAt(klines, lastClosed, ds.ctx);
   const probNowRaw = featsNow ? predictProb(winner.model, featsNow) : 0.5;

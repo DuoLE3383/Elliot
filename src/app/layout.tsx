@@ -7,11 +7,11 @@ import { Toaster } from "@/components/ui/toaster";
 import BuildReload from "@/components/build-reload";
 import { TechBackground } from "@/components/tech-background";
 
-// Build marker — prebuild ghi public/build-id.txt cho MỖI lần build; id được
+// Build marker — prebuild write public/build-id.txt cho MOI lan build; id is
 // Baked into the HTML at build time on the line below. BuildReload (client) compares it with
-// /api/build-id (runtime) và tự reload tab cũ → template/code mới luôn tới
-// tay tab đang mở mà không cần F5 tay (chữa tận gốc lỗi "sửa template mà
-// Telegram vẫn báo bản cũ" — broadcast sống trong tab, không phải trong pm2).
+// /api/build-id (runtime) and tu reload tab old → template/code new luon toi
+// tay tab in progress open that not need F5 tay (chua tan goc error "sua template that
+// Telegram still bao ban old" — broadcast live in tab, not must in pm2).
 function readBuildId(): string {
   try {
     return readFileSync(path.join(process.cwd(), "public", "build-id.txt"), "utf8").trim() || "dev";
@@ -60,14 +60,14 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-[#020617] text-foreground`}
       >
-        {/* 0.2.83 — nền circuit-tech động (mạch cyan + pixel + sao) cho MỌI trang;
-            z-[-1] + trang để root trong suốt nên nội dung luôn đè lên nền */}
+        {/* 0.2.83 — nen circuit-tech dong (mach cyan + pixel + why) cho MOI trang;
+            z-[-1] + trang to root in suot should noi dung luon de up nen */}
         <TechBackground />
         {children}
-        {/* 0.2.91 — build id NHÌN THẤY trên mọi trang: prebuild ghi
-            public/build-id.txt = v{version}-{git sha}-{stamp} MỖI lần build →
-            badge tự đúng bản khi deploy, hết đoán "tab đang chạy bản nào"
-            (trước đây id chỉ nằm trong meta ẩn elliott-build). */}
+        {/* 0.2.91 — build id NHIN THAY above moi trang: prebuild write
+            public/build-id.txt = v{version}-{git sha}-{stamp} MOI lan build →
+            badge tu correct ban when deploy, het doan "tab in progress chay ban nao"
+            (before here id only nam in meta an elliott-build). */}
         <div
           className="fixed bottom-1 right-2 z-[70] select-none font-mono text-[9px] leading-none text-zinc-600"
           title={`build ${BUILD_ID} — matches /api/build-id when the server runs this version`}

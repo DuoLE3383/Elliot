@@ -1,10 +1,10 @@
 "use client";
 
-// ─── AppHeader — thanh nav dẫn trang dùng chung cho CẢ 5 trang (Home · Analytics
-// · Arena · AI Lab · AI Revolution). Mỗi trang nhúng thanh này ở mép trên cùng;
-// header riêng của trang (terminal bar / console bar / APM bar) nằm ngay dưới,
-// sticky top-9 để không đè lên nhau. Active theo pathname — giống NAV của
-// AutoSidebar (/auto) để nav đồng bộ toàn app.
+// ─── AppHeader — thanh nav dan trang dung chung cho CA 5 trang (Home · Analytics
+// · Arena · AI Lab · AI Revolution). Moi trang nhung thanh this o mep above same;
+// header rieng of trang (terminal bar / console bar / APM bar) nam ngay below,
+// sticky top-9 to not de up nhau. Active theo pathname — giong NAV of
+// AutoSidebar (/auto) to nav dong bo toan app.
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -26,9 +26,9 @@ export function AppHeader() {
       aria-label="Main"
       className="sticky top-0 z-50 flex h-9 shrink-0 items-center gap-1 border-b border-zinc-800/70 bg-[#020617]/85 px-2 backdrop-blur sm:px-3"
     >
-      {/* logo ở GIỮA thanh nav (đúng chỗ khung đỏ user vẽ) — lg mới đủ chỗ cho
-          5 link + logo giữa; mobile vẫn chỉ 5 icon. Vẫn chỉ 1 logo/trang: các
-          trang nội dung (terminal/console bar) không nhắc lại badge này */}
+      {/* logo o GIUA thanh nav (correct cho khung do user ve) — lg new du cho cho
+          5 link + logo between; mobile still only 5 icon. Van only 1 logo/trang: cac
+          trang noi dung (terminal/console bar) not nhac lai badge this */}
       <div className="pointer-events-none absolute inset-y-0 left-1/2 z-10 hidden -translate-x-1/2 items-center lg:flex">
         <Link
           href="/"
@@ -56,7 +56,7 @@ export function AppHeader() {
             }`}
           >
             <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? "text-emerald-400" : "text-zinc-500"}`} />
-            {/* mobile: chỉ icon — 5 link vừa màn hình 390px */}
+            {/* mobile: only icon — 5 link vua man hinh 390px */}
             <span className="hidden sm:inline">{item.key}</span>
           </Link>
         );
