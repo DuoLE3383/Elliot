@@ -568,7 +568,7 @@ export async function autopsyClosedTrade(row: {
     if (!call) {
       console.warn(`[autopsy] ${input.symbol} ${input.interval} — LLM no reply, rule-based fallback autopsy`);
       const pnl = (row as any)?.pnlPct ?? (input as any)?.pnlPct ?? 0;
-      const fallback: any = { outcome: pnl >= 0 ? "win" : "loss", tag: "llm-unavailable-rule-based", lesson: `Rule-based fallback: ${input.side} ${input.symbol} ${input.interval} closed pnl ${Number(pnl).toFixed(2)}. No LLM reply, using outcome/evidence only.`, confidence: 0.4, source: "rule-based-fallback" };
+      const fallback: any = { outcome: pnl >= 0 ? "win" : "loss", tag: "llm-unavailable-rule-based", lesson: `Rule-based fallback: ${input.side} ${input.symbol} ${input.interval} closed pnl ${Number(pnl).toFixed(2)}. No LLM reply, using outcome/evidence only.`, confidence: 0.4, source: "rule-based-fallback", ev };
       await db.autoTrade.update({ where: { id: input.id }, data: { autopsy: JSON.stringify(fallback) } });
       return fallback;
     }
