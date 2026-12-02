@@ -784,10 +784,22 @@ async function loadTradeLessons(): Promise<Map<string, TradeLesson[]>> {
       const key = `${t.symbol}|${t.interval}`;
       const lst = map.get(key) ?? [];
       if (lst.length < 40) {
+        // MFE/MAE from autopsy (patch 4 wiring): autopsy.ev already computed MFE/MAE from real klines at close.
+        // No re-fetch: parse autopsy JSON, fallback to no MFE/MAE -> tradeLessonsToSamples falls back to win/lose.
+        let mfePct: number | undefined;
+        let maePct: number | undefined;
+        try {
+          const a: any = typeof (t as any).autopsy === "string" ? JSON.parse((t as any).autopsy) : (t as any).autopsy;
+          const ev = a?.ev ?? a;
+          if (ev && Number.isFinite(Number(ev.mfePct))) mfePct = Number(ev.mfePct);
+          if (ev && Number.isFinite(Number(ev.maePct))) maePct = Number(ev.maePct);
+        } catch {}
         lst.push({
           t: new Date(t.entryTime).getTime(),
           side: t.side === "SHORT" ? "SHORT" : "LONG",
           pnl: t.pnlPct ?? 0,
+          ...(mfePct !== undefined ? { mfePct } : {}),
+          ...(maePct !== undefined ? { maePct } : {}),
         });
       }
       map.set(key, lst);
