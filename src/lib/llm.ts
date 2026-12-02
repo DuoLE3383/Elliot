@@ -624,7 +624,7 @@ export function parseVerdictText(
  *  1200 đủ cho think dài + JSON kết luận; model non-thinking dừng EOS sớm nên
  *  không tốn thêm thời gian. */
 export function llmMaxTokens(): number {
-  // pval chi doc override DB, KHONG doc .env -> fallback env o day, neu khong .env LLM_MAX_TOKENS=4000 bi bo qua
+  // pval chi doc override DB, KHONG doc .env -> fallback env o day, neu khong .env LLM_MAX_TOKENS=8000 bi bo qua
   const envN = Number(process.env.LLM_MAX_TOKENS?.trim());
   const def = Number.isFinite(envN) && envN >= 200 ? Math.floor(envN) : 1200;
   const n = Number(pval("LLM_MAX_TOKENS", def));
@@ -1032,7 +1032,7 @@ export async function llmStatsDive(
 ): Promise<LlmTextResult> {
   const started = Date.now();
   snapshotJson = compactSnapshot(snapshotJson);
-  const base = { prompt: snapshotJson.slice(0, 4000), url, model };
+  const base = { prompt: snapshotJson.slice(0, 8000), url, model };
   try {
     // Pool như llmPropose — stats dive là bài phân tích dài, không dùng decider.
     const pr = await chatWithPool(
@@ -1042,7 +1042,7 @@ export async function llmStatsDive(
           "STATS SNAPSHOT (use ONLY numbers below; answer in English). RULES: describe ALL sections, quoting the numbers shown; rank risks; give Verdict; then give up to 5 concrete Actions (section key + number + knob + expected effect). If closed trades < 30 write \"insufficient n\" for parameter decisions but still describe risks:\n" +
           snapshotJson,
         temperature: 0.15,
-        maxTokens: Math.max(llmMaxTokens(), 4000),
+        maxTokens: Math.max(llmMaxTokens(), 8000),
       },
       { primary: poolPrimary(url, model.trim() || LLM_MODEL_DEFAULT), timeoutMs },
     );
