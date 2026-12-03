@@ -75,6 +75,7 @@ export interface AutopsyEvidence {
   slOvershootPct: number;
   /** overshoot as % of SL distance */
   slOvershootOfSl: number;
+  slExceeded: boolean;
   /** minutes entry -> first candle touching SL (-1 if never) */
   timeToSlMin: number;
   /** MFE in first 3 candles after entry */
@@ -95,12 +96,20 @@ export interface AutopsyEvidence {
 export interface AutopsyJson {
   outcome: "win" | "loss";
   exitKind: string;
+  entryOrig: number;
+  entryAvg: number;
+  dcaCount: number;
+  dcaPrices: number[];
+  slOrigPct: number;
+  slAfterDcaPct: number;
+  slExceeded: boolean;
   /** nhan 1-3 tu snake_case — che do win/loss (sl_too_tight, good_entry…) */
   tag: string;
   /** toi da 3 ly do, each ly do trich field=value */
   why: string[];
   /** MOT cau hanh dong cho cac trade after */
   lesson: string;
+  edgeEligible: boolean;
   ev: AutopsyEvidence;
   ms: number;
   at: number;
@@ -113,7 +122,15 @@ export interface AutopsyTradeInput {
   symbol: string;
   interval: string;
   side: string; // LONG | SHORT
+  /** Original entry before any DCA; entryPrice remains the persisted current average. */
   entryPrice: number;
+  entryOrig?: number;
+  entryAvg?: number;
+  dcaCount?: number;
+  dcaPrices?: number[];
+  slOrigPct?: number;
+  slAfterDcaPct?: number;
+  slExceeded?: boolean;
   entryTime: number; // epoch ms
   exitPrice: number;
   exitTime: number; // epoch ms
@@ -166,12 +183,12 @@ export function computeRegime(klines: Array<Kline>): string {
 
 export function computeEvidence(klines: Kline[], input: AutopsyTradeInput): AutopsyEvidence {
   const long = input.side !== "SHORT";
-  const entry = input.entryPrice > 0 ? input.entryPrice : klines[0]?.o ?? 0;
+  const entry = (input.entryOrig ?? input.entryPrice) > 0 ? (input.entryOrig ?? input.entryPrice) : klines[0]?.o ?? 0;
   let mfe = 0;
   let mae = 0;
   let noiseSum = 0;
   let n = 0;
-  const slPctVal = input.slPct ?? 0;
+  const slPctVal = input.slOrigPct ?? input.slPct ?? 0;
   const slPrice = entry > 0 ? (long ? entry * (1 - slPctVal / 100) : entry * (1 + slPctVal / 100)) : 0;
   let maePrice = entry;
   let timeToSlMin = -1;
@@ -224,6 +241,7 @@ export function computeEvidence(klines: Kline[], input: AutopsyTradeInput): Auto
     slOvershootPrice: Math.round(slOvershootPriceRaw * 1000000) / 1000000,
     slOvershootPct: clamp(slOvershootPctRaw),
     slOvershootOfSl: clamp(slOvershootOfSlRaw),
+    slExceeded: entry > 0 && slPctVal > 0 && mae > slPctVal,
     timeToSlMin,
     earlyMfePct: clamp(earlyMfe),
     timeToFavorableMin,
@@ -247,8 +265,8 @@ export function klinesInWindow(klines: Kline[], input: AutopsyTradeInput): { ks:
 /** Forward 10 candles after SL — REVERSED / CONTINUED / UNKNOWN / NOT_SL. */
 export function computeForwardTag(fwdKs: Kline[], input: AutopsyTradeInput, ev: AutopsyEvidence): { slTag: string; forwardCandles: number; timeToReversalMin: number; timeToTpAfterSlMin: number } {
   const long = input.side !== "SHORT";
-  const entry = input.entryPrice > 0 ? input.entryPrice : 0;
-  const slPctVal2 = input.slPct ?? 0;
+  const entry = (input.entryOrig ?? input.entryPrice) > 0 ? (input.entryOrig ?? input.entryPrice) : 0;
+  const slPctVal2 = input.slOrigPct ?? input.slPct ?? 0;
   const tpPctVal = input.tpPct ?? 0;
   if (!entry || input.exitKind !== "sl" || ev.timeToSlMin < 0) return { slTag: "NOT_SL", forwardCandles: fwdKs.length, timeToReversalMin: -1, timeToTpAfterSlMin: -1 };
   if (fwdKs.length < 3) return { slTag: "UNKNOWN", forwardCandles: fwdKs.length, timeToReversalMin: -1, timeToTpAfterSlMin: -1 };
@@ -271,11 +289,11 @@ export function computeForwardTag(fwdKs: Kline[], input: AutopsyTradeInput, ev: 
 // ─── prompt — evidence block chen san, LLM only dien giai ─────────────────────
 
 const AUTOPSY_SYSTEM_PROMPT = [
-  "HARD RULES - CODE WILL REJECT VIOLATIONS: (1) If outcome is WIN, lesson MUST be winners_watch: \"What worked: ... / Watch: ...\" and MUST NOT contain sl/stop/tp/take-profit/tighten/adjust. (2) NEVER propose a specific SL/TP number. (3) NEVER repeat evidence lines verbatim. (4) Tag MUST be one of: good_entry / winners_watch / wrong_dir / noise_stop / normal_sl / trail_early / manual / unknown. WIN -> good_entry or winners_watch. LOSS + MAE hits SL within first 1 candle (dur <=1.5x TF, candles<=2) + MFE <20% TP -> wrong_dir. LOSS + hit SL then reversed -> noise_stop. LOSS + hit SL after >2 candles, MFE <50% TP, no immediate reversal -> normal_sl (normal SL hit, NOT wrong_dir).\nYou are the post-mortem analyst of a crypto futures paper-trading bot. A trade just closed (win or loss) and you dissect it so future entries get better.",
+  "You are the post-mortem analyst of a crypto futures paper-trading bot. Treat entryOrig, original SL, DCA count, slExceeded, duration and path as ground truth. Never let a positive PnL hide an SL violation, DCA rescue, invalid duration, or noise wider than 2x original SL. Code enforces these risk tags and lessons after your response.",
   'The "path" block is computed by code from real candles: treat it as ground truth — never contradict it, never invent numbers absent from it.',
   "Reply with ONLY one JSON object:",
   '{"tag":"...","why":["..."],"lesson":"..."}',
-  "tag MUST be one of: good_entry, winners_watch, wrong_dir, noise_stop, normal_sl, trail_early, manual, unknown.",
+  "Suggested tags: good_entry, winners_watch, wrong_dir, noise_stop, normal_sl, trail_early, manual, unknown. Do not label every trail exit a win.",
   "why = max 3 bullets, each under 120 characters, each quoting the exact field=value it relies on (entry/outcome/path blocks). No markdown.",
   "lesson = ONE actionable sentence under 160 characters about what to do differently for FUTURE entries on similar setups (SL placement, timing, side, model quality, noise) — concrete, not generic advice.",
   "Do not propose changing the bot's code, do not mention being an AI, English only.",
@@ -293,7 +311,10 @@ const AUTOPSY_SCHEMA = {
 
 /** prompt giai phau — export cho test kiem evidence block that not need server. */
 export function autopsyPrompt(input: AutopsyTradeInput, ev: AutopsyEvidence): { system: string; user: string } {
-  const rr = input.slPct > 0 ? input.tpPct / input.slPct : 0;
+  const entryOrig = input.entryOrig ?? input.entryPrice;
+  const entryAvg = input.entryAvg ?? input.entryPrice;
+  const slOrigPct = input.slOrigPct ?? input.slPct;
+  const rr = slOrigPct > 0 ? input.tpPct / slOrigPct : 0;
   const pnl = input.pnlPct ?? 0;
   const outcome = pnl > 0 ? "WIN" : "LOSS";
   const modelLine =
@@ -316,18 +337,18 @@ export function autopsyPrompt(input: AutopsyTradeInput, ev: AutopsyEvidence): { 
     ev.candles > 0
       ? [
           `mfe_check: max favorable ${ev.mfePct.toFixed(2)}% vs tp ${input.tpPct.toFixed(2)}% — price ${ev.mfePct >= input.tpPct ? "DID reach the TP zone" : "NEVER reached the TP zone"}`,
-          `mae_check: max adverse ${ev.maePct.toFixed(2)}% vs sl ${input.slPct.toFixed(2)}% — the SL zone was ${ev.maePct >= input.slPct ? "touched" : "never touched"}`,
-          `sl_check: slPrice=${ev.slPrice} slDist=${input.slPct.toFixed(2)}%price mae=${ev.maePct.toFixed(2)}%price overshoot=${ev.slOvershootPct.toFixed(2)}%price (${ev.slOvershootOfSl.toFixed(0)}% of SL) slErrorPrice=${ev.slOvershootPrice} timeToSl=${ev.timeToSlMin >= 0 ? ev.timeToSlMin.toFixed(1) + "min" : "never"}` ,
-          `early_check: earlyMFE=${ev.earlyMfePct.toFixed(2)}%price in first 3 candles, timeToFavorable=${ev.timeToFavorableMin >= 0 ? ev.timeToFavorableMin.toFixed(1) + "min" : "never"} (need ${(input.slPct * 0.3).toFixed(2)}%price = 0.3x SL) — entry ${ev.timeToFavorableMin >= 0 ? "DID go favorable immediately" : "did NOT go favorable immediately"}` ,
+          `mae_check: max adverse ${ev.maePct.toFixed(2)}% vs original sl ${slOrigPct.toFixed(2)}% — the SL zone was ${ev.maePct >= slOrigPct ? "touched" : "never touched"}`,
+          `sl_check: slPrice=${ev.slPrice} originalSl=${slOrigPct.toFixed(2)}%price afterDcaSl=${(input.slAfterDcaPct ?? input.slPct).toFixed(2)}%price mae=${ev.maePct.toFixed(2)}%price overshoot=${ev.slOvershootPct.toFixed(2)}%price (${ev.slOvershootOfSl.toFixed(0)}% of original SL) slExceeded=${input.slExceeded === true || ev.slExceeded} timeToSl=${ev.timeToSlMin >= 0 ? ev.timeToSlMin.toFixed(1) + "min" : "never"}`,
+          `early_check: earlyMFE=${ev.earlyMfePct.toFixed(2)}%price in first 3 candles, timeToFavorable=${ev.timeToFavorableMin >= 0 ? ev.timeToFavorableMin.toFixed(1) + "min" : "never"} (need ${(slOrigPct * 0.3).toFixed(2)}%price = 0.3x original SL) — entry ${ev.timeToFavorableMin >= 0 ? "DID go favorable immediately" : "did NOT go favorable immediately"}`,
           `sl_forward: slTag=${ev.slTag} forward=${ev.forwardCandles} candles reversed=${ev.timeToReversalMin >= 0 ? ev.timeToReversalMin.toFixed(1) + "min to entry" : "never"} toTP=${ev.timeToTpAfterSlMin >= 0 ? ev.timeToTpAfterSlMin.toFixed(1) + "min" : "never"}` ,
-          `noise_check: avg candle range ${ev.noisePct.toFixed(2)}% vs sl ${input.slPct.toFixed(2)}% — per-candle noise is ${input.slPct > 0 ? (ev.noisePct / input.slPct).toFixed(2) : "0"}x the stop`,
+          `noise_check: avg candle range ${ev.noisePct.toFixed(2)}% vs original sl ${slOrigPct.toFixed(2)}% — per-candle noise is ${slOrigPct > 0 ? (ev.noisePct / slOrigPct).toFixed(2) : "0"}x the stop`,
           `path_check: ${ev.candles} candles over ${ev.durMin.toFixed(2)}min${ev.covered ? ", window fully covered" : ", window PARTIALLY covered (data missing near entry)"}`,
         ]
       : ["path_check: candle data unavailable — rely on entry/outcome only"];
   const user = [
     `POST-MORTEM of a CLOSED paper trade — outcome ${outcome}. Explain why and give one lesson.`,
     `pair=${input.symbol} tf=${input.interval} side=${input.side}`,
-    `entry: entry=${input.entryPrice} sl=${input.slPct.toFixed(2)}%price tp=${input.tpPct.toFixed(2)}%price lev=x${input.leverage} rr=1:${rr.toFixed(2)} stake=${input.stakePct ?? 100}%equity`,
+    `entry: entryOrig=${entryOrig} entryAvg=${entryAvg} dcaCount=${input.dcaCount ?? 0} dcaPrices=${(input.dcaPrices ?? []).join(",") || "none"} slOrig=${slOrigPct.toFixed(2)}%price slAfterDCA=${(input.slAfterDcaPct ?? input.slPct).toFixed(2)}%price exit=${input.exitPrice} sl=${slOrigPct.toFixed(2)}%price tp=${input.tpPct.toFixed(2)}%price lev=x${input.leverage} rr=1:${rr.toFixed(2)} stake=${input.stakePct ?? 100}%equity`,
     ...(forceLine ? [forceLine] : []),
     modelLineEff,
     officer,
@@ -356,29 +377,54 @@ export function sanitizeAutopsy(raw: unknown, model: string, ms: number, input: 
   const why = Array.isArray(o.why)
     ? o.why
         .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
-        .slice(0, 10)
+        .slice(0, 3)
         .map((x) => x.trim().slice(0, 160))
     : [];
-  let lesson = typeof o.lesson === "string" ? o.lesson.trim().slice(0, 240) : "";
+  let lesson = typeof o.lesson === "string" ? o.lesson.trim().slice(0, 360) : "";
   if (!lesson) return null;
   const outcome = (input.pnlPct ?? 0) > 0 ? "win" : "loss";
   let finalTag = tag || "unlabeled";
+  const originalSl = input.slOrigPct ?? input.slPct;
+  const slExceeded = input.slExceeded === true || ev.slExceeded || (originalSl > 0 && ev.maePct > originalSl);
+  const tfMin = TF_MINUTES[input.interval] ?? 15;
+  const invalidDuration = ev.durMin < Math.max(1, tfMin * 0.01);
+  const slTooTight = originalSl > 0 && ev.noisePct > originalSl * 2;
+  const dcaCount = Math.max(0, input.dcaCount ?? 0);
+  const edgeEligible = !slExceeded && dcaCount === 0 && !invalidDuration && !slTooTight;
+  const entryOrig = input.entryOrig ?? input.entryPrice;
+  const entryAvg = input.entryAvg ?? input.entryPrice;
+  const dcaDetail = dcaCount > 0
+    ? `, DCA x${dcaCount} to avg ${entryAvg}, stake ${input.stakePct ?? 100}%`
+    : "";
+  if (slExceeded) {
+    finalTag = "sl_violation";
+    lesson = `${input.symbol} ${input.interval} ${input.side}: entryOrig=${entryOrig}, MAE +${ev.maePct.toFixed(2)}% > SL ${originalSl.toFixed(2)}%;${dcaDetail || " no DCA"} closed ${input.exitKind ?? "manual"} after ${Math.round(ev.durMin * 60)}s. Noise ${ev.noisePct.toFixed(2)}% (${originalSl > 0 ? (ev.noisePct / originalSl).toFixed(1) : "n/a"}x SL): SL too tight; skip if SL needs > param, never widen by DCA.`;
+  } else if (dcaCount > 0 && outcome === "win") {
+    finalTag = "dca_rescue";
+    lesson = `DCA rescued a losing path with ${dcaCount} adds (risk x${dcaCount + 1}); this is recovery, not entry edge. Do not widen SL with DCA.`;
+  } else if (invalidDuration) {
+    finalTag = "invalid_duration";
+    lesson = `Duration ${Math.round(ev.durMin * 60)}s is invalid for ${input.interval}; exclude this trade from edge samples.`;
+  } else if (slTooTight) {
+    finalTag = "sl_too_tight";
+    lesson = `Noise ${ev.noisePct.toFixed(2)}% is ${(ev.noisePct / originalSl).toFixed(1)}x SL ${originalSl.toFixed(2)}%; skip if SL needs to exceed the parameter. Do not widen SL with DCA.`;
+  }
+  const deterministicRiskTag = ["sl_violation", "dca_rescue", "invalid_duration", "sl_too_tight"].includes(finalTag);
   // Code-enforce: WIN not is de xuat SL/TP, LOSS noise_stop not is change SL/TP
   const isForceWin = input.methodId === "force" && outcome === "win";
-  if (outcome === "win" && !isForceWin && /\bsl\b|stop|\btp\b|take-profit|tighten|increase.*stop|adjust.*sl/i.test(lesson)) {
+  if (outcome === "win" && !isForceWin && !deterministicRiskTag && /\bsl\b|stop|\btp\b|take-profit|tighten|increase.*stop|adjust.*sl/i.test(lesson)) {
     lesson = "winners_watch: keep SL/TP unchanged, winning setup, no config change";
   }
   if (isForceWin && !lesson.startsWith("FORCE_MISSED")) {
     lesson = `FORCE_MISSED: engine missed this setup, user had to force-open, next time with same confluence ENTER do not wait/block. ${lesson}`;
   }
-  if (outcome === "win" && (finalTag === "noise_stop" || finalTag === "wrong_dir" || finalTag === "sl_too_tight")) finalTag = "good_entry";
+  if (outcome === "win" && !deterministicRiskTag && (finalTag === "noise_stop" || finalTag === "wrong_dir" || finalTag === "sl_too_tight")) finalTag = "good_entry";
   if (outcome === "loss" && finalTag === "noise_stop" && /tighten|increase|adjust|change.*sl|change.*tp/i.test(lesson)) {
     lesson = "noise_stop: price hit SL then reversed, noise, do not change SL/TP";
   }
   // EVIDENCE CHECK — XRP 30m LONG -21.18%: held 164min / 6 candles, MAE 2.02% = SL, MFE <50% TP
   // => normal SL hit, KHONG phai wrong_dir. wrong_dir chi when chet in nen 1 + MFE <20% TP.
   if (outcome === "loss" && finalTag === "wrong_dir") {
-    const tfMin = TF_MINUTES[input.interval] ?? 15;
     const isImmediate = ev.candles <= 2 && ev.durMin <= tfMin * 1.5;
     const mfeRatio = input.tpPct > 0 ? ev.mfePct / input.tpPct : 0;
     if (!isImmediate || mfeRatio >= 0.2) {
@@ -387,16 +433,26 @@ export function sanitizeAutopsy(raw: unknown, model: string, ms: number, input: 
     }
   }
   // TRAIL-EXIT: trade thoat bang trailing stop not must SL — not gan normal_sl/wrong_dir
-  if (input.exitKind === "trail") {
-    finalTag = outcome === "win" ? "trail_win" : "trail_exit";
-    lesson = `${finalTag}: closed by trailing stop, ROI ${(input.pnlPct ?? 0).toFixed(2)}% — trail exit, not a stop-loss hit`;
+  if (input.exitKind === "trail" && !deterministicRiskTag) {
+    finalTag = outcome === "win" ? "winners_watch" : "trail_exit";
+    lesson = outcome === "win"
+      ? `Trail exit closed at ROI ${(input.pnlPct ?? 0).toFixed(2)}%; monitor the setup, but this alone does not establish an entry edge.`
+      : `Trail exit closed at ROI ${(input.pnlPct ?? 0).toFixed(2)}%; review the original entry path before treating it as a stop-loss sample.`;
   }
   return {
     outcome,
     exitKind: input.exitKind ?? "manual",
+    entryOrig,
+    entryAvg,
+    dcaCount,
+    dcaPrices: input.dcaPrices ?? [],
+    slOrigPct: originalSl,
+    slAfterDcaPct: input.slAfterDcaPct ?? input.slPct,
+    slExceeded,
     tag: finalTag,
     why,
-    lesson,
+    lesson: lesson.slice(0, 360),
+    edgeEligible,
     ev,
     ms,
     at: Date.now(),
@@ -480,10 +536,7 @@ export function parseAutopsyText(text: string, model: string, ms: number, input:
       if (out) return out;
     } catch {}
   }
-  const outcome = (input.pnlPct ?? 0) > 0 ? "win" : "loss";
-  const fallbackLesson = outcome === "win" ? "winners_watch: keep SL/TP unchanged, winning setup, no config change" : "normal_sl: hit SL, evidence insufficient to call wrong_dir, do not change SL/TP";
-  const fallbackTag = outcome === "win" ? "winners_watch" : "normal_sl";
-  return sanitizeAutopsy({ tag: fallbackTag, why: [], lesson: fallbackLesson }, model, ms, input, ev);
+  return null;
 }
 
 const inflight = new Set<string>(); // prevent double-run same mot trade (watcher + route)
@@ -499,6 +552,13 @@ export async function autopsyClosedTrade(row: {
   interval: string;
   side: string;
   entryPrice: number;
+  entryOrig?: number;
+  entryAvg?: number;
+  dcaCount?: number;
+  dcaPrices?: number[];
+  slOrigPct?: number;
+  slAfterDcaPct?: number;
+  slExceeded?: boolean;
   entryTime: Date;
   slPct: number;
   tpPct: number;
@@ -526,6 +586,7 @@ export async function autopsyClosedTrade(row: {
   try {
     const input: AutopsyTradeInput = {
       ...row,
+      entryAvg: row.entryAvg ?? row.entryPrice,
       entryTime: row.entryTime.getTime(),
       exitTime: row.exitTime.getTime(),
       exitPrice: row.exitPrice ?? 0,
@@ -567,13 +628,21 @@ export async function autopsyClosedTrade(row: {
     const call = await autopsyLlmCall(url, model, system, user);
     if (!call) {
       console.warn(`[autopsy] ${input.symbol} ${input.interval} — LLM no reply, rule-based fallback autopsy`);
-      const pnl = (row as any)?.pnlPct ?? (input as any)?.pnlPct ?? 0;
-      const fallback: any = { outcome: pnl >= 0 ? "win" : "loss", tag: "llm-unavailable-rule-based", lesson: `Rule-based fallback: ${input.side} ${input.symbol} ${input.interval} closed pnl ${Number(pnl).toFixed(2)}. No LLM reply, using outcome/evidence only.`, confidence: 0.4, source: "rule-based-fallback", ev };
+      const fallback = sanitizeAutopsy(
+        { tag: "unknown", why: [], lesson: "LLM unavailable; classify from verified trade evidence only." },
+        model,
+        0,
+        input,
+        ev,
+      );
+      if (!fallback) return null;
       await db.autoTrade.update({ where: { id: input.id }, data: { autopsy: JSON.stringify(fallback) } });
       return fallback;
     }
     const json = parseAutopsyText(call.text, model, call.ms, input, ev);
-    if (json && json.outcome === 'win' && /\bsl\b|\btp\b|stop loss|take profit/i.test(json.lesson || '')) { json.lesson = (json.lesson || '').split('.')[0] + '. (win — no SL/TP change proposed, monitoring only.)'; }
+    if (json && json.outcome === "win" && json.edgeEligible && /\bsl\b|\btp\b|stop loss|take profit/i.test(json.lesson)) {
+      json.lesson = "winners_watch: keep SL/TP unchanged, winning setup, no config change";
+    }
     if (!json) {
       console.warn(`[autopsy] ${input.symbol} ${input.interval} — JSON/lesson corrupt, skip autopsy (${call.text.slice(0, 120)})`);
       return null;
@@ -639,7 +708,7 @@ export async function autopsyBackfill(max = 3): Promise<number> {
 
 /**
  * Toi da `take` bai hoc gan most of CHINH cap this (moi khung — khung different
- * same cap still is same con duong gia), new most before. Moi bai ≤ 220 ky tu,
+ * same cap still is same con duong gia), new most before. Moi bai ≤ 440 ky tu,
  * kem ket qua that to Risk Officer thay hau qua, not only loi khuyen suong.
  * Error DB tra [] — prompt duyet still chay nhu 0.2.27.
  */
@@ -657,10 +726,11 @@ export async function recentAutopsyLessons(symbol: string, take = 5): Promise<st
       try {
         const a = JSON.parse(r.autopsy) as Partial<AutopsyJson>;
         if (!a.lesson) continue;
+        if (a.tag === "trail_win" && a.edgeEligible === undefined) continue;
         const pnl = r.pnlPct ?? 0;
         const forceTag = (r as { methodId?: string | null }).methodId === "force" ? " [FORCE-MISSED]" : "";
         const head = `[${r.interval} ${r.side} ${r.exitKind ?? "manual"}${forceTag} ${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}% ROI · tag=${a.tag ?? "?"}]`;
-        out.push(`${head} ${a.lesson}`.slice(0, 220));
+        out.push(`${head} ${a.lesson}`.slice(0, 440));
       } catch {
         // JSON hong — skip bai this
       }
@@ -694,6 +764,7 @@ export async function spyEvolutionSummary(): Promise<string[]> {
     for (const r of rows) {
       try {
         const a = JSON.parse(r.autopsy || "{}") as Partial<AutopsyJson>;
+        if (a.edgeEligible === false || (a.tag === "trail_win" && a.edgeEligible === undefined)) continue;
         const why = (a.why || []).join(" ");
         if (a.outcome === "win") win++; else if (a.outcome === "loss") lose++;
         if (a.tag === "wrong_dir") {
@@ -710,7 +781,13 @@ export async function spyEvolutionSummary(): Promise<string[]> {
     try {
       const cutoff = new Date(Date.now() - 24*60*60*1000);
       const gRows = await db.autoTrade.findMany({ where: { status: "closed", exitTime: { gte: cutoff }, autopsy: { not: null } }, orderBy: { exitTime: "desc" }, take: 30, select: { autopsy: true, methodId: true } });
-      for (const gr of gRows) { if ((gr as any).methodId === "force") continue; try { if ((JSON.parse(gr.autopsy || "{}") as Partial<AutopsyJson>).tag === "wrong_dir") g24++; } catch {} }
+      for (const gr of gRows) {
+        if ((gr as any).methodId === "force") continue;
+        try {
+          const a = JSON.parse(gr.autopsy || "{}") as Partial<AutopsyJson>;
+          if (a.edgeEligible !== false && !(a.tag === "trail_win" && a.edgeEligible === undefined) && a.tag === "wrong_dir") g24++;
+        } catch {}
+      }
     } catch {}
     if (!rows.length) return [];
     const wrongRate = lose > 0 ? Math.round((wrong / lose) * 100) : 0;
@@ -774,6 +851,7 @@ export async function autopsyGate(symbol: string, interval: string): Promise<Aut
       if (!r.autopsy) break;
       try {
         const parsed = JSON.parse(r.autopsy) as Partial<AutopsyJson>;
+        if (parsed.edgeEligible === false || (parsed.tag === "trail_win" && parsed.edgeEligible === undefined)) continue;
         if (parsed.tag !== "wrong_dir") break;
         consecutive++;
         if (parsed.lesson) lessons.push(`[${r.interval} ${r.side} ${(r.pnlPct ?? 0).toFixed(2)}% tag=wrong_dir] ${parsed.lesson}`.slice(0, 220));
@@ -792,7 +870,10 @@ export async function autopsyGate(symbol: string, interval: string): Promise<Aut
       let gWrong = 0;
       for (const gr of gRows) {
         if ((gr as any).methodId === "force") continue;
-        try { if ((JSON.parse(gr.autopsy || "{}") as Partial<AutopsyJson>).tag === "wrong_dir") gWrong++; } catch {}
+        try {
+          const a = JSON.parse(gr.autopsy || "{}") as Partial<AutopsyJson>;
+          if (a.edgeEligible !== false && !(a.tag === "trail_win" && a.edgeEligible === undefined) && a.tag === "wrong_dir") gWrong++;
+        } catch {}
       }
       // Thong ke that 100 lenh gan nhat (khong force) - thay hardcode 38/97%
       let total100 = 0, wrong100 = 0, win100 = 0, lose100 = 0;
@@ -800,8 +881,13 @@ export async function autopsyGate(symbol: string, interval: string): Promise<Aut
         const hRows = await db.autoTrade.findMany({ where: { status: "closed", autopsy: { not: null } }, orderBy: { exitTime: "desc" }, take: 100, select: { autopsy: true, methodId: true } });
         for (const hr of hRows) {
           if ((hr as any).methodId === "force") continue;
-          total100++;
-          try { const pa = JSON.parse(hr.autopsy || "{}") as Partial<AutopsyJson>; if (pa.outcome === "win") win100++; else if (pa.outcome === "loss") lose100++; if (pa.tag === "wrong_dir") wrong100++; } catch {}
+          try {
+            const pa = JSON.parse(hr.autopsy || "{}") as Partial<AutopsyJson>;
+            if (pa.edgeEligible === false || (pa.tag === "trail_win" && pa.edgeEligible === undefined)) continue;
+            total100++;
+            if (pa.outcome === "win") win100++; else if (pa.outcome === "loss") lose100++;
+            if (pa.tag === "wrong_dir") wrong100++;
+          } catch {}
         }
       } catch {}
       const wrongRate100 = lose100 > 0 ? Math.round((wrong100 / lose100) * 100) : 0;

@@ -1,3 +1,4 @@
+import { fetchKlinesWithFallback } from "./klines-fallback";
 import { fetchBinance } from "@/lib/bfetch";
 import { fetchBybitBoard, fetchBybitKlines, fetchBybitTicker } from "./market-fallback";
 // ─── klines-direct — Binance USDT-M Futures klines, server-side ──────────────
@@ -69,6 +70,26 @@ export async function binanceJson<T>(res: Response, host: string): Promise<T> {
 }
 
 export const VALID_INTERVALS = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"] as const;
+
+
+// Fallback GET free, GIU NGUYEN TEN BTCUSDT, khong doi ten symbol
+async function fetchMexCKlines(sym: string, interval: string, lim: number): Promise<Kline[]> {
+  const res = await fetch(`https://api.mexc.com/api/v3/klines?symbol=${sym}&interval=${interval}&limit=${Math.min(lim, 1000)}`, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`MEXC HTTP ${res.status}`);
+  const raw = await res.json() as unknown[];
+  return raw.map(mapRow);
+}
+async function fetchBitgetKlines(sym: string, interval: string, lim: number): Promise<Kline[]> {
+  const gran: Record<string, string> = { "1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "1H", "4h": "4H", "1d": "1D", "1w": "1W" };
+  const g = gran[interval] ?? "1H";
+  const res = await fetch(`https://api.bitget.com/api/v2/mix/market/candles?symbol=${sym}&productType=USDT-FUTURES&granularity=${g}&limit=${Math.min(lim, 1000)}`, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`Bitget HTTP ${res.status}`);
+  const j: any = await res.json();
+  const data = j?.data;
+  if (!Array.isArray(data)) throw new Error("Bitget bad data");
+  // Bitget tra moi nhat truoc: [ts, open, high, low, close, volume]
+  return [...data].reverse().map((k: any) => ({ t: Number(k[0]), o: Number(k[1]), h: Number(k[2]), l: Number(k[3]), c: Number(k[4]), v: Number(k[5]), tb: 0 }));
+}
 
 const mapRow = (r: unknown): Kline => {
   const row = r as [number, string, string, string, string, string, number, string, number, string];
@@ -144,6 +165,8 @@ export async function fetchKlinesDirect(
           continue;
         }
         if (!res.ok) {
+        // 418 = IP ban - bo qua fapi 10 phut, di thang MEXC/【entity-Bybit¦canonical_name=Bybit】, khong thu lai 3 host
+        if (res.status === 418) { boardBanUntil = Date.now() + 10*60*1000; lastErr = "fapi 418 IP banned - skip 10m"; break; }
         try { const j: any = await res.clone().json(); if (String(j?.msg || '').includes('banned') || j?.code === -1003) boardBanUntil = Date.now() + 60000; } catch {}
           lastErr = `HTTP ${res.status}`;
           // Binance answers 400 for an unknown symbol — try the next candidate
@@ -156,15 +179,20 @@ export async function fetchKlinesDirect(
         }
         const raw = await binanceJson<unknown[]>(res, h.label);
                 const klines = raw.map(mapRow);
-        return klines;
+        if (klines.length >= 60) return klines;
+        lastErr = `short len=${klines.length} from ${h.label}`;
+        continue;
       } catch (e) {
         lastErr = e instanceof Error ? e.message : "fetch failed";
       }
     }
   }
-  // Binance futures failed for all candidates — Bybit linear, SAME symbol only, no alias / no conversion
-  const bybit = await fetchBybitKlines(sym, interval, lim);
-  if (bybit && bybit.length > 0) return bybit;
+  // Binance futures failed — fallback GET free, SAME symbol BTCUSDT, khong doi ten
+  // Thu tu: MEXC (giong het Binance) -> Bybit -> Bitget
+  try { const mexc = await fetchMexCKlines(sym, interval, lim); if (mexc.length >= 60) { console.log(`[klines] ${sym} ${interval} fallback MEXC len=${mexc.length}`); return mexc; } } catch (e) { lastErr = e instanceof Error ? e.message : "MEXC fail"; }
+  const bb = await fetchBybitKlines(sym, interval, lim);
+  if (bb && bb.length > 0) return bb;
+  try { const bitget = await fetchBitgetKlines(sym, interval, lim); if (bitget.length >= 60) { console.log(`[klines] ${sym} ${interval} fallback Bitget len=${bitget.length}`); return bitget; } } catch (e) { lastErr = e instanceof Error ? e.message : "Bitget fail"; }
   if (lastErr === "invalid symbol") invalidSymbol = true;
   if (invalidSymbol) throw new Error("invalid symbol");
   throw new Error(`binance_unreachable: ${lastErr ?? "fetch failed"}`);

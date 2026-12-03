@@ -82,6 +82,76 @@ ok(evShort.mfePct === 0.8, `SHORT MFE = 0.8 (thật: ${evShort.mfePct})`);
 ok(evShort.maePct === 2.0, `SHORT MAE = 2.0 (thật: ${evShort.maePct})`);
 ok(evShort.rMultiple === -1, `R = -1 (-18 / (1.8×10)=18) (thật: ${evShort.rMultiple})`);
 
+console.log("── DCA path uses original entry and deterministic risk tags ──");
+const filEntryTime = 1_700_000_000_000;
+const filInput: AutopsyTradeInput = {
+  ...shortInput,
+  symbol: "FILUSDT",
+  interval: "1d",
+  entryPrice: 0.52534854,
+  entryOrig: 0.5218,
+  entryAvg: 0.52534854,
+  dcaCount: 2,
+  dcaPrices: [0.5218, 0.525, 0.529],
+  entryTime: filEntryTime,
+  exitTime: filEntryTime + 23_000,
+  exitPrice: 0.518,
+  slPct: 1.5,
+  slOrigPct: 0.5,
+  slAfterDcaPct: 1.5,
+  slExceeded: true,
+  pnlPct: 8,
+  stakePct: 15,
+  exitKind: "trail",
+};
+const filKlines = [
+  k(filEntryTime, 0.524, 0.5299, 0.5226, 0.524),
+  k(filEntryTime + 10_000, 0.521, 0.5213, 0.514, 0.518),
+];
+const filEv = computeEvidence(filKlines, filInput);
+ok(Math.abs(filEv.maePct - 1.55) < 0.02, `MAE measures from original entry (${filEv.maePct}%)`);
+ok(Math.abs(filEv.mfePct - 1.5) < 0.05, `MFE measures from original entry (${filEv.mfePct}%)`);
+ok(filEv.noisePct > 1.3 && filEv.noisePct < 1.5, `noise is candle range percent (${filEv.noisePct}%)`);
+ok(filEv.slExceeded, "raw candle extremes record an SL breach");
+const filPrompt = autopsyPrompt(filInput, filEv).user;
+ok(filPrompt.includes("entryOrig=0.5218 entryAvg=0.52534854 dcaCount=2"), "prompt includes original/average entry and DCA context");
+ok(filPrompt.includes("slExceeded=true") && filPrompt.includes("originalSl=0.50%"), "prompt compares SL breach against original SL");
+const filAutopsy = parseAutopsyText(
+  '{"tag":"trail_win","why":[],"lesson":"Good trail win; repeat it."}',
+  "test",
+  10,
+  filInput,
+  filEv,
+);
+ok(filAutopsy?.tag === "sl_violation", `SL violation outranks trail win (${filAutopsy?.tag})`);
+ok(filAutopsy?.edgeEligible === false, "SL violation is excluded from edge samples");
+ok(filAutopsy?.lesson.includes("DCA x2") && filAutopsy.lesson.includes("Noise"), "deterministic lesson explains DCA and noise");
+const dcaWin = parseAutopsyText(
+  '{"tag":"trail_win","why":[],"lesson":"Good trail win; repeat it."}',
+  "test",
+  10,
+  { ...filInput, slExceeded: false, dcaCount: 2, interval: "15m", exitTime: filEntryTime + 45 * 60_000 },
+  { ...filEv, maePct: 0.2, noisePct: 0.4, slExceeded: false, durMin: 45 },
+);
+ok(dcaWin?.tag === "dca_rescue", `DCA win isn't mislabeled as trail win (${dcaWin?.tag})`);
+ok(dcaWin?.lesson.includes("risk x3") && dcaWin.edgeEligible === false, "DCA rescue states risk multiplier and is excluded from edge samples");
+const tooFast = parseAutopsyText(
+  '{"tag":"trail_win","why":[],"lesson":"Good trail win; repeat it."}',
+  "test",
+  10,
+  { ...filInput, slExceeded: false, dcaCount: 0 },
+  { ...filEv, maePct: 0.2, noisePct: 0.4, slExceeded: false, durMin: 23 / 60 },
+);
+ok(tooFast?.tag === "invalid_duration" && tooFast.edgeEligible === false, "23-second 1d trade is invalid and excluded from edge samples");
+const tightStop = parseAutopsyText(
+  '{"tag":"trail_win","why":[],"lesson":"Good trail win; repeat it."}',
+  "test",
+  10,
+  { ...filInput, slExceeded: false, dcaCount: 0, interval: "15m", slOrigPct: 0.5 },
+  { ...filEv, maePct: 0.2, noisePct: 1.4, slExceeded: false, durMin: 10 },
+);
+ok(tightStop?.tag === "sl_too_tight" && tightStop.lesson.includes("2.8x"), "noise over 2x SL gets the tight-stop lesson");
+
 console.log("── klinesInWindow covered ──");
 ok(klinesInWindow(longKlines, longInput).covered === true, "cửa sổ có nến chứa entry → covered");
 const lateKlines = longKlines.slice(1); // thiếu nến chứa entry
@@ -109,21 +179,23 @@ ok(loss.user.includes("window PARTIALLY covered"), "dữ liệu thiếu được
 ok(loss.user.includes("NEVER reached the TP zone") || loss.user.includes("DID reach the TP zone"), "mfe_check vẫn có");
 
 console.log("── parseAutopsyText / sanitize ──");
+const parseInput: AutopsyTradeInput = { ...shortInput, slPct: 2.1, slOrigPct: 2.1 };
+const parseEvidence = { ...evShort, slExceeded: false };
 const rawOk = '```json\n{"tag":"Sl Too Tight!!","why":["mae_check: max adverse 2.00% >= sl 1.80%","noise high","x","y"],"lesson":"' + "a".repeat(300) + '"}\n```';
-const parsed = parseAutopsyText(rawOk, "qwen2.5:7b", 8123, shortInput, evShort);
+const parsed = parseAutopsyText(rawOk, "qwen2.5:7b", 8123, parseInput, parseEvidence);
 ok(parsed !== null, "parse được JSON bọc markdown");
 if (parsed) {
   ok(parsed.tag === "sl_too_tight", `tag slug hoá (thật: ${parsed.tag})`);
   ok(parsed.why.length === 3, `why cắt còn 3 (thật: ${parsed.why.length})`);
   ok(parsed.why.every((w) => w.length <= 160), "mỗi why ≤ 160 ký tự");
-  ok(parsed.lesson.length === 240, `lesson cắt còn 240 (thật: ${parsed.lesson.length})`);
+  ok(parsed.lesson.length === 300, `LLM lesson retained up to 360 characters (thật: ${parsed.lesson.length})`);
   ok(parsed.outcome === "loss" && parsed.exitKind === "sl", "outcome/exitKind lấy từ lệnh, không tin model");
   ok(parsed.model === "qwen2.5:7b" && parsed.ms === 8123, "model/ms ghi nhận");
   ok(parsed.ev.maePct === 2.0, "evidence gắn vào JSON");
 }
-ok(parseAutopsyText("no json here", "m", 1, shortInput, evShort) === null, "không có JSON → null");
-ok(parseAutopsyText('{"tag":"","why":[],"lesson":""}', "m", 1, shortInput, evShort) === null, "lesson rỗng → null (hỏng)");
-const unlab = parseAutopsyText('{"tag":"","why":[],"lesson":"chờ nến xác nhận rồi mới vào"}', "m", 1, shortInput, evShort);
+ok(parseAutopsyText("no json here", "m", 1, parseInput, parseEvidence) === null, "không có JSON → null");
+ok(parseAutopsyText('{"tag":"","why":[],"lesson":""}', "m", 1, parseInput, parseEvidence) === null, "lesson rỗng → null (hỏng)");
+const unlab = parseAutopsyText('{"tag":"","why":[],"lesson":"chờ nến xác nhận rồi mới vào"}', "m", 1, parseInput, parseEvidence);
 ok(unlab?.tag === "unlabeled", `tag rỗng → unlabeled (thật: ${unlab?.tag})`);
 
 console.log("── setupPrompt nạp lessons ──");
@@ -185,7 +257,7 @@ if (call) {
   ok(receivedSystem.includes("post-mortem analyst"), "system prompt đi đúng đường");
   ok(receivedUser.includes("path_check: 3 candles"), "evidence đi nguyên trong user prompt");
   const j = parseAutopsyText(call.text, "qwen2.5:7b", call.ms, longInput, ev);
-  ok(j?.tag === "noise_stop", `parse kết quả mock (thật: ${j?.tag})`);
+  ok(j?.tag === "good_entry", `WIN tag is normalized to good_entry (thật: ${j?.tag})`);
   ok(j?.outcome === "win", "lệnh thắng → outcome win");
 }
 srv.close();

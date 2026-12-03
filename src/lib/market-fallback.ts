@@ -10,8 +10,8 @@ const BYBIT_INTERVALS: Record<string, string> = {
   "1h": "60", "4h": "240", "1d": "D", "1w": "W",
 };
 
-async function fetchJson(url: string): Promise<unknown> {
-  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(9000) });
+async function fetchJson(url: string, signal?: AbortSignal): Promise<unknown> {
+  const res = await fetch(url, { cache: "no-store", signal: signal ?? AbortSignal.timeout(9000) });
   const text = await res.text();
   if (!text.trim()) throw new Error(`bybit: empty body ${url}`);
   if (text.trimStart().startsWith("<")) throw new Error(`bybit: HTML response ${url}`);
@@ -70,11 +70,11 @@ export async function fetchBybitKlines(symbol: string, interval: string, limit: 
   }
 }
 
-export async function fetchBybitTicker(symbol: string): Promise<FallbackTicker | null> {
+export async function fetchBybitTicker(symbol: string, signal?: AbortSignal): Promise<FallbackTicker | null> {
   const sym = symbol.toUpperCase();
   if (!/^[A-Z0-9]{5,20}$/.test(sym)) return null;
   try {
-    const result = (await fetchJson(`https://api.bybit.com/v5/market/tickers?category=linear&symbol=${sym}`)) as {
+    const result = (await fetchJson(`https://api.bybit.com/v5/market/tickers?category=linear&symbol=${sym}`, signal)) as {
       list?: Array<Record<string, string>>;
     };
     const row = result?.list?.[0];
@@ -104,8 +104,8 @@ export async function fetchBybitBoard(): Promise<Map<string, FallbackTicker> | n
   }
 }
 
-export async function fetchBybitMarkPrice(symbol: string): Promise<number | null> {
-  const t = await fetchBybitTicker(symbol);
+export async function fetchBybitMarkPrice(symbol: string, signal?: AbortSignal): Promise<number | null> {
+  const t = await fetchBybitTicker(symbol, signal);
   if (t?.markPrice && t.markPrice > 0) return t.markPrice;
   return null;
 }

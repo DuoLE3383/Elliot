@@ -3,8 +3,8 @@
 // Browser-side client for an OpenAI-compatible endpoint (llama-server). After
 // the XGBoost scan picks the best tradeable combo, the local LLM reviews the
 // setup against a strict risk rubric and returns a JSON verdict. Design rules:
-//   • fail-open — any failure (server down, timeout, bad JSON) resolves null
-//     and the trade flow falls back to the XGBoost-only path
+//   • fail-closed — any failure (pool exhausted, timeout, bad JSON) resolves null
+//     and the engine blocks the entry
 //   • temperature 0 + JSON-schema-constrained output → deterministic verdicts
 //   • one short call per cycle, only for the candidate about to be entered
 
@@ -16,11 +16,18 @@ import { FEE_PCT, LLM_MODEL_DEFAULT, LLM_TIMEOUT_MS, LLM_URL_DEFAULT, feeRoi, pv
 export { LLM_MODEL_DEFAULT, LLM_TIMEOUT_MS, LLM_URL_DEFAULT } from "./params";
 import {
   chatWithPool,
-  geminiApiKey,
-  geminiDecideUrl,
-  GEMINI_DECIDE_MODEL,
+  llmPoolStatus,
+  poolChatMembers,
   type PoolFlavor,
+  type PoolResult,
 } from "./llm-pool";
+
+export const LLM_VERDICT_TIMEOUT_MS = 10_000;
+const VERDICT_CACHE_TTL_MS = 15 * 60_000;
+const verdictCache = new Map<string, { verdict: LlmVerdict; expiresAt: number }>();
+export function resetLlmVerdictCacheForTest(): void {
+  verdictCache.clear();
+}
 
 export interface LlmSetup {
   sessionOpen?: string;
@@ -38,6 +45,7 @@ export interface LlmSetup {
   symbol: string;
   interval: string;
   side: "LONG" | "SHORT";
+  entryPrice?: number;
   /** P(close H bars ahead > close now) from the trained model */
   prob: number;
   /** |2p−1| — how decisively the model leans */
@@ -48,6 +56,15 @@ export interface LlmSetup {
   acc: number;
   slPct: number;
   tpPct: number;
+  atrPct?: number;
+  noisePct?: number;
+  regime?: string;
+  slNeededPct?: number;
+  slParamPct?: number;
+  cGate?: "PASS" | "failOpen" | "no_signal" | "not_applicable";
+  dcaOpen?: boolean;
+  klinesStatus?: "fresh" | "stale" | "unavailable_503";
+  poolProvider?: string;
   leverage: number;
   /** equity share staked on the trade, % */
   stakePct: number;
@@ -66,7 +83,7 @@ export interface LlmSetup {
    *  when track record that in progress tot. Engine tu dien tu st.stats. */
   track?: string;
   /** Bai hoc giai phau (autopsy) cac trade DA DONG of chinh cap this — engine
-   *  tu nap toi da 5 bai gan most (each bai ≤ 220 ky tu, kem ket qua that).
+   *  tu nap toi da 5 bai gan most (each bai ≤ 440 ky tu, kem ket qua that).
    *  Day is vong "hieu tai why loss/tai why win → phan doan tot hon": prompt
    *  duyet trade new not only nhin metrics train that con nhin hau qua that. */
   lessons?: string[];
@@ -108,65 +125,7 @@ export const GROQ_URL = "https://api.groq.com/openai/v1";
 export const groqApiKey = (): string => process.env.GROQ_API?.trim() || process.env.GROQ_API_KEY?.trim() || "";
 export const groqModel = (): string => process.env.GROQ_MODEL?.trim() || "qwen/qwen3.8-27b";
 export const groqHeaders = (): Record<string,string> => groqApiKey() ? { Authorization: `Bearer ${groqApiKey()}` } : {};
-export const DECIDER_MODEL = process.env.OPENROUTER_DECIDER_MODEL?.trim() || "perplexity/pplx-decider-v1.3:free";
-async function deciderVerdict(s: LlmSetup, prompt: string): Promise<Response | null> {
-  try {
-    const key = process.env.OPENROUTER_API_KEY?.trim() || "";
-    if (!key) return null;
-    const r = await fetch("https://openrouter.ai/api/alpha/decisions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "HTTP-Referer": "https://elliot.local", "X-Title": "Elliot" },
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({
-        model: DECIDER_MODEL,
-        state: prompt,
-        questions: { approve: { type: "noul", instructions: "Should this crypto futures setup be approved for entry?", criteria: { true: "Setup passes all risk checks: score >=55, prob decisive, fees not inverted, liquidation far from SL, session/universe favorable.", false: "Setup fails any risk check: score <55, prob near coin-flip, fees invert payoff, liquidation close to SL, or session/universe unfavorable." } } },
-      }),
-    });
-    if (!r.ok) return null;
-    const j: any = await r.json();
-    const prob = j?.answers?.approve?.noul;
-    if (typeof prob !== "number") return null;
-    const verdict = prob >= 0.6 ? "go" : "skip";
-    const conf = verdict === "go" ? prob : 1 - prob;
-    const content = JSON.stringify({ verdict, confidence: conf, reasons: [`Decider p=${prob.toFixed(2)} score=${s.score != null ? s.score.toFixed(2) : "n/a"} prob=${s.prob.toFixed(2)}`] });
-    console.log(`[llm] Decider ${DECIDER_MODEL} p=${prob.toFixed(2)} -> ${verdict}`);
-    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
-  } catch { return null; }
-}
 export const llmApiKeyFor = (url: string): string => url.includes("openrouter.ai") ? (process.env.OPENROUTER_API_KEY?.trim() || process.env.LLM_API_KEY?.trim() || "") : (process.env.LLM_API_KEY?.trim() || "");
-
-// ─── Gemini Decision 1 qua Decisions API — decider mien phi cho review ──────
-// Cung shape answers.<key>.noul nhu pplx decider (OpenRouter), but free tier
-// rieng of Google: 200 RPM / 10k RPD (aistudio rate-limits 12/2026) — not
-// chiu 429 theo tai khoan OpenRouter. Chi dung cho verdict go/skip (review),
-// not must chat — is thu SAU when het pool chat, before pplx decider.
-const GEMINI_DECIDE_INSTRUCTIONS = "Should this crypto futures setup be approved for entry?";
-async function geminiDecisionVerdict(s: LlmSetup, prompt: string): Promise<Response | null> {
-  try {
-    const key = geminiApiKey();
-    if (!key) return null;
-    const r = await fetch(geminiDecideUrl(), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({
-        model: GEMINI_DECIDE_MODEL,
-        input: prompt,
-        questions: { approve: { type: "noul", instructions: GEMINI_DECIDE_INSTRUCTIONS } },
-      }),
-    });
-    if (!r.ok) return null;
-    const j: any = await r.json();
-    const prob = j?.answers?.approve?.noul;
-    if (typeof prob !== "number") return null;
-    const verdict = prob >= 0.6 ? "go" : "skip";
-    const conf = verdict === "go" ? prob : 1 - prob;
-    const content = JSON.stringify({ verdict, confidence: conf, reasons: [`GeminiDecision p=${prob.toFixed(2)} score=${s.score != null ? s.score.toFixed(2) : "n/a"} prob=${s.prob.toFixed(2)}`] });
-    console.log(`[llm] GeminiDecision ${GEMINI_DECIDE_MODEL} p=${prob.toFixed(2)} -> ${verdict}`);
-    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
-  } catch { return null; }
-}
 
 /** Spec member PRIMARY cho pool — endpoint nguoi dung cau hinh (env LLM_URL /
  *  panel / default OpenRouter). chatBase is phan dung before "/chat/completions"
@@ -176,7 +135,7 @@ export const poolPrimary = (url: string, modelId: string): { chatBase: string; m
   chatBase: `${baseOf(url)}/v1`,
   model: modelId,
   apiKey: llmApiKeyFor(url),
-  flavor: url.includes("openrouter.ai") ? "openrouter" : "llama",
+  flavor: (url.includes("openrouter.ai") || url.includes("localhost") || url.includes("127.0.0.1") || url.includes(":4000")) ? "openrouter" : "llama",
 });
 export const openRouterEndpoint = (): { url: string; model: string } | null => {
   const key = process.env.OPENROUTER_API_KEY?.trim();
@@ -291,6 +250,7 @@ const SYSTEM_PROMPT = [
   "You are the risk-control officer of a crypto futures paper-trading bot.",
   "A gradient-boosted tree model picked a setup. Review it against the rubric and reply with ONLY one JSON object:",
   '{"verdict":"go"|"skip","confidence":0..1,"reasons":["..."]}',
+  "Hard safety rules: SL needed above its configured parameter => skip; C gate failOpen => ALLOW with warning (no data, fail-open true - do not skip). C no_signal is PASS; stale/unavailable klines => skip and wait; DCA already open for this coin => skip; do not approve when the provider pool has no healthy provider.",
   "Market context (session + universe) is ground truth like checks: if session is dead hours (Asia 02:00-06:00 VN, low volume) + breadth <40% + BTC chop/range + score <55, MUST skip. If BTC trend_down, MUST skip LONG alt. If breadth >65% + BTC trend_up, LONG gets +confidence. If scan shows >30 candidates passing gate at once, it is FOMO crowded - MUST demand prob>=0.62 and score>=55, else skip.",
   "Skip when: validation AUC/accuracy is barely above coin flip; session affinity contradicts setup (pair Bull% in current session <40% for LONG / >60% for SHORT with universe volume 7d below threshold); leverage puts liquidation dangerously close to the SL; round-trip fees invert the payoff or consume most of the TP ROI (fee_check); stake is oversized; or the model trained on too few samples.",
   "OFFICER GATE PASS: score <55 => MUST skip (gate NOT passed), even if all other checks pass. score >=55 is the minimum to consider go (matches lowest agent ZEUS 55). Never approve a setup with score <55.",
@@ -320,7 +280,7 @@ const VERDICT_SCHEMA = {
  * route and the server talks to the llama-server. This keeps the LLM call out
  * of the browser entirely (no mixed-content, no CORS) while the UI stays
  * silent: no toggle, no inputs, the risk officer simply runs in the backend.
- * Returns null on ANY failure — the caller stays fail-open.
+ * Returns null on ANY failure; the engine's gate treats it as NO-GO.
  */
 export async function llmReviewViaApi(
   url: string,
@@ -331,7 +291,7 @@ export async function llmReviewViaApi(
     const res = await fetch("/api/llm/review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS) + 5_000), // browser cho same nhip server→llama (mac dinh 300s, env LLM_TIMEOUT_MS, panel /ai chinh is)
+      signal: AbortSignal.timeout(LLM_VERDICT_TIMEOUT_MS + 2_000),
       body: JSON.stringify({ url, model, setup: s }),
     });
     if (!res.ok) return null;
@@ -443,10 +403,24 @@ export function setupPrompt(s: LlmSetup): string {
   const sessionLine = s.sessionOpen ? `session: open=${s.sessionOpen} overlap=${s.sessionOverlap ?? 0} age=${s.sessionAgeMin != null ? Math.round(s.sessionAgeMin) + "m" : "n/a"} pairBullPct=${s.sessionBullPct != null ? s.sessionBullPct.toFixed(2) + "%" : "n/a"} pairDrift=${s.sessionDriftPct != null ? s.sessionDriftPct.toFixed(2) + "%" : "n/a"}${s.sessionDetail ? " " + s.sessionDetail : ""}` : "";
   const marketLine = (s.universeBreadth != null || s.btcRegime || s.universeContext) ? `market: breadth=${s.universeBreadth != null ? s.universeBreadth.toFixed(1) + "%" : "n/a"} btc=${s.btcRegime ?? "n/a"}${s.universeContext ? " " + s.universeContext : ""}` : "";
   const universeLine = s.universeScore != null ? `universe: score=${s.universeScore.toFixed(3)} vol7d=${s.quoteVolume7d ?? 0} volScore=${s.volScore != null ? s.volScore.toFixed(3) : "n/a"}` : "";
+  const contextLine = [
+    `entry=${s.entryPrice != null ? s.entryPrice : "n/a"}`,
+    `atr=${s.atrPct != null ? `${s.atrPct.toFixed(2)}%` : "n/a"}`,
+    `noise=${s.noisePct != null ? `${s.noisePct.toFixed(2)}%` : "n/a"}`,
+    `regime=${s.regime ?? s.btcRegime ?? "n/a"}`,
+    `C=${s.cGate ?? "not_applicable"}`,
+    `dcaOpen=${s.dcaOpen === true}`,
+    `klines=${s.klinesStatus ?? "unknown"}`,
+    `pool=${s.poolProvider ?? "unknown"}`,
+  ].join(" ");
   return [
     `pair=${s.symbol} tf=${s.interval} side=${s.side}`,
     `model_quality: prob=${s.prob.toFixed(2)} confidence=${s.confidence.toFixed(2)} val_auc=${s.auc.toFixed(2)} val_acc=${s.acc.toFixed(2)}% train_samples=${s.samples} horizon=${s.horizon}bars`,
     `risk: leverage=x${s.leverage} (liquidation at ${liqPct.toFixed(2)}% adverse) stake=${s.stakePct}%equity sl=${s.slPct.toFixed(2)}%price tp=${s.tpPct.toFixed(2)}%price rr=1:${rr.toFixed(2)}${feeSeg}`,
+    `live_context: ${contextLine}`,
+    ...(s.slNeededPct != null && s.slParamPct != null
+      ? [`sl_param_check: required=${s.slNeededPct.toFixed(2)}% param=${s.slParamPct.toFixed(2)}% -> ${s.slNeededPct > s.slParamPct ? "NO-GO; do not widen SL or DCA" : "within parameter"}`]
+      : []),
     ...(sessionLine ? [sessionLine] : []),
     ...(marketLine ? [marketLine] : []),
     ...(universeLine ? [universeLine] : []),
@@ -639,6 +613,7 @@ export function llmMaxTokens(): number {
  *  budget. Fix TRIET DE still is chay server voi: --jinja --reasoning-budget 0 */
 export const noThinkKwargs = (url?: string, effort: "minimal" | "low" = "minimal"): Record<string, unknown> => {
   if (url?.includes("openrouter.ai")) return { reasoning: { effort, exclude: true } };
+  if (url?.includes("localhost") || url?.includes("127.0.0.1") || url?.includes(":4000")) return {};
   return { chat_template_kwargs: { enable_thinking: false } };
 };
 
@@ -667,7 +642,7 @@ export function pickLlmText(j: {
 export interface LlmDebugResult {
   /** true = got a parsed go/skip verdict */
   ok: boolean;
-  /** null = fail-open path (server down, timeout, JSON hong, verdict la) */
+  /** null = provider failure (server down, timeout, malformed verdict) */
   verdict: LlmVerdict | null;
   /** raw model text — rong when request dead before when tra loi */
   raw: string;
@@ -692,26 +667,80 @@ export async function llmReviewDebug(
   url: string,
   model: string,
   s: LlmSetup,
-  timeoutMs = pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS),
+  timeoutMs = LLM_VERDICT_TIMEOUT_MS,
 ): Promise<LlmDebugResult> {
-  return withLlmLock(() => llmReviewDebugUnlocked(url, model, s, timeoutMs));
+  const started = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const lockBounded = withLlmLock(async () => {
+    const remaining = timeoutMs - (Date.now() - started);
+    if (remaining <= 0) {
+      return {
+        ok: false,
+        verdict: null,
+        raw: "",
+        detail: "timeout waiting for review slot",
+        prompt: setupPrompt(s),
+        url,
+        model: model.trim() || LLM_MODEL_DEFAULT,
+        ms: Date.now() - started,
+      };
+    }
+    return await llmReviewDebugUnlocked(url, model, s, remaining);
+  });
+  const timedOut = new Promise<LlmDebugResult>((resolve) => {
+    timer = setTimeout(() => resolve({
+      ok: false,
+      verdict: null,
+      raw: "",
+      detail: "timeout waiting for review slot",
+      prompt: setupPrompt(s),
+      url,
+      model: model.trim() || LLM_MODEL_DEFAULT,
+      ms: Date.now() - started,
+    }), timeoutMs);
+  });
+  try {
+    return await Promise.race([lockBounded, timedOut]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 async function llmReviewDebugUnlocked(
   url: string,
   model: string,
   s: LlmSetup,
-  timeoutMs = pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS),
+  timeoutMs = LLM_VERDICT_TIMEOUT_MS,
 ): Promise<LlmDebugResult> {
   const started = Date.now();
-  const prompt = setupPrompt(s);
-  let effectivePrompt = prompt;
+  const deadline = started + timeoutMs;
   // Resolve "local" → real model id from /v1/models (avoids silent hangs) —
   // resolve MOT lan duy most, dung chung cho ca chunk summaries and call chinh
   // (before here resolveLlmModel is goi lai each chunk — lang phi /v1/models).
   const modelId = await resolveLlmModel(url, model);
   const primary = poolPrimary(url, modelId);
-  const chunks = buildPromptChunks(s);
+  const members = poolChatMembers(primary);
+  const poolHealth = llmPoolStatus();
+  const availableMembers = members.filter((member) => !poolHealth.some((state) => state.id === member.id && state.cooldownMsLeft > 0));
+  const providerContext = availableMembers.length
+    ? [...availableMembers]
+        .sort((a, b) => {
+          const priority = (id: string): number => id === "primary" ? 0 : id === "zai" ? 1 : id === "groq" ? 2 : 3;
+          return priority(a.id) - priority(b.id);
+        })
+        .map((member) => `${member.id}:${member.model()}`)
+        .join(",")
+    : "none healthy";
+  const reviewSetup = { ...s, poolProvider: providerContext };
+  const prompt = setupPrompt(reviewSetup);
+  let effectivePrompt = prompt;
+  const chunks = buildPromptChunks(reviewSetup);
+  if (availableMembers.length === 0) {
+    const ms = Date.now() - started;
+    const reason = "provider pool exhausted";
+    console.log(`[llm] ${s.symbol} ${s.interval} | provider=none model=${modelId} | verdict=NO-GO | reason=${reason} | fallback=none | time=${(ms / 1000).toFixed(1)}s`);
+    return { ok: false, verdict: null, raw: "", detail: reason, prompt, url, model: modelId, ms };
+  }
   if (chunks.length > 1) {
     const summaries: string[] = [];
     for (let i = 0; i < chunks.length - 1; i++) {
@@ -725,7 +754,7 @@ async function llmReviewDebugUnlocked(
             temperature: 0,
             maxTokens: 600,
           },
-          { primary, timeoutMs: Math.max(15000, Math.floor(timeoutMs / chunks.length)) },
+          { primary, timeoutMs: Math.min(3500, Math.max(1, deadline - Date.now())), totalTimeoutMs: Math.max(1, deadline - Date.now()), preferFast: true },
         );
         if (pr.ok && pr.res) {
           const jj = (await pr.res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
@@ -737,12 +766,11 @@ async function llmReviewDebugUnlocked(
     effectivePrompt = [...summaries, chunks[chunks.length - 1], "Based on summaries above + this final part, give verdict."].join("\n");
   }
   const base = { prompt: effectivePrompt, url, model: model.trim() || LLM_MODEL_DEFAULT };
+  const poolState: { result: PoolResult | null } = { result: null };
   try {
     // MOT call review = di qua TOAN BO pool: primary (llama/OpenRouter) →
-    // openrouter free → groq → z.ai → gemini-lite → cloudflare → modelscope;
-    // member nao 429/5xx/timeout is dat cooldown roi call chuyen member ke.
-    // Het pool chat new den 2 decider (gemini-decision → pplx) because chung only
-    // tra xac suat noul, not sinh reasons that cho factCheckReasons.
+    // z.ai flash → groq → configured primary → other healthy providers. Each
+    // failure cools down that member; pool exhaustion remains a hard failure.
     const call = async (withSchema: boolean): Promise<Response> => {
       const pr = await chatWithPool(
         {
@@ -752,13 +780,16 @@ async function llmReviewDebugUnlocked(
           maxTokens: llmMaxTokens(),
           ...(withSchema ? { schema: VERDICT_SCHEMA } : {}),
         },
-        { primary, timeoutMs, schemaRetry: true },
+        {
+          primary,
+          timeoutMs: Math.min(3500, Math.max(1, deadline - Date.now())),
+          totalTimeoutMs: Math.max(1, deadline - Date.now()),
+          preferFast: true,
+          schemaRetry: true,
+        },
       );
+      poolState.result = pr;
       if (pr.ok && pr.res) return pr.res;
-      const gd = await geminiDecisionVerdict(s, effectivePrompt);
-      if (gd) { console.log("[llm] pool exhausted -> Gemini Decision", GEMINI_DECIDE_MODEL); return gd; }
-      const dec = await deciderVerdict(s, effectivePrompt);
-      if (dec) { console.log("[llm] pool exhausted -> Decider", DECIDER_MODEL); return dec; }
       // Response error gia giu nhanh !res.ok old; header X-Llm-Pool-Kind cho phep
       // map detail correct semantics before here (timeout/network → "timeout"/"error"
       // thay because "http-503" gia when ca pool dead mang).
@@ -774,11 +805,19 @@ async function llmReviewDebugUnlocked(
       const ms = Date.now() - started;
       const parsed = parseVerdictText(stripThink(text));
       if ("detail" in parsed) {
+        const fallback = poolState.result?.fallbacks?.join("->") || "none";
+        console.log(`[llm] ${s.symbol} ${s.interval} | provider=none model=${modelId} | verdict=NO-GO | reason=${parsed.detail} | fallback=${fallback} | time=${(ms / 1000).toFixed(1)}s`);
         return { ok: false, verdict: null, raw, detail: parsed.detail, ...base, ms };
       }
       // kiem cheo ly do voi so lieu in setup — ly do noi bua/trai checks is
       // gan co thay because im lang cho qua (verdict giu nguyen: not tu y lat)
       const reasons = factCheckReasons(parsed.reasons, s, parsed.verdict);
+      const provider = poolState.result?.member ?? "none";
+      const servedModel = poolState.result?.model ?? modelId;
+      const fallback = poolState.result?.fallbacks?.length
+        ? `${poolState.result.fallbacks.join("->")}->${provider}`
+        : "none";
+      console.log(`[llm] ${s.symbol} ${s.interval} | provider=${provider} model=${servedModel} | verdict=${parsed.verdict.toUpperCase()} | reason=${reasons[0] ?? "approved"} | fallback=${fallback} | time=${(ms / 1000).toFixed(1)}s`);
       return {
         ok: true,
         verdict: { verdict: parsed.verdict, confidence: parsed.confidence, reasons, ms },
@@ -798,7 +837,9 @@ async function llmReviewDebugUnlocked(
       // semantics old: "timeout"/"error" thay because "http-503" of Response gia.
       const poolKind = res.headers.get("X-Llm-Pool-Kind");
       const detail = poolKind ? (poolKind === "timeout" ? "timeout" : poolKind === "network" ? "error" : `http-${res.status}`) : `http-${res.status}`;
-      return { ok: false, verdict: null, raw: "", detail, bodySnippet, ...base, ms: Date.now() - started };
+      const ms = Date.now() - started;
+      console.log(`[llm] ${s.symbol} ${s.interval} | provider=none model=${modelId} | verdict=NO-GO | reason=${detail} | fallback=${poolState.result?.fallbacks?.join("->") || "none"} | time=${(ms / 1000).toFixed(1)}s`);
+      return { ok: false, verdict: null, raw: "", detail, bodySnippet, ...base, ms };
     }
     const j = (await res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
     const { text, raw } = pickLlmText(j);
@@ -807,7 +848,7 @@ async function llmReviewDebugUnlocked(
     // plain parse fail (no-json/bad-json/bad-verdict) — thu DUNG MOT lan voi
     // json_schema: grammar of llama.cpp ep JSON hop le tu token dau, cuu model
     // think-mode that not need dung server. Timeout still boc in timeoutMs;
-    // dead then fail-open voi detail of lan 1 (nhu old).
+    // if both responses fail, the engine receives no verdict and blocks entry.
     // (Previous 0.2.90: payload(true) is DEAD CODE — comment hua "second try" but
     // not has lan thu nao is goi, schema only nam above giay.)
     try {
@@ -824,6 +865,7 @@ async function llmReviewDebugUnlocked(
     return first;
   } catch (e) {
     const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    console.warn(`[llm] ${s.symbol} ${s.interval} review failed: ${timedOut ? "timeout" : e instanceof Error ? e.message : e}`);
     return {
       ok: false,
       verdict: null,
@@ -835,19 +877,51 @@ async function llmReviewDebugUnlocked(
   }
 }
 
-/** One review call. Returns null on ANY failure — the caller stays fail-open. */
+/** One review call. Returns null on ANY failure; callers must fail closed. */
 export async function llmReview(
   url: string,
   model: string,
   s: LlmSetup,
-  timeoutMs = pval("LLM_TIMEOUT_MS", LLM_TIMEOUT_MS),
+  timeoutMs = LLM_VERDICT_TIMEOUT_MS,
 ): Promise<LlmVerdict | null> {
+  const skipFor = s.slNeededPct != null && s.slParamPct != null && s.slNeededPct > s.slParamPct
+    ? `SL need ${s.slNeededPct.toFixed(2)}% > param ${s.slParamPct.toFixed(2)}%`
+    : s.cGate === "failOpen"
+      ? "C failOpen: no data / 503"
+      : s.klinesStatus === "stale" || s.klinesStatus === "unavailable_503"
+        ? `klines ${s.klinesStatus}: wait for fresh data`
+        : s.dcaOpen
+          ? "DCA already open for this coin"
+          : null;
+  if (skipFor) {
+    console.log(`[llm] ${s.symbol} ${s.interval} | provider=none model=flash | verdict=NO-GO | reason=${skipFor} | fallback=none | time=0.0s`);
+    return { verdict: "skip", confidence: 1, reasons: [skipFor], ms: 0 };
+  }
   // OFFICER GATE PASS (code) - score <55 skip ngay, khong goi LLM.
   // Khop SYSTEM_PROMPT + agent thap nhat ZEUS 55. Prompt co the bi lo, code thi khong.
   if (typeof s.score === "number" && s.score < 55) {
     return { verdict: "skip", confidence: 1, reasons: [`score ${s.score.toFixed(2)} < officer gate 55`], ms: 0 };
   }
-  return (await llmReviewDebug(url, model, s, timeoutMs)).verdict;
+  const key = `${url}|${model}|${JSON.stringify(s)}`;
+  const now = Date.now();
+  for (const [cacheKey, entry] of verdictCache) {
+    if (entry.expiresAt <= now) verdictCache.delete(cacheKey);
+  }
+  const cached = verdictCache.get(key);
+  if (cached) {
+    console.log(`[llm] ${s.symbol} ${s.interval} | provider=cache model=flash | verdict=${cached.verdict.verdict.toUpperCase()} | reason=verdict cache hit | fallback=none | time=0.0s`);
+    return { ...cached.verdict, ms: 0 };
+  }
+  const result = await llmReviewDebug(url, model, s, Math.min(timeoutMs, LLM_VERDICT_TIMEOUT_MS));
+  if (result.verdict) {
+    verdictCache.set(key, { verdict: result.verdict, expiresAt: now + VERDICT_CACHE_TTL_MS });
+    while (verdictCache.size > 500) {
+      const oldest = verdictCache.keys().next().value;
+      if (oldest === undefined) break;
+      verdictCache.delete(oldest);
+    }
+  }
+  return result.verdict;
 }
 
 // ─── Evolution proposer — LLM de xuat 1 config enter trade tu du lieu tich hop ───

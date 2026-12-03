@@ -1464,9 +1464,9 @@ export interface AutoConfig {
   llmUrl: string;
   /** model name sent with each request (informational — the server binds one model) */
   llmModel: string;
-  /** seconds to wait for one LLM call (10–600). Overrides params LLM_TIMEOUT_MS when set. */
+  /** Legacy panel timeout, retained for settings compatibility; entry review is capped at 10s. */
   llmTimeoutSec: number;
-  /** true = skip entries when LLM is down; false = fail-OPEN (enter on XGB alone) */
+  /** Risk officer outage always blocks entry; this is normalized to true. */
   llmFailClosed: boolean;
   /** skip auto-entries whose last closed candle is a whale bar (≥4σ volume) */
   whaleFilter: boolean;
@@ -1552,7 +1552,7 @@ export const AUTO_DEFAULTS: AutoConfig = {
   llmUrl: LLM_URL_DEFAULT,
   llmModel: LLM_MODEL_DEFAULT,
   llmTimeoutSec: 90,
-  llmFailClosed: false,
+  llmFailClosed: true,
   whaleFilter: true,
   broadcast: true,
   autoFlip: true,
@@ -1677,7 +1677,7 @@ export function loadAutoConfig(): AutoConfig {
         typeof p.llmTimeoutSec === "number" && p.llmTimeoutSec >= 10 && p.llmTimeoutSec <= 600
           ? Math.round(p.llmTimeoutSec)
           : AUTO_DEFAULTS.llmTimeoutSec,
-      llmFailClosed: p.llmFailClosed === true,
+      llmFailClosed: true,
       whaleFilter: p.whaleFilter !== false,
       broadcast: p.broadcast !== false,
       autoFlip: p.autoFlip !== false,

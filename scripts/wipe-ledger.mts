@@ -1,0 +1,11 @@
+import { db } from "../src/lib/db";
+import { readUnifiedSettled } from "../src/lib/unified-balance";
+const n = async (m: any) => (await m.deleteMany({})).count;
+console.log("before:", await readUnifiedSettled());
+console.log("delete autoTrade:", await n((db as any).autoTrade));
+console.log("delete vulcanBook:", await n((db as any).vulcanBook));
+console.log("delete wyckoffBook:", await n((db as any).wyckoffBook));
+console.log("delete liquidBook:", await n((db as any).liquidBook));
+await db.dryRunState.upsert({ where: { id: "wallet" }, create: { id: "wallet", capital: 1000, resetAt: new Date(), note: "wipe" }, update: { capital: 1000, resetAt: new Date(), note: "wipe" } });
+await db.dryRunState.upsert({ where: { id: "wallet-settled" }, create: { id: "wallet-settled", capital: 1000, resetAt: new Date(), note: "settled" }, update: { capital: 1000, resetAt: new Date(), note: "settled" } });
+console.log("after:", await readUnifiedSettled());

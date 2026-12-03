@@ -1,4 +1,4 @@
-import { entryPriceDecision } from "../src/lib/entry-funnel";
+import { entryPriceDecision, slParamForEntry } from "../src/lib/entry-funnel";
 
 let passed = 0;
 let failed = 0;
@@ -37,6 +37,21 @@ check(
   "ignores an invalid scan price",
   entryPriceDecision(101, Number.NaN),
   { kind: "enter", entryPrice: 101 },
+);
+check(
+  "manual SL gate uses the configured limit instead of the scan suggestion",
+  slParamForEntry("manual", 0.5, 0.2),
+  0.5,
+);
+check(
+  "dynamic SL gate uses the candidate level",
+  slParamForEntry("dyn", 1, 0.8),
+  0.8,
+);
+check(
+  "dynamic SL gate falls back to the configured value when candidate is invalid",
+  slParamForEntry("dyn", 1, 0),
+  1,
 );
 
 console.log(`\n${passed} passed, ${failed} failed`);

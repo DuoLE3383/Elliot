@@ -207,16 +207,20 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
       data: { status: "closed", exitPrice: action.price, exitTime: new Date(now), exitKind: action.exitKind, movePct, roePct, stakeAmt },
     });
     if (claim.count === 0) return; // already close o nhip different — not settle lan hai
+    const walletBefore = await getWallet().catch(() => 0);
     const after = await settleToWallet(stakeAmt, roePct).catch((e) => { console.error(`[vulcan] SETTLE FAIL ${symbol} id=${openRow.id}: ${e instanceof Error ? e.message : e}`); return 0; });
+    await db.vulcanBook.update({ where: { id: openRow.id }, data: { capitalBefore: walletBefore, capitalAfter: after } }).catch(() => {});
     // settle qua staking.ts
-    console.log(`[vulcan] CLOSE ${open.side} ${symbol} @ ${action.price} (${action.exitKind}) move ${movePct}% ROI ${roePct}% stake S=${stakeAmt} → B=${after}`);
+    const pnlAmt = Math.round(stakeAmt * roePct / 100 * 100) / 100;
+    const showKind = action.exitKind === 'trail' && roePct < 0 ? 'TRAIL_LOSS' : action.exitKind.toUpperCase();
+    console.log(`[vulcan] CLOSE ${open.side} ${symbol} @ ${action.price} (${showKind}) move ${movePct}% ROI ${roePct}% stake ${stakeAmt} wallet ${walletBefore} -> ${after} pnl ${pnlAmt}`);
     // D4 — Telegram CLOSE book A (fire-and-forget — error mang not block settlement)
     void tgSendMessage(
       [
         `CLOSE A - ${open.side} ${symbol}`,
-        `Exit ${action.price} - ${action.exitKind.toUpperCase()} - So A Vulcan`,
-        `Move ${movePct}% - ROI ${roePct}%`,
-        `Von S=${stakeAmt} -> B=${after} (lev x${VULCAN_LEV}, stake ${VULCAN_STAKE_PCT}%)`,
+        `Exit ${action.price} - ${showKind} - So A Vulcan`,
+        `Move ${movePct}% - ROI ${roePct}% - PnL ${pnlAmt}`,
+        `Stake ${stakeAmt} | Wallet ${walletBefore} -> ${after} (lev x${VULCAN_LEV}, stake ${VULCAN_STAKE_PCT}%)`,
       ].join(String.fromCharCode(10)),
       "HTML",
       { dedupeKey: `close:A:${openRow.id}` },

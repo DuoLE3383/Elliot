@@ -3,15 +3,13 @@
 // Van de (0.3.55): OpenRouter free cap 20 RPM / 50 RPD (1000 RPD when tai khoan
 // already tung nap ≥$10) — and failed attempts VAN DEM enter quota ngay, Groq free
 // ~30 RPM / ~1000 RPD. Engine dot quota fast because each luot review/stats-dive has
-// the phat many call (chunked prompt). Previous here each call-site tu bat 429 roi
-// goi Groq (code nhan ban 3 cho) and "Decider" pplx chay TREN CUNG tai khoan
-// OpenRouter should dead theo quota tai khoan — 429 day du nghia is dead ca chuoi.
+// the phat many call (chunked prompt). All calls share the provider health state,
+// so rate-limited/dead members are skipped until their cooldown expires.
 //
 // Giai phap: MOT router duy most di qua POOL provider mien phi theo thu tu uu
 // tien. Member nao 429 (het quota phut/ngay) / 5xx / timeout / error auth then is
 // dat cooldown (429 ngay of OpenRouter → cooldown toi 00:00 UTC) roi call
-// chuyen sang member ke. Het pool → tra ket qua cuoi cho caller giu nguyen
-// hanh vi fail-open old.
+// chuyen sang member ke. Het pool → explicit failure; entry reviews fail closed.
 //
 // Bang pool mien phi already kiem chung 12/2026 (source: docs chinh thuc tung nha
 // mang — xem .env.example and commit message):
@@ -20,9 +18,8 @@
 //   zai         glm-4.5-flash  MIEN PHI     RPM vua must, reset theo ngay
 //   gemini      gemini-2.5-flash-lite       free tier small (~20-100 RPD) — member cuoi
 //   cloudflare  llama-3.1-8b-fp8-fast       10k neurons/ngay ≈ vai tram call small
-//   modelscope  Qwen3-14B                   2000 call/ngay (500/model/ngay)
-//   + 2 decider (only review): gemini-decision-1 (Decisions API, free 200 RPM /
-//     10k RPD) and pplx-decider-v1.3:free — tra xac suat noul, KHONG must chat.
+//   modelscope Qwen3-14B                   2000 call/ngay (500/model/ngay)
+// Pool exhaustion is returned as an explicit failure; entry review must fail closed.
 
 export type PoolFlavor = "llama" | "openrouter" | "plain";
 
@@ -103,10 +100,11 @@ export function resetLlmPoolForTest(): void {
 // ─── Cooldown policy cho 429 ─────────────────────────────────────────────────
 // OpenRouter dem ca FAILED requests enter cap ngay → not is probe lieu:
 //   body has "free-models-per-day" → cooldown toi 00:00 UTC ke tiep (reset daily).
-//   body has "free-models-per-minute" → 70s (du troi qua cua so 1 phut).
+//   body has "free-models-per-minute" → 30s (du troi qua cua so 1 phut).
 // Cac nha different: Retry-After header if has, else backoff 60s→2→4×, cap 6h.
 
 const COOLDOWN_MIN_MS = 60_000;
+const HEALTH_COOLDOWN_MS = 30_000;
 const COOLDOWN_MAX_MS = 6 * 3600_000;
 
 function nextUtcMidnight(now: number): number {
@@ -136,7 +134,7 @@ export function cooldownFor429(
     }
   }
   if (body.includes("per-minute") || body.includes("rate limit")) {
-    return 70_000;
+    return 30_000;
   }
   // backoff mu theo lan dead lien tiep: 60s, 120s, 240s … cap 6h
   return Math.min(COOLDOWN_MIN_MS * 2 ** Math.max(0, failStreak - 1), COOLDOWN_MAX_MS);
@@ -296,6 +294,11 @@ export interface PoolCandidate extends PoolMember {
 }
 
 export function poolChatMembers(primary: { chatBase: string; model: string; apiKey: string; flavor: PoolFlavor } | null): PoolCandidate[] {
+  // CHI XAI LITELLM POOL - khong xai pool noi bo / LLM truc tiep nao khac
+  // Bat bang LLM_POOL_MODE=litellm, xoa dong do de ve pool noi bo
+  if (process.env.LLM_POOL_MODE === "litellm" && primary?.chatBase) {
+    return [{ id: "primary", chatBase: primary.chatBase, model: () => primary.model, apiKey: () => primary.apiKey, flavor: primary.flavor, schemaSupport: false, label: "primary LiteLLM pool", isPrimary: true }];
+  }
   const list: PoolCandidate[] = [];
   if (primary && primary.chatBase) {
     list.push({
@@ -333,8 +336,12 @@ export interface PoolResult {
   res?: Response;
   /** member already phuc vu call this */
   member?: string;
+  /** model served the request */
+  model?: string;
   /** id cac member already thu (theo thu tu) — cho log/debug */
   tried: string[];
+  /** compact provider failures before a successful fallback */
+  fallbacks?: string[];
   /** when ok=false: HTTP status of member cuoi same (undefined = dead mang/timeout) */
   status?: number;
   /** when ok=false: body snippet ≤240 ky tu of member cuoi (nhan dien 429 ngay) */
@@ -353,6 +360,10 @@ export async function chatWithPool(
   opts: {
     primary?: { chatBase: string; model: string; apiKey: string; flavor: PoolFlavor } | null;
     timeoutMs?: number;
+    /** Bound the entire provider/fallback sequence (entry reviews use 10s). */
+    totalTimeoutMs?: number;
+    /** Prefer the configured fast chat providers for time-sensitive verdicts. */
+    preferFast?: boolean;
     /** retry schema above member current when nhan 400 (only member ho tro) */
     schemaRetry?: boolean;
     /** autopsy: thu has schema before, 400 then thu lai not schema */
@@ -360,24 +371,37 @@ export async function chatWithPool(
   } = {},
 ): Promise<PoolResult> {
   const members = poolChatMembers(opts.primary ?? null);
+  if (opts.preferFast) {
+    const priority = (id: string): number => id === "primary" ? 0 : id === "zai" ? 1 : id === "groq" ? 2 : 3;
+    members.sort((a, b) => priority(a.id) - priority(b.id));
+  }
   const timeoutMs = opts.timeoutMs ?? 120_000;
+  const deadline = opts.totalTimeoutMs === undefined ? Number.POSITIVE_INFINITY : Date.now() + Math.max(1, opts.totalTimeoutMs);
   const tried: string[] = [];
+  const fallbacks: string[] = [];
   let lastStatus: number | undefined;
   let lastBody = "";
   let lastMember = "";
   let lastKind: "timeout" | "network" | "http" | undefined;
 
   for (const m of members) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      lastKind = "timeout";
+      break;
+    }
     if (inCooldown(m.id)) {
       tried.push(`${m.id}:cooldown`);
+      fallbacks.push(`${m.id}-cooldown`);
       continue;
     }
     tried.push(m.id);
     const attempt = async (withSchema: boolean): Promise<Response> => {
+      const requestTimeoutMs = Math.max(1, Math.min(timeoutMs, deadline - Date.now()));
       return fetch(`${m.chatBase}/chat/completions`, {
         method: "POST",
         headers: memberHeaders(m),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(requestTimeoutMs),
         body: JSON.stringify(buildChatBody(m, task, withSchema)),
       });
     };
@@ -392,12 +416,13 @@ export async function chatWithPool(
       if (res.ok) {
         markOk(m.id);
         if (m.id !== "primary") console.log(`[llm-pool] served by ${m.id} (${m.model()})`);
-        return { ok: true, res, member: m.id, tried };
+        return { ok: true, res, member: m.id, model: m.model(), tried, fallbacks };
       }
       lastStatus = res.status;
       lastMember = m.id;
       lastBody = (await res.text().catch(() => "")).slice(0, SNIPPET_MAX);
       lastKind = "http";
+      fallbacks.push(`${m.id}-${res.status}`);
       if (res.status === 429) {
         const s = st(m.id);
         const ms = cooldownFor429(res.status, res.headers.get("retry-after"), lastBody, s.failStreak + 1);
@@ -416,8 +441,8 @@ export async function chatWithPool(
         continue;
       }
       if (res.status >= 500) {
-        markFail(m.id, 45_000, `http-${res.status} server`);
-        console.log(`[llm-pool] ${m.id} ${res.status} -> cooldown 45s`);
+        markFail(m.id, HEALTH_COOLDOWN_MS, `http-${res.status} server`);
+        console.log(`[llm-pool] ${m.id} ${res.status} health cooldown 30s`);
         continue;
       }
       // 400/422/…: member this not an payload — cooldown dai, chuyen member
@@ -430,8 +455,9 @@ export async function chatWithPool(
       lastBody = "";
       lastMember = m.id;
       lastKind = timedOut ? "timeout" : "network";
-      markFail(m.id, 45_000, timedOut ? "timeout" : "network");
-      console.log(`[llm-pool] ${m.id} ${timedOut ? "timeout" : "network"} -> cooldown 45s`);
+      fallbacks.push(`${m.id}-${lastKind}`);
+      markFail(m.id, HEALTH_COOLDOWN_MS, timedOut ? "timeout" : "network");
+      console.log(`[llm-pool] ${m.id} ${timedOut ? "timeout" : "network"} health cooldown 30s`);
       continue;
     }
   }
@@ -451,6 +477,7 @@ export async function chatWithPool(
   return {
     ok: false,
     tried,
+    fallbacks,
     ...(lastStatus !== undefined ? { status: lastStatus } : {}),
     ...(lastBody ? { bodySnippet: lastBody } : {}),
     ...(lastKind ? { lastKind } : {}),

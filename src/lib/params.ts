@@ -611,13 +611,14 @@ export const RISK_TIER_MIN = 5;
 
 export const LLM_URL_DEFAULT = "http://127.0.0.8:8888";
 export const LLM_MODEL_DEFAULT = "local";
-/** Ngan sach cho MOT lan goi LLM (verdict duyet trade lan giai phau trade).
+/** Ngan sach cho mot lan goi LLM background (autopsy/evolution).
  *  Mac dinh 600s (0.2.91 — increase tu 300s theo log that: model 9B think-mode above
  *  CPU only ~12-13 t/s, mot luot think dai + verdict has the an 2-3 phut, schema
  *  retry nua is gap doi — 300s old de cat before when kip tra loi. LLM chay NEN
  *  (llama-server different may/quy trinh, engine only cho when not has trade open) should
  *  slow not why, only need tra loi DUNG.
- *  Override is bang env LLM_TIMEOUT_MS (ms, toi thieu 10s, toi da 10 phut)
+ *  Entry verdicts use a separate hard 10-second budget in llm.ts.
+ *  Override for background jobs is bang env LLM_TIMEOUT_MS (ms, toi thieu 10s, toi da 10 phut)
  *  — change env xong must `pm2 restart elliott --update-env` because standalone only
  *  read env luc boot; or chinh LLM_TIMEOUT_MS ngay panel /ai (runtime). */
 export const LLM_TIMEOUT_MS = (() => {
@@ -633,15 +634,8 @@ export const AUTOPSY_ON = true;
  *  (closed trade correct luc LLM dead tung is skip luot VINH VIEN — 0.2.33 them vong
  *  eventually-consistent; luot dau chay ngay tick dau tien after boot). */
 export const AUTOPSY_BACKFILL_MS = 6 * 3_600_000;
-/** LLM dead then xu ly the nao?
- *  • false (mac dinh, fail-OPEN) — llama-server not tra loi (dead/timeout/JSON
- *    hong) → trade still enter theo duong XGBoost-only. Nhe tay cho paper-trading:
- *    engine not because mot dich vu phu tat that ngung sinh bai hoc. Luot duyet skip
- *    qua still is write llmLast verdict "unreachable" to trang /ai current ro.
- *  • true (fail-CLOSED) — LLM not tra loi = KHONG duyet = block open trade.
- *    On when muon Risk Officer is chot block CUNG (VPS not chay llama-server
- *    + tham so this = engine not bao gio open trade new). */
-export const LLM_FAIL_CLOSED = false;
+/** Keep the risk officer fail-closed: no provider response is never permission to enter. */
+export const LLM_FAIL_CLOSED = true;
 
 // ── 9 · RUNTIME OVERRIDE — chinh tham so ngay panel, not need deploy ────────
 // "hay open setting o panel" — mot tap tham so an toan is chon to chinh runtime

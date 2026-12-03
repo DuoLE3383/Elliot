@@ -157,8 +157,21 @@ checkTrue("primary skipped on second call", !calls.some((c) => c.url.includes("p
 checkTrue("groq serves again", r2.ok && r2.member === "groq");
 const status = llmPoolStatus();
 const primSt = status.find((s) => s.id === "primary");
-checkTrue("primary cooldown recorded", (primSt?.cooldownMsLeft ?? 0) > 3600_000, JSON.stringify(primSt));
+checkTrue("primary daily cooldown recorded", (primSt?.cooldownMsLeft ?? 0) > dayMs - 2000, JSON.stringify(primSt));
 checkTrue("primary lastError mentions 429 + cooldown", /^429 \(\d+s cooldown\)$/.test(primSt?.lastError ?? ""), primSt?.lastError ?? "");
+
+// Time-sensitive reviews prefer the fast Z.ai flash endpoint.
+console.log("fast provider preference");
+resetLlmPoolForTest();
+calls.length = 0;
+// @ts-ignore — mock fetch for fast provider selection
+globalThis.fetch = async (url: string | URL, init?: RequestInit): Promise<Response> => {
+  const u = String(url);
+  calls.push({ url: u, auth: undefined, body: JSON.parse(String(init?.body ?? "{}")) });
+  return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+};
+const fastResult = await chatWithPool(TASK, { primary: pPrimary, timeoutMs: 5000, totalTimeoutMs: 5000, preferFast: true });
+checkTrue("fast review prefers Z.ai over slow primary", fastResult.ok && fastResult.member === "zai" && calls[0].url.includes("api.z.ai"));
 
 // ─── 5. hết pool → ok:false + tried đầy đủ ──────────────────────────────────
 console.log("pool exhaustion");

@@ -72,7 +72,7 @@ import { autopsyBackfill, autopsyClosedTrade, autopsyGate, computeRegime, recent
 import { aliasFuturesSymbol, type EngineSettings, type Ticker } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
 import { atrLevelsAtEntry, dynLevelsAtEntry } from "./indicators";
-import { llmReview, resolveLlmEndpoint, type LlmVerdict } from "./llm";
+import { llmReview, LLM_VERDICT_TIMEOUT_MS, resolveLlmEndpoint, TF_MINUTES, type LlmVerdict } from "./llm";
 import { methodIdOf, methodSnapshot } from "./method";
 import { runAgentTick } from "./self-improve";
 import { fetchKlinesDirect, fetchBoard24h } from "./klines-direct";
@@ -113,8 +113,6 @@ import {
   AUTOPSY_BACKFILL_MS,
   AUTOPSY_ON,
   CHAMP_WINDOW,
-  LLM_FAIL_CLOSED,
-  LLM_TIMEOUT_MS,
   MEM_LOSE_STREAK,
   MEM_LOOKBACK,
   MEM_NET_FLOOR,
@@ -157,10 +155,11 @@ import {
   type SlPending,
 } from "./trade-mgmt";
 import { AGENT_PRESETS, type AgentId } from "./agent-presets";
-import { entryPriceDecision } from "./entry-funnel";
+import { entryPriceDecision, slParamForEntry } from "./entry-funnel";
 import { createCycleCoordinator } from "./cycle-coordinator";
 import { liquidationClampPnl } from "./liquidation";
 import { holdEngineLease } from "./engine-lease";
+import { getMarkPrice } from "./mark-price";
 
 // ─── engine state (global + persisted) ───────────────────────────────────────
 
@@ -177,10 +176,10 @@ interface EnginePersisted {
   /** per-trade: warned[tradeId] = {tp, sl} - multi-position khong write de nhau */
   warnedById: Record<string, { tp: boolean; sl: boolean }>;
   /** per-trade: dca[tradeId] = {count, stake0, prices} */
-  dcaById: Record<string, { count: number; stake0: number; prices: number[] }>;
+  dcaById: Record<string, { count: number; stake0: number; prices: number[]; entryOrig?: number; slOrigPct?: number }>;
   /** DCA bookkeeping for the current position — tranche prices give the exact
    *  notional-weighted average entry; survives restarts via engine.json */
-  dca: { id: string; count: number; stake0: number; prices: number[] };
+  dca: { id: string; count: number; stake0: number; prices: number[]; entryOrig?: number; slOrigPct?: number };
   /** TRAILING STOP — dinh/gay gia tot most seen since entry of vi the in progress open
    *  (LONG = dinh high most, SHORT = bottom low most; khoi tao = entryPrice).
    *  Song qua restart nho engine.json; change trade then reset (xem updateTrail).
@@ -242,10 +241,10 @@ function warnedOf(id: string): { tp: boolean; sl: boolean } {
   return (p.warnedById[id] ??= { tp: false, sl: false });
 }
 /** per-trade DCA: lay/tape entry theo tradeId */
-function dcaOf(id: string, stake0 = 0, entryPrice = 0): { count: number; stake0: number; prices: number[] } {
+function dcaOf(id: string, stake0 = 0, entryPrice = 0, slOrigPct = 0): { count: number; stake0: number; prices: number[]; entryOrig?: number; slOrigPct?: number } {
   const p = g.__elliottEngine!.p;
   if (!p.dcaById) p.dcaById = {};
-  return (p.dcaById[id] ??= { count: 0, stake0, prices: entryPrice > 0 ? [entryPrice] : [] });
+  return (p.dcaById[id] ??= { count: 0, stake0, prices: entryPrice > 0 ? [entryPrice] : [], entryOrig: entryPrice, slOrigPct });
 }
 /** lenh da dong -> xoa entry per-trade de map khong ro */
 function dropTradeState(id: string): void {
@@ -331,7 +330,7 @@ function loadEngine(): void {
     if (p0.warned?.id && !p0.warnedById[p0.warned.id]) p0.warnedById[p0.warned.id] = { tp: p0.warned.tp, sl: p0.warned.sl };
     if (!p0.dca) p0.dca = { id: "", count: 0, stake0: 0, prices: [] };
     if (!p0.dcaById) p0.dcaById = {};
-    if (p0.dca?.id && !p0.dcaById[p0.dca.id]) p0.dcaById[p0.dca.id] = { count: p0.dca.count, stake0: p0.dca.stake0, prices: [...p0.dca.prices] };
+    if (p0.dca?.id && !p0.dcaById[p0.dca.id]) p0.dcaById[p0.dca.id] = { count: p0.dca.count, stake0: p0.dca.stake0, prices: [...p0.dca.prices], entryOrig: p0.dca.entryOrig ?? p0.dca.prices[0], slOrigPct: p0.dca.slOrigPct };
     if (!p0.books) p0.books = { a: true, c: true };
     if (!p0.live) p0.live = { on: false, confirmedAt: null };
     if (!p0.slPending) p0.slPending = null;
@@ -379,8 +378,10 @@ function loadEngine(): void {
           count: typeof raw.dca.count === "number" ? Math.max(0, raw.dca.count) : 0,
           stake0: typeof raw.dca.stake0 === "number" && raw.dca.stake0 > 0 ? raw.dca.stake0 : 0,
           prices: Array.isArray(raw.dca.prices) ? raw.dca.prices.filter((x) => typeof x === "number" && x > 0) : [],
+          entryOrig: typeof raw.dca.entryOrig === "number" && raw.dca.entryOrig > 0 ? raw.dca.entryOrig : undefined,
+          slOrigPct: typeof raw.dca.slOrigPct === "number" && raw.dca.slOrigPct > 0 ? raw.dca.slOrigPct : undefined,
         };
-        if (!p.dcaById[p.dca.id]) p.dcaById[p.dca.id] = { count: p.dca.count, stake0: p.dca.stake0, prices: [...p.dca.prices] };
+        if (!p.dcaById[p.dca.id]) p.dcaById[p.dca.id] = { count: p.dca.count, stake0: p.dca.stake0, prices: [...p.dca.prices], entryOrig: p.dca.entryOrig ?? p.dca.prices[0], slOrigPct: p.dca.slOrigPct };
       }
       if (raw.llmLast) p.llmLast = raw.llmLast;
       // 0.3.3 — SL confirm state (live qua restart same engine.json)
@@ -461,20 +462,21 @@ async function getTickers(): Promise<Record<string, Ticker>> {
 }
 
 
-// ─── MARK PRICE — gia mark that luc khop (not must close klines old) ─────
-// Lay tu board 24h (last price ≈ mark). Fallback closePriceOf if board hut.
-// Gate + entry + SL/TP deu must dung mark this then new live is.
+// ─── MARK PRICE — use the fresh mark feed, never a cached board/candle price.
 function assertTpValid(entry: number, tpPct: number): void {
   if (!(tpPct > 0) || Math.abs(entry * (1 + tpPct / 100) - entry) < 1e-9) throw new Error(`TP invalid: tpPct=${tpPct} entry=${entry} -> TP==entry, refuse to open`);
 }
 
-async function markPriceOf(symbol: string, interval: string): Promise<number> {
-  try {
-    const tickers = await getTickers();
-    const t = tickers[symbol] ?? tickers[aliasFuturesSymbol(symbol) ?? ""];
-    if (t && t.price > 0) return t.price;
-  } catch {}
-  return closePriceOf(symbol, interval);
+async function markPriceOf(symbol: string): Promise<number> {
+  const startedAt = Date.now();
+  const price = await getMarkPrice(aliasFuturesSymbol(symbol) ?? symbol);
+  const elapsedMs = Date.now() - startedAt;
+  if (price <= 0) {
+    console.warn(`[engine] fresh mark unavailable for ${symbol}; candidate skipped after ${elapsedMs}ms`);
+  } else if (elapsedMs >= 1000) {
+    console.warn(`[engine] fresh mark lookup slow for ${symbol}: ${elapsedMs}ms`);
+  }
+  return price;
 }
 
 // EXIT PRICE — lastPrice (Binance Futures market fill).
@@ -660,6 +662,16 @@ export async function closeTradeDirect(
   }
   const updated = await db.autoTrade.findUnique({ where: { id } });
   if (!updated) return null; // row is xoa between chung (housekeeping) — state don o finally
+  const dcaSnapshot = dcaOf(id, updated.stakePct ?? 100, updated.entryPrice, updated.slPct);
+  const autopsyContext = {
+    entryOrig: dcaSnapshot.entryOrig ?? dcaSnapshot.prices[0] ?? updated.entryPrice,
+    entryAvg: updated.entryPrice,
+    dcaCount: dcaSnapshot.count,
+    dcaPrices: [...dcaSnapshot.prices],
+    slOrigPct: dcaSnapshot.slOrigPct ?? updated.slPct,
+    slAfterDcaPct: updated.slPct,
+    slExceeded: Boolean(slPendingGet(id)),
+  };
   // trailing state of trade vua close het gia tri — don ngay to snapshot not
   // hien thi dinh old (new order has id different then updateTrail also tu reset)
   // trail/slPending per-trade cua lenh vua dong - dropTradeState ben duoi xoa
@@ -669,7 +681,7 @@ export async function closeTradeDirect(
   persistEngine();
   if (pval("AUTOPSY_ON", AUTOPSY_ON)) {
     const { p } = eng();
-    void (() => { const ep = resolveLlmEndpoint({ url: p.cfg.llmUrl, model: p.cfg.llmModel }); void autopsyClosedTrade(updated, { url: ep.url, model: ep.model }); })();
+    void (() => { const ep = resolveLlmEndpoint({ url: p.cfg.llmUrl, model: p.cfg.llmModel }); void autopsyClosedTrade({ ...updated, ...autopsyContext }, { url: ep.url, model: ep.model }); })();
   }
   // LIVE MIRROR (0.2.97) — trade giay close → MARKET reduceOnly nguoc chieu above
   // san. Fire-and-forget, error only log: live not bao gio giet dry-run.
@@ -1457,12 +1469,22 @@ async function resolveTick(): Promise<void> {
 
 // ─── paper-trade cycle (port of the client runCycle) ──────────────────────────
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`context timeout after ${timeoutMs}ms`)), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 /**
  * LLM Risk Officer duyet MOT setup — dung chung cho ca luong regular entry
  * (cycleTick §2.5) and luong FLIP (tryFlip): loaded bai hoc autopsy of cap,
  * goi llama, write llmLast (ke ca unreachable — het "chot block im lang"), gui
- * tin veto. LLM CHET then tuy tham so LLM_FAIL_CLOSED: fail-open (mac dinh) cho
- * qua duong XGBoost-only; fail-closed block (vetoed=true). Verdict tra ve to
+ *  tin veto. LLM unavailable always blocks (fail-closed); XGBoost alone cannot
+ *  authorize an entry. Verdict tra ve to
  * caller write enter cot llmVerdict/llmReason of trade (autopsy doi chieu after).
  * Setup kem champ_check — champion–challenger: LLM thay model in progress dung gan
  * hay xa dinh best-ever of cap this (du lieu champion DUOC DOC enter prompt).
@@ -1477,31 +1499,69 @@ async function llmGate(
    *  recentFlipLessons (exitKind="flip" of cap this) and truyen enter LlmSetup.
    *  flipLessons to LLM thay hau qua flip cu the thay because only entry lessons chung. */
   /** M3 — tradeLev = don bay THAT trade will open (thieu then fallback p.leverage) */
-  opts?: { isFlip?: boolean; tradeLev?: number },
+  opts?: {
+    isFlip?: boolean;
+    tradeLev?: number;
+    cGate?: "PASS" | "failOpen" | "no_signal" | "not_applicable";
+    atrPct?: number;
+    noisePct?: number;
+    slNeededPct?: number;
+    slParamPct?: number;
+  },
 ): Promise<{ verdict: LlmVerdict | null; vetoed: boolean }> {
   const { p, v } = eng();
   const c = p.cfg;
+  const reviewDeadline = Date.now() + LLM_VERDICT_TIMEOUT_MS;
   let vetoed = false;
   let lastVerdict: LlmVerdict | null = null;
   try {
     // learning loop: autopsy of closed orders of THIS pair itself (new most
     // before, ≤5 bai) di kem setup — Risk Officer phan above hau qua that.
-    const lessons = pval("AUTOPSY_ON", AUTOPSY_ON) ? await recentAutopsyLessons(row.symbol).catch(() => []) : [];
+    const lessons = pval("AUTOPSY_ON", AUTOPSY_ON)
+      ? await withTimeout(recentAutopsyLessons(row.symbol), 1_000).catch((e) => {
+          console.warn(`[engine] autopsy lessons unavailable ${row.symbol}: ${e instanceof Error ? e.message : e}`);
+          return [];
+        })
+      : [];
     // FLIP learning loop - only load when reviewing a flip: the SEPARATE autopsy of
     // trade exitKind="flip" same cap. Tach khoi entry lessons to LLM phan flip
     // above bang chung flip (vd "4/5 flip gan here loss because whipsaw 1h").
     const flipLessons =
-      opts?.isFlip && pval("AUTOPSY_ON", AUTOPSY_ON) ? await recentFlipLessons(row.symbol).catch(() => []) : [];
+      opts?.isFlip && pval("AUTOPSY_ON", AUTOPSY_ON)
+        ? await withTimeout(recentFlipLessons(row.symbol), 1_000).catch((e) => {
+            console.warn(`[engine] flip lessons unavailable ${row.symbol}: ${e instanceof Error ? e.message : e}`);
+            return [];
+          })
+        : [];
     if (lessons.length > 0 || flipLessons.length > 0)
       console.log(
         `[engine] LLM review ${row.symbol} ${row.interval}${opts?.isFlip ? " (FLIP)" : ""} — loaded ${lessons.length} autopsy lessons + ${flipLessons.length} flip lessons`,
       );
-    const failClosed = c.llmFailClosed === true;
-    // Cap at 90s by default — user reports reviews finish in ~1 min; 300s only
-    // masked hangs from json_schema / wrong model id.
-    const timeoutMs = Math.max(15_000, Math.min(180_000, (c.llmTimeoutSec || 90) * 1000));
+    const timeoutMs = Math.max(1, reviewDeadline - Date.now());
     // SAME URL resolution as /ai ping — env wins so "Connected" matches review
     const ep = resolveLlmEndpoint({ url: c.llmUrl, model: c.llmModel });
+    let dcaOpen = false;
+    if (!opts?.isFlip) {
+      const active = await withTimeout(db.autoTrade.findFirst({
+        where: { symbol: row.symbol, status: "open" },
+        select: { id: true, entryPrice: true, stakePct: true, slPct: true },
+      }), Math.max(1, reviewDeadline - Date.now()));
+      if (active) {
+        dcaOpen = dcaOf(active.id, active.stakePct ?? 100, active.entryPrice, active.slPct).count > 0;
+      }
+    }
+    let klinesStatus: "fresh" | "stale" | "unavailable_503" = "unavailable_503";
+    try {
+      const latestKlines = await withTimeout(fetchKlinesDirect(row.symbol, row.interval, 2), Math.min(1_500, Math.max(1, reviewDeadline - Date.now())));
+      const latest = latestKlines.at(-1);
+      const tfMs = (TF_MINUTES[row.interval] ?? 15) * 60_000;
+      klinesStatus = latest && Date.now() - latest.t <= tfMs * 1.5 ? "fresh" : "stale";
+      if (klinesStatus !== "fresh") {
+        console.warn(`[llm] ${row.symbol} ${row.interval} klines ${klinesStatus} — blocking review`);
+      }
+    } catch (e) {
+      console.warn(`[llm] ${row.symbol} ${row.interval} klines unavailable — ${e instanceof Error ? e.message : e}`);
+    }
     const openSessions = sessionOf(Date.now());
     const overlap = sessionOverlap(Date.now());
     const nowMs = Date.now();
@@ -1518,18 +1578,28 @@ async function llmGate(
       const _shortN = _scanRows.filter((r: any) => r.bias === "SHORT").length;
       const _uniN = (v.universe?.rows ?? []).length;
       universeContext = `scan LONG ${_longN} / SHORT ${_shortN} / total ${_scanRows.length} universe ${_uniN} pairs`;
-      const _br = await breadthPct((v.universe?.rows ?? []).map((r) => r.symbol)).catch(() => null);
-      if (_br) universeBreadth = _br.pct;
-      const _btcKl = await fetchKlinesDirect("BTCUSDT", "1h", 100).catch(() => []);
-      if (_btcKl.length > 20) btcRegime = computeRegime(_btcKl);
-    } catch {}
+      const [breadth, btcKlines] = await Promise.all([
+        withTimeout(breadthPct((v.universe?.rows ?? []).map((r) => r.symbol)), 1_500).catch((e) => {
+          console.warn(`[llm] market breadth unavailable: ${e instanceof Error ? e.message : e}`);
+          return null;
+        }),
+        withTimeout(fetchKlinesDirect("BTCUSDT", "1h", 100), 1_500).catch((e) => {
+          console.warn(`[llm] BTC context unavailable: ${e instanceof Error ? e.message : e}`);
+          return null;
+        }),
+      ]);
+      if (breadth) universeBreadth = breadth.pct;
+      if (btcKlines && btcKlines.length > 20) btcRegime = computeRegime(btcKlines);
+    } catch (e) {
+      console.warn(`[llm] market context unavailable: ${e instanceof Error ? e.message : e}`);
+    }
     let pairBull: number | undefined;
     let pairDrift: number | undefined;
     let uniScore: number | undefined;
     let vol7d: number | undefined;
     let volScore: number | undefined;
     try {
-      const kl = await fetchKlinesDirect(row.symbol, "1h", 240);
+      const kl = await withTimeout(fetchKlinesDirect(row.symbol, "1h", 240), 1_500);
       const st = sessionStats(kl);
       const cur = st.find((x) => openSessions.includes(x.key)) ?? st[0];
       pairBull = cur?.bullPct ?? undefined;
@@ -1538,7 +1608,9 @@ async function llmGate(
       uniScore = uni.score;
       vol7d = uni.quoteVolume7d;
       volScore = uni.volScore;
-    } catch {}
+    } catch (e) {
+      console.warn(`[llm] ${row.symbol} session context unavailable: ${e instanceof Error ? e.message : e}`);
+    }
     const verdict = await llmReview(
       ep.url,
       ep.model,
@@ -1546,12 +1618,21 @@ async function llmGate(
       symbol: row.symbol,
         interval: row.interval,
         side,
+        entryPrice: row.scanPrice,
         prob: row.prob,
         confidence: row.confidence,
         auc: row.auc,
         acc: row.acc,
         slPct,
         tpPct,
+        atrPct: opts?.atrPct,
+        noisePct: opts?.noisePct,
+        regime: btcRegime,
+        slNeededPct: opts?.slNeededPct,
+        slParamPct: opts?.slParamPct,
+        cGate: opts?.cGate ?? "not_applicable",
+        dcaOpen,
+        klinesStatus,
         // M3 fix — Risk Officer phan above don bay THAT trade will open (tradeLev after
         // clampLev+stakeCompLev), not must p.leverage of cfg — liq_check/fee_check
         // before here danh gia wrong hoan toan.
@@ -1580,7 +1661,7 @@ async function llmGate(
         lessons: lessons.length > 0 ? lessons : undefined,
         flipLessons: flipLessons.length > 0 ? flipLessons : undefined,
       },
-      timeoutMs,
+      Math.max(1, reviewDeadline - Date.now()),
     );
     lastVerdict = verdict;
     if (verdict) {
@@ -1600,28 +1681,23 @@ async function llmGate(
         interval: row.interval,
         side,
         verdict: "unreachable",
-        reason: failClosed
-          ? "llama-server unreachable — fail-CLOSED blocks this entry"
-          : "llama-server unreachable — fail-OPEN lets XGB entry through (default)",
+        reason: "LLM provider pool unreachable — fail-closed blocks this entry",
         ms: timeoutMs,
         at: Date.now(),
       };
       persistEngine();
-      if (failClosed) {
-        vetoed = true;
-        v.lastCycleStatus = `LLM unreachable — fail-closed blocks ${row.symbol} ${row.interval}`;
-      }
+      vetoed = true;
+      v.lastCycleStatus = `LLM pool unreachable — fail-closed blocks ${row.symbol} ${row.interval}`;
     }
     if (verdict && verdict.verdict === "skip") {
       vetoed = true;
       v.lastCycleStatus = `LLM veto ${row.symbol} ${row.interval}`;
       if (tgReady() && !tgMuted("veto")) void tgSendMessage(msgLlmVeto(row, verdict), "HTML");
     }
-  } catch {
-    if (c.llmFailClosed === true) {
-      vetoed = true;
-      v.lastCycleStatus = `LLM error — fail-closed blocks ${row.symbol} ${row.interval}`;
-    }
+  } catch (e) {
+    console.error(`[engine] LLM gate failed ${row.symbol} ${row.interval}: ${e instanceof Error ? e.message : e}`);
+    vetoed = true;
+    v.lastCycleStatus = `LLM error — fail-closed blocks ${row.symbol} ${row.interval}`;
   }
   return { verdict: lastVerdict, vetoed };
 }
@@ -1683,7 +1759,7 @@ async function settlePendings(): Promise<void> {
       const updated = await db.autoTrade.update({ where: { id: pend.id }, data: { status: "open", entryTime: now } });
       const trade = serialize(updated);
       mirrorLiveOpen(trade.symbol, trade.side === "SHORT" ? "SHORT" : "LONG", trade.id, trade.leverage ?? 1, trade.stakePct ?? 100);
-      warnedOf(trade.id); dcaOf(trade.id, trade.stakePct ?? 100, trade.entryPrice);
+      warnedOf(trade.id); dcaOf(trade.id, trade.stakePct ?? 100, trade.entryPrice, trade.slPct);
       v.lastCycleStatus = `${trade.symbol} ${trade.interval} ${trade.side} @ ${trade.entryPrice} — pending promoted after gate and price-touch confirmation`;
       try {
         const stNow = await readAutoState();
@@ -1723,8 +1799,7 @@ async function cycleTick(): Promise<void> {
     // 1) manage the open position against the live price
     const opens = st.opens ?? (st.open ? [st.open] : []);
     for (const open of opens) {
-      const tickers = await getTickers().catch(() => ({}) as Record<string, Ticker>);
-      const price = tickers[open.symbol]?.price ?? 0;
+      const price = await markPriceOf(open.symbol);
       if (price > 0) {
         // 1.0) 0.3.3 — MOT luong cham thoat dung chung voi watcher (evalExit):
         // trailing / liq / TP1-runner / TP2 / runner-trail / SL-confirm / DCA-at-stop
@@ -1811,7 +1886,6 @@ async function cycleTick(): Promise<void> {
     // walk the ranked candidates: regressed/cooldown-blocked combos are skipped,
     // then the chase guard rejects same-side re-entries until price has reversed
     // back through the level that stopped us ("SL xong enter lai gia high hon" → het)
-    const tickers = await getTickers().catch(() => ({}) as Record<string, Ticker>);
     // COMBO MEMORY (0.2.86) — combo in progress loss streak dai / net ROI cua book gan
     // most too am is tam type: AUC/ACC not do is hieu qua live, book dry-run
     // new is su that. Knob MEM_* chinh runtime above /ai (0 = tat tang that).
@@ -1855,18 +1929,18 @@ async function cycleTick(): Promise<void> {
     const openKeys = new Set((st.opens ?? (st.open ? [st.open] : [])).map((o) => `${o.symbol}|${o.interval}`));
     for (const cand of cands) {
       if (openKeys.has(`${cand.symbol}|${cand.interval}`)) continue; // multi: combo nay da co lenh
-      const px = await markPriceOf(cand.symbol, cand.interval);
-      if (px <= 0) continue;
       if (slCooldownLeft(st.trades, cand.symbol, cand.interval, c.cooldownMin) !== 0) continue;
-      if (!passesChaseGuard(st.trades, cand.symbol, cand.interval, cand.bias, px)) {
-        guardBlocked++;
-        continue;
-      }
       const mem = comboMemoryOf(st.trades, cand.symbol, cand.interval, memCfg.lookback);
       const why = comboMemoryReason(mem, memCfg.loseStreak, memCfg.netFloor);
       if (why) {
         memBlocked++;
         if (!memWhy) memWhy = `${cand.symbol} ${cand.interval}: ${why}`;
+        continue;
+      }
+      const px = await markPriceOf(cand.symbol);
+      if (px <= 0) continue;
+      if (!passesChaseGuard(st.trades, cand.symbol, cand.interval, cand.bias, px)) {
+        guardBlocked++;
         continue;
       }
       const priceDecision = entryPriceDecision(px, cand.scanPrice);
@@ -2025,6 +2099,8 @@ async function cycleTick(): Promise<void> {
     // ≥ floors; Upthrust (thung dinh roi close lai below dinh) is veto. SHORT
     // not dung — book B SHORT in progress net +45% ROI, not pha cai in progress chay tot.
     // Data error → fail-open (gate not is giet engine), ly do write ro log.
+    let cSlNeedPct: number | undefined;
+    let cSlParamPct: number | undefined;
     if (best.bias === "LONG") {
       const wyUniverse = [...new Set([...p.pairs, ...(v.scan?.rows ?? []).map((r) => r.symbol)])];
       const liq = await liquidShortGate(best.symbol, wyUniverse, best.interval).catch(() => ({ ok: false, reason: "liquid gate error" } as any));
@@ -2048,15 +2124,33 @@ async function cycleTick(): Promise<void> {
         v.lastGateBlock = { symbol: best.symbol, interval: best.interval, side: 'SHORT', score: best.score, gate: 'C', gateName: 'Wyckoff', reason: wy.reason, at: Date.now() };
         return;
       }
+      // C: failOpen = khong co data (klines 503/timeout) -> PASS (fail-open that). Khac voi "da check xong, thay Long" (ok=true, failOpen=false) -> BLOCK o tren.
+      if ((wy as any).failOpen) {
+        console.log(`[engine] C failOpen SHORT ${best?.symbol} ${best?.interval} - PASS (no data, fail-open): ${(wy as any).reason}`);
+        v.lastCycleStatus = `SHORT ${best?.symbol} C failOpen -> PASS`;
+        // PASS - khong block, khong set lastGateBlock, khong return - di tiep toi SL / LLM
+      }
       console.log(`[engine] INVERSE gate PASS SHORT ${best.symbol} ${best.interval} - C fail / no signal: ${wy.reason} - sach, cho qua`);
+      // SL siet de bat tien hoa: SL can > tham so thi KHONG vao, KHONG noi SL. C van giu nguyen khong co Long = PASS.
+      if ((wy as any).range) {
+        const rg: any = (wy as any).range;
+        const atrPct = Number(rg.atrPct ?? 0);
+        const entry = price;
+        const slParam = slParamForEntry(c.tpMode, c.slPct, best.slPct);
+        const slNeed = entry > 0 ? ((rg.resistance + 0.5 * (atrPct/100) * entry - entry) / entry) * 100 : 0;
+        cSlNeedPct = slNeed;
+        cSlParamPct = slParam;
+        if (slNeed > slParam) {
+          console.log(`[engine] SL BLOCK SHORT ${best.symbol} ${best.interval} - SL need ${slNeed.toFixed(2)}% > param ${slParam.toFixed(2)}%`);
+          v.lastCycleStatus = `SHORT ${best.symbol} blocked by SL need > param`;
+          v.lastGateBlock = { symbol: best.symbol, interval: best.interval, side: 'SHORT', score: best.score, gate: 'SL', gateName: 'SL-param', reason: `SL need ${slNeed.toFixed(2)}% > param ${slParam.toFixed(2)}%`, at: Date.now() };
+          return;
+        }
+      }
         v.lastGatePass = { symbol: best.symbol, interval: best.interval, side: 'SHORT', score: best.score, gate: 'C', gateName: 'Wyckoff', at: Date.now() };
     }
 
-    // 2.5) LLM risk officer — silent. LLM CHET then tuy tham so LLM_FAIL_CLOSED:
-    //  • fail-open (mac dinh)  → trade still enter duong XGBoost-only, but luot
-    //    duyet is skip is write llmLast "unreachable" (trang /ai current ro —
-    //    het canh "chot block cuoi im lang vo hinh").
-    //  • fail-closed (bat) → not duyet is = not open trade.
+    // 2.5) LLM risk officer — silent, fail-closed. No provider verdict means no entry.
     // Track record that of bot (st.stats) di kem setup — LLM phan above bang
     // chung van hanh, not only metrics of mot run train don le.
     const closedN = st.stats.closed;
@@ -2079,7 +2173,14 @@ async function cycleTick(): Promise<void> {
       finalSl,
       finalTp,
       track,
-      { tradeLev },
+      {
+        tradeLev,
+        cGate: best.bias === "SHORT" ? "no_signal" : "not_applicable",
+        atrPct: live?.atrPct ?? atrNow,
+        noisePct: live?.atrPct ?? atrNow,
+        slNeededPct: cSlNeedPct,
+        slParamPct: cSlParamPct,
+      },
     );
     if (vetoed) {
       v.lastCycleStatus = `${best.symbol} ${best.interval} filtered out by the LLM risk review`;
@@ -2188,7 +2289,7 @@ async function cycleTick(): Promise<void> {
     const trade = serialize(created);
     mirrorLiveOpen(trade.symbol, trade.side === "SHORT" ? "SHORT" : "LONG", trade.id, tradeLev, stakeUsed); // MARK: stake ngay
     v.lastCycleStatus = `${trade.symbol} ${trade.interval} ${trade.side} @ ${trade.entryPrice}${stakeUsed < c.riskPct ? ` · stake ${stakeUsed}%` : ""}`;
-    warnedOf(trade.id); dcaOf(trade.id, stakeUsed, trade.entryPrice); // MARK: SL/TP suy exit tu entry mark (flip pending)
+    warnedOf(trade.id); dcaOf(trade.id, stakeUsed, trade.entryPrice, trade.slPct); // MARK: SL/TP suy exit tu entry mark (flip pending)
     persistEngine();
     if (tgReady()) {
       // note kep stake (envelope + tier) noi duoi note SL/TP — 1 dong, moi nguon thay
@@ -2231,13 +2332,12 @@ async function requestCycleTick(force = false): Promise<void> {
 //   2. SL/TP dyn of new order do lai tai gia bay gio (tpMode "dyn") — y het
 //      luong regular entry.
 //   3. Risk Officer duyet trade dao chieu qua llmGate (chung luong entry):
-//      veto → staying out cho next cycle; unreachable → fail-open/closed theo
-//      tham so nhu entry thuong.
+//      veto or provider outage → stay out for this cycle and record the reason.
 //   4. Mo trade nguoc chieu above CUNG combo (race-safe nhu luong thuong) +
 //      Telegram. Tra true = old order already xu ly xong (ke ca when not open new order).
 
 async function tryFlip(open: AutoTradeRow, row: ScanRow, price: number): Promise<boolean> {
-  const flipClose = await markPriceOf(row.symbol, row.interval);
+  const flipClose = await markPriceOf(row.symbol);
   if (flipClose > 0) price = flipClose;
   const { p, v } = eng();
   const c = p.cfg;
@@ -2362,7 +2462,7 @@ async function tryFlip(open: AutoTradeRow, row: ScanRow, price: number): Promise
   const trade = serialize(created);
   mirrorLiveOpen(trade.symbol, trade.side === "SHORT" ? "SHORT" : "LONG", trade.id, p.leverage, stakeUsed); // MARK flip: stake ngay
   v.lastCycleStatus = `${trade.symbol} ${trade.interval} ${trade.side} @ ${trade.entryPrice} (flipped from ${from})${stakeUsed < c.riskPct ? ` · stake ${stakeUsed}% (capped below ${c.riskPct}%)` : ""}`;
-  warnedOf(trade.id); dcaOf(trade.id, stakeUsed, trade.entryPrice);
+  warnedOf(trade.id); dcaOf(trade.id, stakeUsed, trade.entryPrice, trade.slPct);
   persistEngine();
   if (tgReady()) {
     const capNote = stakeUsed < c.riskPct ? `🛡 stake ${c.riskPct}% → ${stakeUsed}% (RISK_MAX_STAKE cap)` : "";
@@ -2403,7 +2503,7 @@ async function dcaRescue(open: AutoTradeRow, price: number, trigger: "near" | "c
   const { p, v } = eng();
   const c = p.cfg;
   if (c.dcaMax <= 0) return false;
-  const dcaSt = dcaOf(open.id, open.stakePct ?? c.riskPct, open.entryPrice);
+  const dcaSt = dcaOf(open.id, open.stakePct ?? c.riskPct, open.entryPrice, open.slPct);
   // DCA-BUSY GUARD: mot lan DCA in progress chay (in progress await DB) then nhip watcher/cycle different skip,
   // and bo dem is increase TRUOC await to not ai read gia tri old.
   if ((dcaSt as any).busy) return false;
@@ -2684,10 +2784,9 @@ async function watcherTick(): Promise<void> {
     const st = await readAutoState();
     const opens = st.opens ?? (st.open ? [st.open] : []);
     if (opens.length === 0) return;
-    const tickers = await getTickers().catch(() => ({}) as Record<string, Ticker>);
     // multi-position: watcher quet TUNG lenh, khong chi lenh dau
     for (const open of opens) {
-    const tickerPrice = tickers[open.symbol]?.price ?? 0;
+    const tickerPrice = await markPriceOf(open.symbol);
     // bat wick: lay low/high nen hien tai tu luong live chung (WS), fallback REST 2 nen
     // SHORT: low cham TP + cap nhat peak, high cham SL/trail. LONG nguoc lai.
     let wickLow = 0, wickHigh = 0;
@@ -2912,7 +3011,7 @@ const evolveBridge: EvolveBridge = {
   llmEndpoint: () => {
     const { p } = eng();
     const ep = resolveLlmEndpoint({ url: p.cfg.llmUrl, model: p.cfg.llmModel });
-    return { url: ep.url, model: ep.model, timeoutMs: Math.max(15_000, Math.min(180_000, (p.cfg.llmTimeoutSec || 90) * 1000)) };
+    return { url: ep.url, model: ep.model, timeoutMs: LLM_VERDICT_TIMEOUT_MS };
   },
   tg: (html) => {
     if (tgReady()) void tgSendMessage(html, "HTML");

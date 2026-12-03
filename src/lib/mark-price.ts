@@ -8,6 +8,8 @@ import { fetchBybitBoard, fetchBybitMarkPrice } from "./market-fallback";
 
 const API_URL = "https://fapi.binance.com/fapi/v1/premiumIndex";
 const TTL = 3000;
+const DIRECT_TIMEOUT_MS = 2000;
+const BYBIT_TIMEOUT_MS = 2500;
 
 interface MarkPriceCache {
   prices: Map<string, { price: number; ts: number }>;
@@ -55,11 +57,11 @@ export async function getMarkPrice(symbol: string): Promise<number> {
   const now = Date.now();
   const entry = cache.prices.get(symbol);
   if (entry && now - entry.ts < TTL && entry.price > 0) return entry.price;
-  if (now - cache.lastFetch > TTL) {
-    void fetchAll();
-  }
   try {
-    const res = await fetchBinance(`${API_URL}?symbol=${symbol}`, { cache: "no-store" });
+    const res = await fetchBinance(`${API_URL}?symbol=${symbol}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS),
+    });
     if (res.ok) {
       const data = (await res.json()) as { markPrice: string };
       const price = Number(data.markPrice);
@@ -69,7 +71,7 @@ export async function getMarkPrice(symbol: string): Promise<number> {
       }
     }
   } catch { /* ignore, try Bybit */ }
-  const bybit = await fetchBybitMarkPrice(symbol);
+  const bybit = await fetchBybitMarkPrice(symbol, AbortSignal.timeout(BYBIT_TIMEOUT_MS));
   if (bybit && bybit > 0) {
     cache.prices.set(symbol, { price: bybit, ts: Date.now() });
     return bybit;

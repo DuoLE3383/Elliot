@@ -2,6 +2,17 @@ export type EntryPriceDecision =
   | { kind: "enter"; entryPrice: number }
   | { kind: "wait"; targetPrice: number; driftPct: number };
 
+export function slParamForEntry(
+  tpMode: "manual" | "dyn" | "auto",
+  configuredSlPct: number,
+  candidateSlPct: number,
+): number {
+  if (tpMode === "manual") return configuredSlPct;
+  return Number.isFinite(candidateSlPct) && candidateSlPct > 0
+    ? candidateSlPct
+    : configuredSlPct;
+}
+
 export function entryPriceDecision(
   marketPrice: number,
   scanPrice?: number,
