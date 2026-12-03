@@ -19,8 +19,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "invalid interval" }, { status: 400 });
   }
 
+  const _rt0 = Date.now();
+  console.log(`[klines-route] enter ${symbol} ${interval}`);
   try {
     const { symbol: used, klines } = await fetchKlinesDirectResolved(symbol, interval, limit, { revalidate: 10 });
+    console.log(`[klines-route] done ${symbol} ${interval} ${Date.now() - _rt0}ms n=${klines.length}`);
     return NextResponse.json(
       { symbol: used, interval, klines, serverTime: Date.now() },
       { headers: { "Cache-Control": "public, max-age=10" } },

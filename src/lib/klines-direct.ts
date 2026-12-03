@@ -377,7 +377,9 @@ async function _fallbackKlines(sym: string, interval: string, lim: number, prior
     for (const [name, fn] of tries) {
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
+          const _ts = Date.now();
           const rows = await fn();
+          console.log(`[klines-time] ${sym} ${interval} ${name} ${Date.now() - _ts}ms rows=${rows ? rows.length : 0}`);
           if (rows && rows.length >= 60) {
             _klineCache.set(key, { at: Date.now(), rows });
             console.log(`[klines] ${sym} ${interval} fallback ${name} len=${rows.length}`);
@@ -406,7 +408,8 @@ async function _fallbackKlines(sym: string, interval: string, lim: number, prior
 export async function fetchKlinesDirect(...args: Parameters<typeof fetchKlinesDirectLegacy>): Promise<Kline[]> {
   const [symbol, interval, limit] = args as unknown as [string, string, number];
   const lim = Math.max(60, Math.min(Number(limit) || 250, 1000));
-  if (Date.now() >= _binanceBanUntil) {
+  const _t0 = Date.now();
+  if (!(args as unknown[])[3] && Date.now() >= _binanceBanUntil) {
     try {
       return await fetchKlinesDirectLegacy(...args);
     } catch (e) {
@@ -416,7 +419,9 @@ export async function fetchKlinesDirect(...args: Parameters<typeof fetchKlinesDi
       _binanceBanUntil = Math.max(_binanceBanUntil, Date.now() + 30 * 60_000);
     }
   }
-  return _fallbackKlines(symbol, interval, lim, !!(args as unknown[])[3]);
+  const _res = await _fallbackKlines(symbol, interval, lim, !!(args as unknown[])[3]);
+  console.log(`[klines-time] ${symbol} ${interval} total=${Date.now() - _t0}ms n=${_res.length}`);
+  return _res;
 }
 
 function _setBanFromStatus(status: number): void {
