@@ -149,6 +149,7 @@ export function llmTestSetup(
     symbol: pick.symbol,
     interval: pick.interval,
     side: pick.bias as "LONG" | "SHORT",
+    ...(pick.scanPrice ? { entryPrice: pick.scanPrice } : {}),
     prob: pick.prob,
     confidence: pick.confidence,
     auc: pick.auc,
@@ -1310,8 +1311,7 @@ export function statLines(st: AutoState, sinceMs: number, title: string, periodL
     const s = Number((x as any).stakeAmt);
     const p = Number(x.pnlPct);
     if (Number.isFinite(s) && s > 0 && Number.isFinite(p)) return (s * p) / 100;
-    const b0 = (x as any).capitalBefore, e0 = (x as any).capitalAfter;
-    if (b0 != null && e0 != null) { const b = Number(b0), e = Number(e0); if (Number.isFinite(b) && Number.isFinite(e)) return e - b; }
+    // stake/unstake only: no capitalBefore/After fallback
     return null;
   });
   const pnlUsd: number = pnlParts.reduce((a: number, v) => a + (v ?? 0), 0);

@@ -366,10 +366,9 @@ export async function readOpenPosition(): Promise<{ open: TradeRow | null; opens
   const row = await db.autoTrade.findFirst({ where: { status: "open" }, orderBy: { createdAt: "desc" } });
   if (row) {
     const all = await db.autoTrade.findMany({ where: { status: "open" }, orderBy: { createdAt: "desc" } });
-    return { open: serialize(row), opens: all.map(serialize), pendings, capital: settledCap ?? row.capitalBefore };
+    return { open: serialize(row), opens: all.map(serialize), pendings, capital: settledCap ?? 1000 };
   }
-  const last = await db.autoTrade.findFirst({ where: { status: "closed" }, orderBy: { createdAt: "desc" }, select: { capitalAfter: true } });
-  if (last?.capitalAfter != null) return { open: null, opens: [], pendings, capital: settledCap ?? last.capitalAfter };
+  // stake/unstake only: never fallback to capitalAfter
   const wallet = await readWallet();
   return { open: null, opens: [], pendings, capital: settledCap ?? wallet.capital };
 }

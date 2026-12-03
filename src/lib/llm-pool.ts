@@ -40,6 +40,23 @@ export interface PoolMember {
   label?: string;
 }
 
+export function poolFlavorForUrl(url: string, litellmProxy = false): PoolFlavor {
+  if (litellmProxy) return "plain";
+  let hostname = "";
+  try {
+    hostname = new URL(url).hostname.toLowerCase();
+  } catch {
+    return "plain";
+  }
+  if (hostname === "openrouter.ai" || hostname.endsWith(".openrouter.ai")) return "openrouter";
+  if (hostname === "localhost" || hostname === "::1" || /^127\./.test(hostname)) return "llama";
+  return "plain";
+}
+
+export function poolProviderPriority(id: string): number {
+  return id === "zai" ? 0 : id === "groq" ? 1 : id === "primary" ? 2 : 3;
+}
+
 export interface ChatTask {
   system: string;
   user: string;
@@ -372,8 +389,7 @@ export async function chatWithPool(
 ): Promise<PoolResult> {
   const members = poolChatMembers(opts.primary ?? null);
   if (opts.preferFast) {
-    const priority = (id: string): number => id === "primary" ? 0 : id === "zai" ? 1 : id === "groq" ? 2 : 3;
-    members.sort((a, b) => priority(a.id) - priority(b.id));
+    members.sort((a, b) => poolProviderPriority(a.id) - poolProviderPriority(b.id));
   }
   const timeoutMs = opts.timeoutMs ?? 120_000;
   const deadline = opts.totalTimeoutMs === undefined ? Number.POSITIVE_INFINITY : Date.now() + Math.max(1, opts.totalTimeoutMs);

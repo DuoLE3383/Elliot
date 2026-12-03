@@ -18,6 +18,8 @@ import {
   chatWithPool,
   llmPoolStatus,
   poolChatMembers,
+  poolFlavorForUrl,
+  poolProviderPriority,
   type PoolFlavor,
   type PoolResult,
 } from "./llm-pool";
@@ -135,7 +137,7 @@ export const poolPrimary = (url: string, modelId: string): { chatBase: string; m
   chatBase: `${baseOf(url)}/v1`,
   model: modelId,
   apiKey: llmApiKeyFor(url),
-  flavor: (url.includes("openrouter.ai") || url.includes("localhost") || url.includes("127.0.0.1") || url.includes(":4000")) ? "openrouter" : "llama",
+  flavor: poolFlavorForUrl(url, process.env.LLM_POOL_MODE === "litellm"),
 });
 export const openRouterEndpoint = (): { url: string; model: string } | null => {
   const key = process.env.OPENROUTER_API_KEY?.trim();
@@ -725,8 +727,7 @@ async function llmReviewDebugUnlocked(
   const providerContext = availableMembers.length
     ? [...availableMembers]
         .sort((a, b) => {
-          const priority = (id: string): number => id === "primary" ? 0 : id === "zai" ? 1 : id === "groq" ? 2 : 3;
-          return priority(a.id) - priority(b.id);
+          return poolProviderPriority(a.id) - poolProviderPriority(b.id);
         })
         .map((member) => `${member.id}:${member.model()}`)
         .join(",")
@@ -737,7 +738,13 @@ async function llmReviewDebugUnlocked(
   const chunks = buildPromptChunks(reviewSetup);
   if (availableMembers.length === 0) {
     const ms = Date.now() - started;
-    const reason = "provider pool exhausted";
+    const unavailable = members.flatMap((member) => {
+      const state = poolHealth.find((item) => item.id === member.id && item.cooldownMsLeft > 0);
+      return state
+        ? [`${member.id}:${state.lastError || "cooldown"} ${Math.ceil(state.cooldownMsLeft / 1000)}s`]
+        : [];
+    });
+    const reason = `provider pool exhausted${unavailable.length ? ` (${unavailable.join(", ")})` : " (no configured providers)"}`;
     console.log(`[llm] ${s.symbol} ${s.interval} | provider=none model=${modelId} | verdict=NO-GO | reason=${reason} | fallback=none | time=${(ms / 1000).toFixed(1)}s`);
     return { ok: false, verdict: null, raw: "", detail: reason, prompt, url, model: modelId, ms };
   }

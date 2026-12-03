@@ -209,7 +209,7 @@ async function vulcanSymbolTick(symbol: string, lastCandleT: Map<string, number>
     if (claim.count === 0) return; // already close o nhip different — not settle lan hai
     const walletBefore = await getWallet().catch(() => 0);
     const after = await settleToWallet(stakeAmt, roePct).catch((e) => { console.error(`[vulcan] SETTLE FAIL ${symbol} id=${openRow.id}: ${e instanceof Error ? e.message : e}`); return 0; });
-    await db.vulcanBook.update({ where: { id: openRow.id }, data: { capitalBefore: walletBefore, capitalAfter: after } }).catch(() => {});
+    // stake/unstake only: do NOT write capitalBefore/After, settled via settleToWallet()
     // settle qua staking.ts
     const pnlAmt = Math.round(stakeAmt * roePct / 100 * 100) / 100;
     const showKind = action.exitKind === 'trail' && roePct < 0 ? 'TRAIL_LOSS' : action.exitKind.toUpperCase();

@@ -6,6 +6,7 @@ import {
   cooldownFor429,
   llmPoolStatus,
   poolChatMembers,
+  poolFlavorForUrl,
   resetLlmPoolForTest,
   type ChatTask,
   type PoolMember,
@@ -93,13 +94,18 @@ const dayMs = cooldownFor429(429, null, JSON.stringify({ error: { message: "Rate
 const nextMidnight = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1);
 checkTrue("openrouter daily cap -> cooldown to next UTC midnight", Math.abs(dayMs - (nextMidnight - now)) < 1500, `dayMs=${dayMs} left=${nextMidnight - now}`);
 check("retry-after seconds honored", cooldownFor429(429, "120", "", 1, now), 120000);
-check("per-minute body -> 70s", cooldownFor429(429, null, "free-models-per-minute", 1, now), 70000);
+check("per-minute body -> 30s", cooldownFor429(429, null, "free-models-per-minute", 1, now), 30000);
 check("generic 429 streak1 -> 60s", cooldownFor429(429, null, "quota", 1, now), 60000);
 check("generic 429 streak3 -> 240s", cooldownFor429(429, null, "quota", 3, now), 240000);
 checkTrue("generic 429 caps at 6h", cooldownFor429(429, null, "quota", 20, now) <= 6 * 3600_000);
 
 // ─── 3. poolChatMembers thứ tự + dedupe ─────────────────────────────────────
 console.log("poolChatMembers ordering");
+check("loopback llama endpoint uses llama payload", poolFlavorForUrl("http://127.0.0.1:8080/v1"), "llama");
+check("all loopback addresses use llama payload", poolFlavorForUrl("http://127.0.0.8:8888"), "llama");
+check("LiteLLM loopback proxy uses plain payload", poolFlavorForUrl("http://127.0.0.1:4000/v1", true), "plain");
+check("unknown OpenAI-compatible provider uses plain payload", poolFlavorForUrl("https://api.z.ai/api/paas/v4"), "plain");
+check("OpenRouter receives OpenRouter-specific payload", poolFlavorForUrl("https://openrouter.ai/api/v1"), "openrouter");
 for (const k of ENV_KEYS) setEnv(k, undefined);
 setEnv("OPENROUTER_API_KEY", "or-key");
 setEnv("GROQ_API", "gq-key");

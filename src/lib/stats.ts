@@ -1073,12 +1073,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
                 // deu not has → gop 0 USD, KHONG bia (block bay Number(null)=0).
                 const s = Number(r.stakeAmt);
                 if (Number.isFinite(s) && s > 0 && Number.isFinite(pct)) { pc += (s * pct) / 100; continue; }
-                const before = r.capitalBefore ?? r.balanceBefore;
-                const after = r.capitalAfter ?? r.balanceAfter;
-                if (before != null && after != null) {
-                  const bb = Number(before), aa = Number(after);
-                  if (Number.isFinite(bb) && Number.isFinite(aa)) pc += aa - bb;
-                }
+                // stake/unstake only: no capitalBefore/After fallback
               }
             }
           } catch {}
@@ -1094,9 +1089,7 @@ export async function buildStatsSnapshot(): Promise<StatsSnapshot> {
           if (Number.isFinite(d) && d > 0) return d;
           const stakeRaw = Number(r.stakePct ?? r.stake ?? NaN);
           const stake = Number.isFinite(stakeRaw) && stakeRaw > 0 ? stakeRaw : 10; // VulcanBook co not luu stake → 10% (VULCAN_STAKE_PCT)
-          const base = r.capitalBefore != null ? Number(r.capitalBefore) : NaN; // chong Number(null)=0
-          if (Number.isFinite(base) && base > 0) return base * (stake / 100);
-          return 0; // not doan — trade not do is margin then not gop open PnL
+          return 0; // stake/unstake only: no capitalBefore fallback // not doan — trade not do is margin then not gop open PnL
         };
         for (const x of allOpens as any[]) {
           const m = marginOfL(x);
