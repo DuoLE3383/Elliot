@@ -40,6 +40,7 @@ const HOSTS = [
  * restart-free .env edit (pm2 restart --update-env) is enough.
  */
 export function binanceHosts(): string[] {
+  if (Date.now() < _binanceBanUntil) return [];
   const raw = (process.env.KLINES_HOSTS ?? "").trim();
   if (raw) {
     const list = raw
@@ -59,6 +60,7 @@ export function binanceHosts(): string[] {
  * HOST and the real symptom so logs are greppable and actionable.
  */
 export async function binanceJson<T>(res: Response, host: string): Promise<T> {
+  if (res.status === 418 || res.status === 429) _setBanFromStatus(res.status);
   const text = await res.text();
   if (!text.trim()) throw new Error(`${host}: empty body (connection cut mid-response)`);
   try {
@@ -415,4 +417,10 @@ export async function fetchKlinesDirect(...args: Parameters<typeof fetchKlinesDi
     }
   }
   return _fallbackKlines(symbol, interval, lim, !!(args as unknown[])[3]);
+}
+
+function _setBanFromStatus(status: number): void {
+  const until = Date.now() + (status === 418 ? 150 * 60_000 : 10 * 60_000);
+  _binanceBanUntil = Math.max(_binanceBanUntil, until);
+  console.log(`[klines] Binance HTTP ${status}, cam toi ${new Date(_binanceBanUntil).toISOString()}`);
 }
