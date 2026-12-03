@@ -17,7 +17,9 @@ import type { Kline } from "./types";
 import { LIVE_FLUSH_MS, LIVE_POLL_MS, LIVE_TICKER_MS, LIVE_WS_PROBE_MS, LIVE_WS_STALE_MS } from "./params";
 import { fetchKlinesDirectResolved, fetchTicker24Direct, type TickerRow } from "./klines-direct";
 
-const FSTREAM_WS = "wss://fstream.binance.com/ws";
+const BYBIT_WS = "wss://stream.bybit.com/v5/public/linear";
+const BYBIT_IV: Record<string, string> = { "1m": "1", "5m": "5", "15m": "15", "30m": "30", "1h": "60", "4h": "240", "1d": "D" };
+const bybitIv = (iv: string): string => BYBIT_IV[iv] ?? "15";
 
 export type LiveSrc = "ws" | "poll";
 
@@ -106,6 +108,7 @@ export function startLiveStream(
   let wsStaleAt = 0;
   let wsOpenedAt = 0;
   let wsMsgs = 0; // so message kline already nhan — probe luc new noi dua enter here
+  let pingTimer: ReturnType<typeof setInterval> | null = null;
 
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const later = (ms: number, fn: () => void) => {
@@ -118,6 +121,7 @@ export function startLiveStream(
   };
   const cleanup = () => {
     stopped = true;
+    if (pingTimer) clearInterval(pingTimer);
     try {
       ws?.close();
     } catch {
@@ -170,7 +174,7 @@ export function startLiveStream(
     if (stopped || mode === "poll") return;
     let sock: WebSocket;
     try {
-      sock = new WebSocket(`${FSTREAM_WS}/${symbol.toLowerCase()}@kline_${interval}`);
+      sock = new WebSocket(BYBIT_WS);
     } catch {
       downgradeToPoll();
       return;
@@ -178,22 +182,33 @@ export function startLiveStream(
     ws = sock;
     sock.onmessage = (ev: MessageEvent) => {
       try {
-        const j = JSON.parse(String(ev.data)) as {
-          k?: { i?: string } & Parameters<typeof wsKToKline>[0];
-        };
-        if (j?.k && j.k.i === interval) feed(wsKToKline(j.k));
+        const j = JSON.parse(String(ev.data)) as { topic?: string; data?: Array<{ start: number; open: string; high: string; low: string; close: string; volume: string }> };
+        if (!j?.topic || !Array.isArray(j.data)) return;
+        for (const k of j.data) {
+          feed({ t: Number(k.start), o: Number(k.open), h: Number(k.high), l: Number(k.low), c: Number(k.close), v: Number(k.volume), tb: 0 });
+        }
       } catch {
         // frame ban → skip
       }
     };
     sock.onopen = () => {
       if (stopped) return;
+      try {
+        sock.send(JSON.stringify({ op: "subscribe", args: [`kline.${bybitIv(interval)}.${symbol.toUpperCase()}`] }));
+      } catch {
+        // onclose xu ly
+      }
+      if (pingTimer) clearInterval(pingTimer);
+      pingTimer = setInterval(() => {
+        try { sock.send(JSON.stringify({ op: "ping" })); } catch { /* onclose */ }
+      }, 20_000);
       wsTries = 0;
       wsOpenedAt = Date.now();
       wsStaleAt = Date.now();
     };
     sock.onclose = () => {
       if (stopped || ws !== sock) return;
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
       ws = null;
       if (++wsTries <= 2) later(3_000, openWs);
       else downgradeToPoll();
