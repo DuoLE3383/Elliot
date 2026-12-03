@@ -359,7 +359,7 @@ function _cacheTtlMs(interval: string): number {
   return m[interval] ?? 60_000;
 }
 
-async function _fallbackKlines(sym: string, interval: string, lim: number): Promise<Kline[]> {
+async function _fallbackKlines(sym: string, interval: string, lim: number, priority = false): Promise<Kline[]> {
   const key = `${sym}|${interval}|${lim}`;
   const ttl = _cacheTtlMs(interval);
   const hit = _klineCache.get(key);
@@ -370,7 +370,7 @@ async function _fallbackKlines(sym: string, interval: string, lim: number): Prom
     ["MEXC", () => fetchMexCKlines(sym, interval, lim)],
   ];
   const errs: string[] = [];
-  await _fbAcquire();
+  if (!priority) await _fbAcquire();
   try {
     for (const [name, fn] of tries) {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -392,7 +392,7 @@ async function _fallbackKlines(sym: string, interval: string, lim: number): Prom
       }
     }
   } finally {
-    _fbRelease();
+    if (!priority) _fbRelease();
   }
   if (hit && Date.now() - hit.at < ttl * 4) {
     console.log(`[klines] ${sym} ${interval} dung cache cu ${Math.round((Date.now() - hit.at) / 1000)}s`);
@@ -414,5 +414,5 @@ export async function fetchKlinesDirect(...args: Parameters<typeof fetchKlinesDi
       _binanceBanUntil = Math.max(_binanceBanUntil, Date.now() + 30 * 60_000);
     }
   }
-  return _fallbackKlines(symbol, interval, lim);
+  return _fallbackKlines(symbol, interval, lim, !!(args as unknown[])[3]);
 }
