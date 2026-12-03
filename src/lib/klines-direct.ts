@@ -112,7 +112,7 @@ const mapRow = (r: unknown): Kline => {
  * `revalidate` — pass only inside route handlers (Next data cache); the
  * engine/worker always want fresh candles and omit it.
  */
-export async function fetchKlinesDirect(
+async function fetchKlinesDirectLegacy(
   symbol: string,
   interval: string,
   limit: number = KLINE_LIMIT,
@@ -120,7 +120,7 @@ export async function fetchKlinesDirect(
 ): Promise<Kline[]> {
   const sym = symbol.toUpperCase();
   if (!/^[A-Z0-9]{5,20}$/.test(sym)) throw new Error("invalid symbol");
-  const lim = Math.min(Math.max(1, Math.floor(limit) || KLINE_LIMIT), 1500);
+  const lim = Math.min(Math.max(1, Math.floor(limit) || KLINE_LIMIT), 5000);
 
   // Legacy/spot names (PEPEUSDT, SHIBUSDT…) don't exist on the perp board —
   // transparently retry their USDT-M listing so stale watchlist entries keep
@@ -323,4 +323,96 @@ export interface TickerRow {
   high: number;
   low: number;
   quoteVolume: number;
+}
+
+
+// ─── Binance ban guard + non-Binance fallback (auto) ───────────────────────────
+let _binanceBanUntil = 0;
+
+function _markBinanceBan(err: unknown): void {
+  const msg = String((err as { message?: string })?.message ?? err ?? "");
+  if (!/418|429|banned until|too many requests/i.test(msg)) return;
+  const m = msg.match(/banned until (\d{13})/);
+  const until = m ? Number(m[1]) : Date.now() + (/418|banned/i.test(msg) ? 150 * 60_000 : 10 * 60_000);
+  _binanceBanUntil = Math.max(_binanceBanUntil, until);
+  console.log(`[klines] Binance banned, bo qua toi ${new Date(_binanceBanUntil).toISOString()}`);
+}
+
+const _klineCache = new Map<string, { at: number; rows: Kline[] }>();
+let _fbActive = 0;
+const _fbQueue: Array<() => void> = [];
+
+async function _fbAcquire(): Promise<void> {
+  if (_fbActive < 4) { _fbActive++; return; }
+  await new Promise<void>((res) => _fbQueue.push(res));
+  _fbActive++;
+}
+
+function _fbRelease(): void {
+  _fbActive--;
+  const next = _fbQueue.shift();
+  if (next) next();
+}
+
+function _cacheTtlMs(interval: string): number {
+  const m: Record<string, number> = { "1m": 20_000, "5m": 40_000, "15m": 60_000, "30m": 90_000, "1h": 120_000, "4h": 300_000, "1d": 600_000 };
+  return m[interval] ?? 60_000;
+}
+
+async function _fallbackKlines(sym: string, interval: string, lim: number): Promise<Kline[]> {
+  const key = `${sym}|${interval}|${lim}`;
+  const ttl = _cacheTtlMs(interval);
+  const hit = _klineCache.get(key);
+  if (hit && Date.now() - hit.at < ttl) return hit.rows;
+  const tries: Array<[string, () => Promise<Kline[] | null>]> = [
+    ["Bybit", () => fetchBybitKlines(sym, interval, lim)],
+    ["Bitget", () => fetchBitgetKlines(sym, interval, lim)],
+    ["MEXC", () => fetchMexCKlines(sym, interval, lim)],
+  ];
+  const errs: string[] = [];
+  await _fbAcquire();
+  try {
+    for (const [name, fn] of tries) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const rows = await fn();
+          if (rows && rows.length >= 60) {
+            _klineCache.set(key, { at: Date.now(), rows });
+            console.log(`[klines] ${sym} ${interval} fallback ${name} len=${rows.length}`);
+            return rows;
+          }
+          errs.push(`${name}: short`);
+          break;
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "fail";
+          errs.push(`${name}: ${msg}`);
+          if (!/429|timeout|abort|fetch|HTTP 5/i.test(msg)) break;
+          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        }
+      }
+    }
+  } finally {
+    _fbRelease();
+  }
+  if (hit && Date.now() - hit.at < ttl * 4) {
+    console.log(`[klines] ${sym} ${interval} dung cache cu ${Math.round((Date.now() - hit.at) / 1000)}s`);
+    return hit.rows;
+  }
+  throw new Error(`binance_unreachable: fallbacks failed (${errs.join("; ")})`);
+}
+
+export async function fetchKlinesDirect(...args: Parameters<typeof fetchKlinesDirectLegacy>): Promise<Kline[]> {
+  const [symbol, interval, limit] = args as unknown as [string, string, number];
+  const lim = Math.max(60, Math.min(Number(limit) || 250, 1000));
+  if (Date.now() >= _binanceBanUntil) {
+    try {
+      return await fetchKlinesDirectLegacy(...args);
+    } catch (e) {
+      const msg = String((e as { message?: string })?.message ?? e);
+      if (/invalid symbol/i.test(msg)) throw e;
+      _markBinanceBan(e);
+      _binanceBanUntil = Math.max(_binanceBanUntil, Date.now() + 30 * 60_000);
+    }
+  }
+  return _fallbackKlines(symbol, interval, lim);
 }

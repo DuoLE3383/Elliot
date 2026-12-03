@@ -24,7 +24,7 @@ import {
   type PoolResult,
 } from "./llm-pool";
 
-export const LLM_VERDICT_TIMEOUT_MS = 10_000;
+export const LLM_VERDICT_TIMEOUT_MS = 25_000;
 const VERDICT_CACHE_TTL_MS = 15 * 60_000;
 const verdictCache = new Map<string, { verdict: LlmVerdict; expiresAt: number }>();
 export function resetLlmVerdictCacheForTest(): void {
@@ -253,8 +253,8 @@ const SYSTEM_PROMPT = [
   "A gradient-boosted tree model picked a setup. Review it against the rubric and reply with ONLY one JSON object:",
   '{"verdict":"go"|"skip","confidence":0..1,"reasons":["..."]}',
   "Hard safety rules: SL needed above its configured parameter => skip; C gate failOpen => ALLOW with warning (no data, fail-open true - do not skip). C no_signal is PASS; stale/unavailable klines => skip and wait; DCA already open for this coin => skip; do not approve when the provider pool has no healthy provider.",
-  "Market context (session + universe) is ground truth like checks: if session is dead hours (Asia 02:00-06:00 VN, low volume) + breadth <40% + BTC chop/range + score <55, MUST skip. If BTC trend_down, MUST skip LONG alt. If breadth >65% + BTC trend_up, LONG gets +confidence. If scan shows >30 candidates passing gate at once, it is FOMO crowded - MUST demand prob>=0.62 and score>=55, else skip.",
-  "Skip when: validation AUC/accuracy is barely above coin flip; session affinity contradicts setup (pair Bull% in current session <40% for LONG / >60% for SHORT with universe volume 7d below threshold); leverage puts liquidation dangerously close to the SL; round-trip fees invert the payoff or consume most of the TP ROI (fee_check); stake is oversized; or the model trained on too few samples.",
+  "Market context (session + universe) is ground truth like checks: if session is dead hours (Asia 02:00-06:00 VN, low volume) + breadth <40% + BTC chop/range + score <55, prefer skip (advisory, not hard). If BTC trend_down, MUST skip LONG alt. If breadth >65% + BTC trend_up, LONG gets +confidence. If scan shows >30 candidates passing gate at once, it is FOMO crowded - MUST demand prob>=0.62 and score>=55, else skip.",
+  "Skip only when: liquidation would be hit before the SL, round-trip fees invert the payoff, or the stake is oversized. Do NOT skip just for modest AUC/ACC or session affinity: the engine gate already checked them.",
   "OFFICER GATE PASS: score <55 => MUST skip (gate NOT passed), even if all other checks pass. score >=55 is the minimum to consider go (matches lowest agent ZEUS 55). Never approve a setup with score <55.",
   "Approve otherwise. Max 3 reasons, each under 90 characters, English, no markdown.",
   // Anti-hallucination rule: the checks block in the user prompt is ground truth; the model must not contradict it.
@@ -761,7 +761,7 @@ async function llmReviewDebugUnlocked(
             temperature: 0,
             maxTokens: 600,
           },
-          { primary, timeoutMs: Math.min(3500, Math.max(1, deadline - Date.now())), totalTimeoutMs: Math.max(1, deadline - Date.now()), preferFast: true },
+          { primary, timeoutMs: Math.min(8000, Math.max(1, deadline - Date.now())), totalTimeoutMs: Math.max(1, deadline - Date.now()), preferFast: true },
         );
         if (pr.ok && pr.res) {
           const jj = (await pr.res.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
@@ -789,7 +789,7 @@ async function llmReviewDebugUnlocked(
         },
         {
           primary,
-          timeoutMs: Math.min(3500, Math.max(1, deadline - Date.now())),
+          timeoutMs: Math.min(8000, Math.max(1, deadline - Date.now())),
           totalTimeoutMs: Math.max(1, deadline - Date.now()),
           preferFast: true,
           schemaRetry: true,

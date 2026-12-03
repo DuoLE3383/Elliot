@@ -2255,6 +2255,8 @@ async function cycleTick(): Promise<void> {
     const S = await stakeFromWallet(stakeUsed); // settleOpen -> S, B giu nguyen
     let created: Awaited<ReturnType<typeof db.autoTrade.create>>;
     try {
+      // dedupe-open: chi 1 lenh open moi symbol
+      if ((await db.autoTrade.count({ where: { status: "open", symbol: best.symbol } })) > 0) { throw new Error(`dedupe: ${best.symbol} dang co lenh open`); }
       created = await db.autoTrade.create({
       data: {
         status: "open", // MARK IMMEDIATE: entry = mark luc enter, SL/TP suy exit tu entry this
@@ -2429,6 +2431,8 @@ async function tryFlip(open: AutoTradeRow, row: ScanRow, price: number): Promise
   const SFlip = await stakeFromWallet(stakeUsed); // settleOpen flip -> SFlip
   let createdFlip: Awaited<ReturnType<typeof db.autoTrade.create>>;
   try {
+    // dedupe-open: chi 1 lenh open moi symbol
+    if ((await db.autoTrade.count({ where: { status: "open", symbol: row.symbol } })) > 0) { throw new Error(`dedupe: ${row.symbol} dang co lenh open`); }
     createdFlip = await db.autoTrade.create({
     data: {
       status: "open", // MARK IMMEDIATE (flip): entry = mark at flip

@@ -34,12 +34,12 @@ export async function liquidShortGate(symbol: string, universe: string[], interv
     const raw = await fetchKlinesDirect(sym, interval, 250);
     const d = raw.filter((k) => k.t + intervalMs <= now);
     if (d.length < 220) {
-      return { ...base, ok: true, reason: `fail-open: only ${d.length} closed ${interval} candles (need 220)`, trigger: "none", range: null, breadth: null, regime: "unknown", suggestedStopPct: null, failOpen: true };
+      return { ...base, ok: false, reason: `wait for data: only ${d.length} closed ${interval} candles (need 220)`, trigger: "none", range: null, breadth: null, regime: "unknown", suggestedStopPct: null, failOpen: false };
     }
     const br = await breadthPct(universe).catch(() => null);
     const breadth = br ? br.pct : null;
     if (breadth === null) {
-      return { ...base, ok: true, reason: "fail-open: breadth unavailable", trigger: "none", range: null, breadth: null, regime: "unknown", suggestedStopPct: null, failOpen: true };
+      return { ...base, ok: false, reason: "wait for data: breadth unavailable", trigger: "none", range: null, breadth: null, regime: "unknown", suggestedStopPct: null, failOpen: false };
     }
     // Breadth intraday + BTC trend — block SHORT 1h/4h when thi truong in progress increase, du breadth 1d con low
     const breadthTf = interval !== "1d" ? (await breadthPctForTf(universe, interval).catch(() => null))?.pct ?? null : null;
@@ -59,7 +59,7 @@ export async function liquidShortGate(symbol: string, universe: string[], interv
     if (g.pass) return { ...base, ok: false, reason: g.reason, trigger: "none", range: null, breadth, regime, suggestedStopPct: null, failOpen: false };
     return { ...base, ok: true, reason: g.reason, trigger: "distribution", range: null, breadth, regime, suggestedStopPct: null, failOpen: false };
   } catch (e) {
-    return { ...base, ok: true, reason: `fail-open: liquid gate error ${e instanceof Error ? e.message : String(e)}`, trigger: "none", range: null, breadth: null, regime: "unknown", suggestedStopPct: null, failOpen: true };
+    return { ...base, ok: false, reason: `wait for data: liquid gate error ${e instanceof Error ? e.message : String(e)}`, trigger: "none", range: null, breadth: null, regime: "unknown", suggestedStopPct: null, failOpen: false };
   }
 }
 
