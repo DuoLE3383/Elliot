@@ -1489,6 +1489,14 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
  * Setup kem champ_check — champion–challenger: LLM thay model in progress dung gan
  * hay xa dinh best-ever of cap this (du lieu champion DUOC DOC enter prompt).
  */
+// LLM pool chết cảnh báo Telegram — 0.3.55-hotfix. Fail-closed khi pool
+// unreachable là chủ ý (an toàn), nhưng trước đây nó im lặng tuyệt đối: bot vẫn
+// scan/train bình thường, không vào lệnh nào, không tin Telegram nào → người
+// dùng chỉ thấy "autotrade không chạy". Giờ gửi 1 tin mỗi 30 phút khi pool
+// chết, và reset khi verdict thành công (chết lần sau vẫn báo lại).
+let lastLlmDeadAlertAt = 0;
+const LLM_DEAD_ALERT_MS = 30 * 60_000;
+
 async function llmGate(
   row: ScanRow,
   side: "LONG" | "SHORT",
@@ -1665,6 +1673,7 @@ async function llmGate(
     );
     lastVerdict = verdict;
     if (verdict) {
+      lastLlmDeadAlertAt = 0; // pool sống lại — lần chết kế tiếp báo lại từ đầu
       p.llmLast = {
         symbol: row.symbol,
         interval: row.interval,
@@ -1688,6 +1697,16 @@ async function llmGate(
       persistEngine();
       vetoed = true;
       v.lastCycleStatus = `LLM pool unreachable — fail-closed blocks ${row.symbol} ${row.interval}`;
+      // 🛑 cảnh báo Telegram — throttle 30 phút, không bao giờ ném lỗi vào cycle
+      if (tgReady() && Date.now() - lastLlmDeadAlertAt >= LLM_DEAD_ALERT_MS) {
+        lastLlmDeadAlertAt = Date.now();
+        void tgSendMessage(
+          `🛑 <b>LLM pool unreachable</b> — fail-closed đang chặn MỌI lệnh mới (mới nhất: ${row.symbol} ${row.interval}).\n` +
+            `Bot vẫn scan/train bình thường nhưng không vào lệnh nào cho đến khi LLM sống lại.\n` +
+            `Kiểm tra: service llama/pool trên máy, hoặc LLM_URL/cfg.llmUrl ở panel /ai (badge LLM).`,
+          "HTML",
+        ).catch(() => {});
+      }
     }
     if (verdict && verdict.verdict === "skip") {
       vetoed = true;
