@@ -63,18 +63,22 @@ async function buildReply(data: string): Promise<string> {
     if (!u) return "💰 Could not read wallet — try again later.";
     const locked = await getLocked().catch(() => 0);
     const equity = Math.round((u.balance + locked) * 100) / 100;
+    const wallet = await db.dryRunState.findUnique({ where: { id: "wallet" } }).catch(() => null);
+    const start = wallet?.capital ?? 1000;
     if (data === "tg_balance") {
+      // Net ROI trên EQUITY thật (Free + Locked) — không dùng u.netPnlPct vì số
+      // đó = (free-cash − start)/start: margin đang lock bị đếm thành "lỗ" giả
+      // khi có lệnh mở (free đã bị staking.lockStake trừ đi).
+      const netRoiEquity = start > 0 ? ((equity - start) / start) * 100 : 0;
       return [
         "💰 <b>Balance — paper ledger ABCD</b>",
         `Equity: <b>${fmtU(equity)} USDT</b> · Free: ${fmtU(u.balance)} · Locked: ${fmtU(locked)}`,
-        `Closed: ${u.closed} · WR: ${u.closed ? `${u.winRate.toFixed(2)}%` : "—"} · Net ROI: ${sgn(u.netPnlPct)}%`,
+        `Closed: ${u.closed} · WR: ${u.closed ? `${u.winRate.toFixed(2)}%` : "—"} · Net ROI: ${sgn(Math.round(netRoiEquity * 100) / 100)}%`,
       ].join("\n");
     }
     // tg_audit — bat bien B = Free + Locked, drift = Free − (start + realized − Locked)
     const agg = await bookAgg();
     const realized = Math.round(agg.reduce((a, b) => a + b.usd, 0) * 100) / 100;
-    const wallet = await db.dryRunState.findUnique({ where: { id: "wallet" } }).catch(() => null);
-    const start = wallet?.capital ?? 1000;
     const expectedFree = Math.round((start + realized - locked) * 100) / 100;
     const drift = Math.round((u.balance - expectedFree) * 100) / 100;
     const lines = [
