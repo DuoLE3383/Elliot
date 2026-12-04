@@ -309,7 +309,7 @@ export function backtestDonchian(symbol: string, c: Candle[], params?: Partial<V
       if (sig) {
         const entry = bar.c;
         const atr = ind.atr[i];
-        let distPct = atr > 0 ? ((p.atrStopMult * atr) / entry) * 100 : p.maxStopDistPct;
+        let distPct = Math.min(atr > 0 ? ((p.atrStopMult * atr) / entry) * 100 : p.maxStopDistPct, 2.0);
         if (distPct > p.maxStopDistPct) distPct = p.maxStopDistPct;
         const stop = sig === "LONG" ? entry * (1 - distPct / 100) : entry * (1 + distPct / 100);
         pos = { side: sig, entry, entryIdx: i, entryT: bar.t, stop, peak: sig === "LONG" ? bar.h : bar.l, trailArmed: false };
