@@ -137,7 +137,7 @@ export const enAuto: Record<string, string> = {
 "auto.col.acc": "ACC",
 "auto.col.score": "Score",
 "auto.rank": "Ranking (top {n})",
-"auto.rank.hint": "Score = (AUC−0.5)×100 + (ACC−50) + confidence×15 — only rows above thresholds are traded",
+"auto.rank.hint": "Score = (AUC−0.5)×100 + (ACC−50) + confidence×40 — only rows above thresholds are traded",
 "auto.dqf.floors": "Dynamic floor (DQF-learned): Score {s} · AUC {a} · ACC {c}%",
 "auto.dqf.floors.tip": "This is the floor the engine ACTUALLY filters by — DQF learned it from the whole Elliott session and overrides the panel cfg (safe range 60/0.80/70 → 85/0.90/85). Source, reasons and evolution history: /stats, the 'Dynamic quality floor' station.",
 "auto.regress.tip": "Regressed: this train's AUC is >0.02 below the champion ({auc}) — auto-trade skips the combo until a train matches it again",

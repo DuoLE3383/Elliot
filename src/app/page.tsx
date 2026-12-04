@@ -175,7 +175,7 @@ export default function Home() {
   /** open auto dry-run position — polled lightly for the KPI right panel */
   const [autoOpen, setAutoOpen] = useState<AutoTradeRow | null>(null);
   /** MOI thu panel need — signals/papers/wyckoff/kpi/analysis/pies/sessions/
-   *  watchlist deu tu /api/view (poll 2s). Client only ve: chart + JSON (0.2.35) */
+   *  watchlist deu tu /api/view (poll 15s). Client only ve: chart + JSON (0.2.35) */
   const [view, setView] = useState<ViewPayload | null>(null);
   // ── live chart (SSE /api/stream — gia realtime kieu san) ────────────────────
   /** huong tick gan most → gia large in header cham mau xanh/do nhu san */
@@ -407,7 +407,7 @@ export default function Home() {
 
   const key = `${symbol}-${interval}`;
   // 0.2.35 — ENGINE CHAY O SERVER: signals/papers/sma/stop/trend + kpi + wyckoff
-  // + analysis + pies + sessions + watchlist deu tu /api/view (poll 2s ben below).
+  // + analysis + pies + sessions + watchlist deu tu /api/view (poll 15s ben below).
   // Trinh duyet only ve: chart (/api/klines + SSE) and cac panel tu JSON has san.
 
   // Toast diffing — announce new papers (entries) and flips
@@ -664,7 +664,7 @@ export default function Home() {
       }
     };
     void poll();
-    const id = window.setInterval(() => void poll(), 2_000);
+    const id = window.setInterval(() => void poll(), 15_000);
     return () => {
       alive = false;
       window.clearInterval(id);
@@ -992,14 +992,14 @@ export default function Home() {
       }
     };
     void load();
-    timer = window.setInterval(() => void load(), 5_000);
+    timer = window.setInterval(() => void load(), 15_000);
     return () => {
       alive = false;
       window.clearInterval(timer);
     };
   }, []);
 
-  // ── /api/view — engine + panels compute O SERVER, poll 2s (ngung when tab an) ──
+  // ── /api/view — engine + panels compute O SERVER, poll 15s (ngung when tab an) ──
   // sKey/wKey is chuoi JSON ON DINH to effect only chay lai when setting DOI THAT
   // (object settings/wySettings new each render but chuoi not change).
   const sKey = JSON.stringify({

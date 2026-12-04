@@ -571,7 +571,7 @@ export const PROB_CAP = 0.95;
 /** Trong so thanh phan "tin cay" in scoreFrom — tham so hoa tu hang 15 cung
  *  (31/10) to ha fast when nghi prob phong. Voi calibration §6c bat, prob already
  *  trung thuc should 15 is muc can bang hop ly; tat calibration then can nhac ha. */
-export const CONF_W = 15;
+export const CONF_W = 40;
 
 // ── 7b · COMBO MEMORY + CHAMPION CONG BANG + STAKE THEO TIN CAY (0.2.86) ─────
 // Ba vong phan hoi lam "train/xgb TAC DUNG enter trade ke tiep" and dung chay mau:

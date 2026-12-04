@@ -2,11 +2,43 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { settle } from "@/lib/staking";
 import { liquidationClampPnl } from "@/lib/liquidation";
-// PATCH /api/vulcan - dong dung book VULCAN - cung cong thuc force-close-liquid + closeTradeDirect
-// body: { action: "close", id, exitPrice, exitKind } - id co the co prefix "A-" tu books-open
+import { readWallet } from "@/lib/autostate";
+
+export const dynamic = "force-dynamic";
+
+// GET /api/vulcan - audit rieng Book A (VulcanBook), khong dung vao B/C/D
+export async function GET() {
+  try {
+    const rows: any[] = await (db as any).vulcanBook.findMany({ orderBy: { createdAt: "asc" } });
+    const open = rows.filter((r) => r.status === "open");
+    const closed = rows.filter((r) => r.status === "closed");
+    const totalPnlUsd = closed.reduce((s, r) => s + (Number(r.pnlPct ?? 0) * Number(r.stakeAmt ?? 0)) / 100, 0);
+    const wallet = await readWallet().catch(() => null);
+    return NextResponse.json({ ok: true, book: "A-vulcan", total: rows.length, open: open.length, closed: closed.length, totalPnlUsd, wallet, capitalBase: 1000 });
+  } catch (e: any) {
+    return NextResponse.json({ error: String(e?.message ?? e) }, { status: 500 });
+  }
+}
+
+// PATCH /api/vulcan - dong dung book VULCAN + wipe rieng Book A
 export async function PATCH(req: NextRequest) {
   try {
     const body: any = await req.json().catch(() => ({}));
+    if (body.action === "wipe") {
+      if (body.confirm !== "WIPE-A") return NextResponse.json({ error: "confirm WIPE-A required" }, { status: 400 });
+      const rows: any[] = await (db as any).vulcanBook.findMany({});
+      const openRows = rows.filter((r) => r.status === "open");
+      let refunded = 0;
+      for (const r of openRows) {
+        const stakeAmt = Number(r.stakeAmt ?? 0);
+        if (stakeAmt > 0) {
+          try { await settle(stakeAmt, 0); refunded += stakeAmt; } catch {}
+        }
+      }
+      const res = await (db as any).vulcanBook.deleteMany({});
+      const walletAfter = await readWallet().catch(() => null);
+      return NextResponse.json({ ok: true, deleted: res.count, openRefunded: openRows.length, refundedStake: refunded, walletAfter, capitalBase: 1000 });
+    }
     if (body.action !== "close") return NextResponse.json({ error: "unknown action" }, { status: 400 });
     const rawId = String(body.id ?? "");
     const id = rawId.startsWith("A-") ? rawId.slice(2) : rawId;
