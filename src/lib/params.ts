@@ -609,8 +609,8 @@ export const RISK_TIER_MIN = 5;
 
 // ── 8 · LLM RISK OFFICER — check rui ro im lang before when enter trade ────────
 
-export const LLM_URL_DEFAULT = "http://127.0.0.8:8888";
-export const LLM_MODEL_DEFAULT = "local";
+export const LLM_URL_DEFAULT = "http://localhost:8888";
+export const LLM_MODEL_DEFAULT = "pool-chat";
 /** Ngan sach cho mot lan goi LLM background (autopsy/evolution).
  *  Mac dinh 600s (0.2.91 — increase tu 300s theo log that: model 9B think-mode above
  *  CPU only ~12-13 t/s, mot luot think dai + verdict has the an 2-3 phut, schema
