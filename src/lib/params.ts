@@ -687,6 +687,6 @@ export function pval<T>(key: string, def: T): T {
  *  nhu ban cung before 0.3.0). Chinh runtime nhom Flip / SL-TP above /ai. */
 export const RR_TP_RATIO = 2.5;
 /** So A — stop = entry ∓ mult×ATR (VulcanDefaults.atrStopMult 2.0). */
-export const VUL_ATR_STOP_MULT = 2.0;
+export const VUL_ATR_STOP_MULT = 1.0;
 /** So A — volume must ≥ volMA20 × factor to coi breakout has dong tien (1.5). */
-export const VUL_VOL_FACTOR = 1.5;
+export const VUL_VOL_FACTOR = 2.0;
