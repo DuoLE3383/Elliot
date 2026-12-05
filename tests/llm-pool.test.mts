@@ -127,9 +127,11 @@ check("gemini chat joins when model set", members2.map((m) => m.id), ["openroute
 const members3 = poolChatMembers({ chatBase: "https://openrouter.ai/api/v1", model: "x:free", apiKey: "or-key", flavor: "openrouter" });
 check("openrouter primary dedupes member", members3.map((m) => m.id), ["primary", "groq", "zai", "gemini-chat", "cloudflare", "modelscope"]);
 checkTrue("primary keeps openrouter headers", members3[0].extraHeaders?.()["X-Title"] === "Elliot");
-// primary = llama URL, key riêng
+// primary = llama URL, key riêng — 0.3.56: loopback twin nằm ngay sau primary
 const members4 = poolChatMembers({ chatBase: "http://127.0.0.1:8080/v1", model: "local", apiKey: "", flavor: "llama" });
-check("llama primary first, openrouter second", members4.slice(0, 2).map((m) => m.id), ["primary", "openrouter"]);
+check("llama primary first, twin second, openrouter third", members4.slice(0, 3).map((m) => m.id), ["primary", "primary-twin", "openrouter"]);
+check("twin mirrors primary model/flavor", [members4[1].model(), members4[1].flavor], ["local", "llama"]);
+check("twin swaps loopback host", members4[1].chatBase, "http://127.0.0.8:8080/v1");
 
 // ─── 4. chatWithPool: 429 → member kế phục vụ, cooldown ghi nhận ────────────
 console.log("chatWithPool failover");

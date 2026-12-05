@@ -310,6 +310,22 @@ export interface PoolCandidate extends PoolMember {
   isPrimary?: boolean;
 }
 
+/** Alternate loopback base for the same service (127.0.0.8:8888 ↔ localhost:8888).
+ *  Returns null for non-loopback hosts. Port + path are preserved. */
+export function loopbackTwinBase(chatBase: string): string | null {
+  try {
+    const u = new URL(chatBase);
+    const h = u.hostname.toLowerCase();
+    if (h === "127.0.0.8") u.hostname = "localhost";
+    else if (h === "localhost" || h === "127.0.0.1") u.hostname = "127.0.0.8";
+    else return null;
+    // hostname assignment keeps port/path; strip trailing slash consistency
+    return u.toString().replace(/\/$/, "");
+  } catch {
+    return null;
+  }
+}
+
 export function poolChatMembers(primary: { chatBase: string; model: string; apiKey: string; flavor: PoolFlavor } | null): PoolCandidate[] {
   // CHI XAI LITELLM POOL - khong xai pool noi bo / LLM truc tiep nao khac
   // Bat bang LLM_POOL_MODE=litellm, xoa dong do de ve pool noi bo
@@ -330,6 +346,22 @@ export function poolChatMembers(primary: { chatBase: string; model: string; apiK
       // primary openrouter will trung member "openrouter" ben below → dedupe o caller
       ...(primary.flavor === "openrouter" ? { extraHeaders: () => ({ "HTTP-Referer": "https://elliot.local", "X-Title": "Elliot" }) } : {}),
     });
+    // Loopback twin — 0.3.56: incident thật 04/12 — default đổi 127.0.0.8:8888 →
+    // localhost:8888 (hoặc ngược lại) làm pool chết vì service llama/pool bind
+    // đúng MỘT loopback address. Thêm member twin địa chỉ loopback còn lại
+    // (cùng port/path/model): whichever bind works, gate vẫn sống.
+    const twin = loopbackTwinBase(primary.chatBase);
+    if (twin && primary.flavor !== "openrouter") {
+      list.push({
+        id: "primary-twin",
+        chatBase: twin,
+        model: () => primary.model,
+        apiKey: () => primary.apiKey,
+        flavor: primary.flavor,
+        schemaSupport: primary.flavor === "plain" ? false : true,
+        label: "primary loopback twin (127.0.0.8 ↔ localhost)",
+      });
+    }
     if (primary.flavor === "openrouter" && !primary.apiKey) {
       // primary chinh is OpenRouter default but KHONG has key → skip, khoi mat
       // thoi gian cho 401; pool member openrouter also not enter (not key).

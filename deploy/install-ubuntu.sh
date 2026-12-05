@@ -108,6 +108,19 @@ systemctl daemon-reload
 systemctl enable --now elliott
 sleep 3
 
+# 7b. AUTO-DEV self-update sudoers (0.6.0) — cho user service chạy
+# `sudo -n bash deploy/autodev-update.sh` KHÔNG mật khẩu, chỉ đúng script này.
+# App gọi nó sau khi đã commit+push bản fix đã qua build+test; thiếu dòng này
+# thì autodev vẫn push code nhưng KHÔNG tự restart (sẽ báo qua Telegram).
+SUDOERS_LINE="$SERVICE_USER ALL=(root) NOPASSWD: /bin/bash $APP_DIR/deploy/autodev-update.sh, /bin/bash $APP_DIR/deploy/update.sh"
+if [[ -f /etc/sudoers.d/elliott-autodev ]] && ! grep -qF "$SUDOERS_LINE" /etc/sudoers.d/elliott-autodev; then
+  echo "$SUDOERS_LINE" >> /etc/sudoers.d/elliott-autodev
+else
+  echo "$SUDOERS_LINE" > /etc/sudoers.d/elliott-autodev
+  chmod 440 /etc/sudoers.d/elliott-autodev
+  visudo -c -f /etc/sudoers.d/elliott-autodev >/dev/null 2>&1 || rm -f /etc/sudoers.d/elliott-autodev
+fi
+
 # ── 8. Health check ───────────────────────────────────────────────────────────
 log "8/8 Health check"
 for i in $(seq 1 10); do

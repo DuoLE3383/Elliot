@@ -109,4 +109,15 @@ export async function register(): Promise<void> {
   } catch {
     // engine unavailable — the UI still works with manual client actions
   }
+  // 5. AUTO-DEV — capture runtime errors into the bug queue, announce a pending
+  //    release (or rollback) from the last self-update, arm the debug scheduler.
+  //    Every step is guarded; AUTO_DEV=0 disables the whole agent.
+  try {
+    const ad = await import("./lib/autodev");
+    ad.installBugCapture();
+    ad.bootAutodevCheck();
+    ad.startAutoDevScheduler();
+  } catch {
+    // autodev unavailable — trading must never depend on the self-repair agent
+  }
 }

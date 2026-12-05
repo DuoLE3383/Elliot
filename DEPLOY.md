@@ -133,6 +133,28 @@ git pull && npm install && npx prisma db push && npm run build && pm2 restart el
 
 `prisma db push` is required when a release adds tables (0.2.97 added `WyckoffBook` + `LiveBook`) — it creates the missing tables without touching existing data.
 
+## 4c. AUTO-DEV — self-debug & self-update (0.6.0)
+
+The app ships a self-repair agent (`src/lib/autodev.ts`, armed from `instrumentation.ts`):
+
+1. **Capture** — wraps `console.error` + `unhandledRejection`; dedupes runtime errors into `DATA_DIR/autodev.json` (bug signature, count, stack sample). A brand-new bug schedules a debug run within ~10 minutes; periodic sweep every `AUTO_DEV_INTERVAL_MIN` (default 360); hard cap 3 verified fixes per day, 2 attempts per bug.
+2. **Diagnose** — sends the error + the implicated source files through the LLM provider pool (primary `127.0.0.8:8888` ↔ `localhost:8888` loopback twin + 5 free fallback models) and gets back a strict JSON patch (`analysis / risk / bump / releaseNote / edits[]` of exact `search`→`replace` snippets).
+3. **Guardrails** — edits may only touch `src/**`, `tests/**`, `docs/**`; never `autodev.ts`, `instrumentation.ts`, `staking.ts`, `liquidation.ts`, `.env`, `deploy/`, `prisma/`. ≤6 edits, ≤400 added lines, `search` must match exactly once, `risk:"high"` is never auto-applied (announced to Telegram instead).
+4. **Verify** — `bun run build && npm test` must pass locally; on failure the tree is reset to `origin/main` and the attempt is recorded.
+5. **Ship** — bumps `package.json` version, commits as `autodev(vX.Y.Z): fix …`, pushes to `origin/main`, then runs `sudo -n bash deploy/autodev-update.sh` (pull → build → prisma push → restart; auto-rollback to the previous commit if the build fails on the VPS).
+6. **Announce** — on the next boot the app posts the release to Telegram: `🚀 Elliott vX.Y.Z is live` with the bug title, release note and touched files; if the version did not come up it posts a rollback alert instead.
+
+**One-time VPS setup (only for installs made before 0.6.0)** — allow the service user to run the updater without a password:
+
+```bash
+echo "elliott ALL=(root) NOPASSWD: /bin/bash /opt/elliott/deploy/autodev-update.sh, /bin/bash /opt/elliott/deploy/update.sh" \
+  | sudo tee /etc/sudoers.d/elliott-autodev && sudo chmod 440 /etc/sudoers.d/elliott-autodev
+```
+
+Without this line AUTO-DEV still fixes + pushes code, but cannot restart the service (it will tell you via Telegram to run `sudo bash deploy/update.sh` manually).
+
+**Kill switch** — set `AUTO_DEV=0` in `.env` (or add runtime override `AUTO_DEV=0` via the /ai params panel) to disable the agent without touching code. Bug queue lives at `DATA_DIR/autodev.json`; delete the file to reset the agent's memory.
+
 ## 5. Health checks & common network issues
 
 ```bash
