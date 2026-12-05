@@ -609,15 +609,14 @@ export const RISK_TIER_MIN = 5;
 
 // ── 8 · LLM RISK OFFICER — check rui ro im lang before when enter trade ────────
 
-// 0.3.55-hotfix REVERT — "localhost:8888" + "pool-chat" (commit f350de9) làm VPS chết
-// im lặng: trên VPS không có pool ở localhost:8888 (hoặc không có model alias
-// "pool-chat") → verdict null → engine fail-closed chặn 100% lệnh vào, không có
-// trade nào cả ngày mà UI vẫn trông "đang chạy". Trở lại endpoint main cũ:
-// 127.0.0.8:8888 + model "local" (resolveLlmModel tự hỏi /v1/models lấy model
-// thật — không phụ thuộc tên alias). ENV LLM_URL / cfg.llmUrl (panel /ai) vẫn
-// thắng default này như trước.
-export const LLM_URL_DEFAULT = "http://127.0.0.8:8888";
-export const LLM_MODEL_DEFAULT = "local";
+// 0.6.1 — CONFIRMED: the api-pool is an INDEPENDENT LiteLLM proxy on this host
+// (localhost:8888, model alias "pool-chat"), per owner 05/12. The 04/12 outage
+// was NOT caused by the endpoint itself; keep f350de9's values as default and
+// rely on the loopback twin (llm-pool.ts — primary tried first, then the other
+// loopback address) so the gate survives either bind address. ENV LLM_URL /
+// cfg.llmUrl (panel /ai) still win over this default.
+export const LLM_URL_DEFAULT = "http://localhost:8888";
+export const LLM_MODEL_DEFAULT = "pool-chat";
 /** Ngan sach cho mot lan goi LLM background (autopsy/evolution).
  *  Mac dinh 600s (0.2.91 — increase tu 300s theo log that: model 9B think-mode above
  *  CPU only ~12-13 t/s, mot luot think dai + verdict has the an 2-3 phut, schema

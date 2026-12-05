@@ -330,7 +330,16 @@ export function poolChatMembers(primary: { chatBase: string; model: string; apiK
   // CHI XAI LITELLM POOL - khong xai pool noi bo / LLM truc tiep nao khac
   // Bat bang LLM_POOL_MODE=litellm, xoa dong do de ve pool noi bo
   if (process.env.LLM_POOL_MODE === "litellm" && primary?.chatBase) {
-    return [{ id: "primary", chatBase: primary.chatBase, model: () => primary.model, apiKey: () => primary.apiKey, flavor: primary.flavor, schemaSupport: false, label: "primary LiteLLM pool", isPrimary: true }];
+    // LiteLLM proxy chạy ĐỘC LẬP (owner 05/12: pool = LiteLLM, alias "pool-chat").
+    // Chỉ mode này được dùng — nhưng vẫn thêm loopback twin: nếu LiteLLM bind
+    // 127.0.0.1 mà default/cfg ghi 127.0.0.8 (hoặc ngược lại) thì twin cứu,
+    // không còn chết im lặng kiểu incident 04/12.
+    const litellmMembers: PoolCandidate[] = [{ id: "primary", chatBase: primary.chatBase, model: () => primary.model, apiKey: () => primary.apiKey, flavor: primary.flavor, schemaSupport: false, label: "primary LiteLLM pool", isPrimary: true }];
+    const litellmTwin = loopbackTwinBase(primary.chatBase);
+    if (litellmTwin) {
+      litellmMembers.push({ id: "primary-twin", chatBase: litellmTwin, model: () => primary.model, apiKey: () => primary.apiKey, flavor: primary.flavor, schemaSupport: false, label: "LiteLLM loopback twin (127.0.0.8 ↔ localhost)" });
+    }
+    return litellmMembers;
   }
   const list: PoolCandidate[] = [];
   if (primary && primary.chatBase) {

@@ -133,6 +133,14 @@ check("llama primary first, twin second, openrouter third", members4.slice(0, 3)
 check("twin mirrors primary model/flavor", [members4[1].model(), members4[1].flavor], ["local", "llama"]);
 check("twin swaps loopback host", members4[1].chatBase, "http://127.0.0.8:8080/v1");
 
+// ─── 3b. LLM_POOL_MODE=litellm (0.6.1): CHỈ LiteLLM primary + loopback twin ──
+process.env.LLM_POOL_MODE = "litellm";
+const membersLite = poolChatMembers({ chatBase: "http://127.0.0.8:8888/v1", model: "pool-chat", apiKey: "", flavor: "plain" });
+check("litellm mode: primary + twin only", membersLite.map((m) => m.id), ["primary", "primary-twin"]);
+check("litellm twin swaps to localhost", membersLite[1].chatBase, "http://localhost:8888/v1");
+check("litellm twin mirrors model + plain flavor", [membersLite[1].model(), membersLite[1].flavor, membersLite[1].schemaSupport], ["pool-chat", "plain", false]);
+delete process.env.LLM_POOL_MODE;
+
 // ─── 4. chatWithPool: 429 → member kế phục vụ, cooldown ghi nhận ────────────
 console.log("chatWithPool failover");
 resetLlmPoolForTest();
