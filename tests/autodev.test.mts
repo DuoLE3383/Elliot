@@ -1,14 +1,16 @@
-// Test cho autodev pure logic — bug dedupe, stack parser, proposal validator,
-// version bump, JSON extraction, loopback twin (0.3.56)
-// Chạy: npx -y tsx tests/autodev.test.mts
+// Tests for autodev pure logic — bug dedupe, stack parser, proposal validator,
+// version bump, JSON extraction, loopback twin, manual bug intake (0.6.6)
+// Run: npx -y tsx tests/autodev.test.mts
 import {
   applyEdits,
+  autodevStatus,
   bugSigOf,
   bugTitleOf,
   extractJsonObject,
   nextVersion,
   parseStackFiles,
   pathAllowed,
+  reportManualBug,
   validateProposal,
   type AutodevProposal,
 } from "../src/lib/autodev";
@@ -110,6 +112,21 @@ check("localhost → 127.0.0.8", loopbackTwinBase("http://localhost:8888/v1"), "
 check("127.0.0.1 → 127.0.0.8", loopbackTwinBase("http://127.0.0.1:8080/v1"), "http://127.0.0.8:8080/v1");
 check("external host → null", loopbackTwinBase("https://api.z.ai/api/paas/v4"), null);
 check("bad url → null", loopbackTwinBase("not a url"), null);
+
+console.log("— manual bug intake + status —");
+const repText = "TypeError: boom in engine during scan — manual report for the test suite\n    at foo (/opt/elliott/src/lib/engine.ts:1:1)";
+const rep1 = reportManualBug(repText);
+checkTrue("manual report accepted", rep1.ok === true && Boolean(rep1.sig) && Boolean(rep1.title));
+const rep2 = reportManualBug(repText);
+checkTrue("manual report deduped", rep2.ok === true && rep2.deduped === true);
+checkTrue("too short rejected", reportManualBug("short").ok === false);
+checkTrue("empty rejected", reportManualBug("   ").ok === false);
+const st = autodevStatus();
+checkTrue("status tracks the reported bug", Array.isArray(st.bugs) && st.bugs.some((b) => b.title.includes("boom in engine")));
+checkTrue("manual source flagged", st.bugs.some((b) => b.source === "manual"));
+checkTrue("status has daily cap", st.maxRunsPerDay === 3 && typeof st.enabled === "boolean" && st.enabled);
+checkTrue("status has llm endpoint", typeof st.llm?.url === "string" && st.llm.url.length > 0);
+checkTrue("status counts the open manual bug", st.openCount >= 1);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -327,13 +327,15 @@ export function loopbackTwinBase(chatBase: string): string | null {
 }
 
 export function poolChatMembers(primary: { chatBase: string; model: string; apiKey: string; flavor: PoolFlavor } | null): PoolCandidate[] {
-  // CHI XAI LITELLM POOL - khong xai pool noi bo / LLM truc tiep nao khac
-  // Bat bang LLM_POOL_MODE=litellm, xoa dong do de ve pool noi bo
+  // LITELLM POOL ONLY — no built-in pool, no other direct LLM provider.
+  // Enabled via LLM_POOL_MODE=litellm; remove the line to fall back to the
+  // built-in multi-provider pool.
   if (process.env.LLM_POOL_MODE === "litellm" && primary?.chatBase) {
-    // LiteLLM proxy chạy ĐỘC LẬP (owner 05/12: pool = LiteLLM, alias "pool-chat").
-    // Chỉ mode này được dùng — nhưng vẫn thêm loopback twin: nếu LiteLLM bind
-    // 127.0.0.1 mà default/cfg ghi 127.0.0.8 (hoặc ngược lại) thì twin cứu,
-    // không còn chết im lặng kiểu incident 04/12.
+    // The LiteLLM proxy runs as an INDEPENDENT service (owner confirmed 05/12:
+    // pool = LiteLLM, model alias "pool-chat"). This is the only mode in use —
+    // still keep the loopback twin: if LiteLLM binds 127.0.0.1 while the
+    // default/cfg says 127.0.0.8 (or vice versa) the twin saves the gate
+    // instead of dying silently like the 04/12 incident.
     const litellmMembers: PoolCandidate[] = [{ id: "primary", chatBase: primary.chatBase, model: () => primary.model, apiKey: () => primary.apiKey, flavor: primary.flavor, schemaSupport: false, label: "primary LiteLLM pool", isPrimary: true }];
     const litellmTwin = loopbackTwinBase(primary.chatBase);
     if (litellmTwin) {
@@ -352,13 +354,14 @@ export function poolChatMembers(primary: { chatBase: string; model: string; apiK
       schemaSupport: primary.flavor === "plain" ? false : true,
       label: "primary endpoint (LLM_URL/panel)",
       isPrimary: true,
-      // primary openrouter will trung member "openrouter" ben below → dedupe o caller
+      // primary openrouter duplicates the "openrouter" member below → deduped by the caller
       ...(primary.flavor === "openrouter" ? { extraHeaders: () => ({ "HTTP-Referer": "https://elliot.local", "X-Title": "Elliot" }) } : {}),
     });
-    // Loopback twin — 0.3.56: incident thật 04/12 — default đổi 127.0.0.8:8888 →
-    // localhost:8888 (hoặc ngược lại) làm pool chết vì service llama/pool bind
-    // đúng MỘT loopback address. Thêm member twin địa chỉ loopback còn lại
-    // (cùng port/path/model): whichever bind works, gate vẫn sống.
+    // Loopback twin — 0.3.56: real 04/12 incident — flipping the default
+    // 127.0.0.8:8888 ↔ localhost:8888 killed the pool because the llama/pool
+    // service bound EXACTLY ONE loopback address. Add a twin member for the
+    // other loopback address (same port/path/model): whichever bind works, the
+    // gate stays alive.
     const twin = loopbackTwinBase(primary.chatBase);
     if (twin && primary.flavor !== "openrouter") {
       list.push({

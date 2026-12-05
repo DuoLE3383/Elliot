@@ -37,6 +37,8 @@ export interface AutodevBug {
   lastAt: number;
   status: "new" | "attempted" | "fixed" | "ignored";
   attempts: number;
+  /** "manual" = human-reported via the desk box / API — skips the count>=2 gate. */
+  source?: "auto" | "manual";
 }
 
 /** Stable signature for dedupe: title + first stack frame of own code. */
@@ -188,8 +190,10 @@ const MAX_RUNS_PER_DAY = 3;
 const MAX_ATTEMPTS_PER_BUG = 2;
 
 let state: AutodevState = { bugs: [], pendingRelease: null, lastRelease: null, runsDay: "", runsCount: 0 };
+let stateLoaded = false;
 
 function loadState(): void {
+  stateLoaded = true;
   try {
     if (existsSync(STATE_FILE)) {
       const raw = JSON.parse(readFileSync(STATE_FILE, "utf8")) as Partial<AutodevState>;
@@ -211,10 +215,11 @@ function saveState(): void {
 // ─── Repo root discovery (standalone server chdirs into .next/standalone/…) ──
 
 export function findRepoRoot(): string | null {
-  // Turbopack static-trace: existsSync(path.join(dir, ".git")) với literal ".git"
-  // bị biên dịch thành glob "<dynamic>/.git" (match ~19k file trong project) →
-  // warning "overly broad patterns" + over-bundling làm build chậm. Giấu literal
-  // khỏi phân tích tĩnh (join mảnh + wrapper) — behavior runtime giữ nguyên 100%.
+  // Turbopack static-trace: existsSync(path.join(dir, ".git")) with a literal
+  // ".git" compiles into a "<dynamic>/.git" glob matching ~19k project files →
+  // "overly broad patterns" warning + over-tracing (slow builds, bundling risk).
+  // Hide the literal from static analysis (fragment join + wrapper) — runtime
+  // behavior is 100% unchanged.
   const dotGit = [".", "g", "i", "t"].join("");
   const fsExists = (p: string): boolean => existsSync(p);
   let dir = process.cwd();
@@ -304,22 +309,39 @@ export function startAutoDevScheduler(): void {
   nextRunAt = Date.now() + 15 * 60_000; // first sweep 15 min after boot
   const iv = setInterval(() => void tick(), 60_000);
   iv.unref?.();
-  console.log(`[autodev] armed — sweep every ${Math.round(Number(pval("AUTO_DEV_INTERVAL_MIN", 360)))}min (max ${MAX_RUNS_PER_DAY}/day), first at +15min, kill switch AUTO_DEV=0`);
+  console.log(`[autodev] armed — sweep every ${Math.round(Number(pval("AUTO_DEV_INTERVAL_MIN", 360)))}min (max ${MAX_RUNS_PER_DAY}/day), first at +15min, kill switch AUTO_DEV=0 — report bugs: POST /api/autodev/report`);
+}
+
+/** Bugs eligible for a cycle: repeated auto-captured errors + every manual report. */
+function openBugs(): AutodevBug[] {
+  return state.bugs.filter(
+    (b) =>
+      (b.status === "new" && (b.count >= 2 || b.source === "manual")) ||
+      (b.status === "attempted" && b.attempts < MAX_ATTEMPTS_PER_BUG),
+  );
 }
 
 async function tick(): Promise<void> {
   if (running || !autodevEnabled() || Date.now() < nextRunAt) return;
   const today = new Date().toISOString().slice(0, 10);
   if (state.runsDay !== today) { state.runsDay = today; state.runsCount = 0; }
-  const open = state.bugs.filter((b) => (b.status === "new" && b.count >= 2) || (b.status === "attempted" && b.attempts < MAX_ATTEMPTS_PER_BUG));
-  if (open.length === 0) return;
+  if (state.runsCount >= MAX_RUNS_PER_DAY) return; // daily safety cap (enforced from 0.6.6)
+  const open = openBugs();
+  if (open.length === 0) {
+    console.log(`[autodev] sweep — no open bugs (${state.bugs.length} tracked, ${state.runsCount}/${MAX_RUNS_PER_DAY} fixes today)`);
+    return;
+  }
   const repoRoot = findRepoRoot();
   if (!repoRoot) { console.warn("[autodev] repo root not found — skip"); return; }
   running = true;
   try {
-    await runCycle(repoRoot, open[0]);
-    state.runsCount++;
-    nextRunAt = Date.now() + Math.max(30, Number(pval("AUTO_DEV_INTERVAL_MIN", 360))) * 60_000;
+    const didWork = await runCycle(repoRoot, open[0]);
+    if (didWork) {
+      state.runsCount++;
+      nextRunAt = Date.now() + Math.max(30, Number(pval("AUTO_DEV_INTERVAL_MIN", 360))) * 60_000;
+    } else {
+      nextRunAt = Date.now() + 10 * 60_000; // skipped early (git hygiene) — retry soon
+    }
   } catch (e) {
     console.error(`[autodev] cycle failed: ${e instanceof Error ? e.message : e}`);
     nextRunAt = Date.now() + 60 * 60_000; // retry in 1h after an infrastructure error
@@ -327,6 +349,92 @@ async function tick(): Promise<void> {
     running = false;
     saveState();
   }
+}
+
+// ─── Manual bug intake (desk UI → POST /api/autodev/report) ─────────────────
+
+/** Enqueue a human-reported bug. Bypasses the count>=2 auto-capture gate; the
+ * next cycle (kicked immediately by the caller) picks it up. */
+export function reportManualBug(text: string): { ok: boolean; reason?: string; sig?: string; title?: string; deduped?: boolean } {
+  let body = String(text ?? "").trim();
+  if (!stateLoaded) loadState();
+  if (body.length < 10) return { ok: false, reason: "description too short (min 10 chars)" };
+  if (body.length > 8000) body = body.slice(0, 8000);
+  const sample = `MANUAL REPORT (desk): ${body}`;
+  const title = bugTitleOf(body.replace(/\s+/g, " "));
+  const sig = bugSigOf(body);
+  const now = Date.now();
+  let deduped = false;
+  const existing = state.bugs.find((b) => b.sig === sig);
+  if (existing) {
+    deduped = true;
+    existing.count++;
+    existing.lastAt = now;
+    existing.sample = sample.slice(0, 1200); // keep the freshest description
+    existing.source = "manual";
+    if (existing.status === "fixed" || existing.status === "ignored") { existing.status = "new"; existing.attempts = 0; } // re-reported → debug again
+  } else {
+    state.bugs.unshift({ sig, title, sample: sample.slice(0, 1200), count: 1, firstAt: now, lastAt: now, status: "new", attempts: 0, source: "manual" });
+    if (state.bugs.length > MAX_BUGS) state.bugs.length = MAX_BUGS;
+  }
+  saveState();
+  scheduleSoon(); // pull the next sweep closer
+  return { ok: true, sig, title, deduped };
+}
+
+/** Force one tick immediately (manual report → diagnose without waiting). */
+export function kickAutodevNow(): boolean {
+  if (!autodevEnabled()) return false;
+  if (!nextRunAt) startAutoDevScheduler();
+  nextRunAt = Math.min(nextRunAt, Date.now());
+  void tick().catch(() => {});
+  return true;
+}
+
+// ─── Status (GET /api/autodev/status — desk AUTO-DEV box) ────────────────────
+
+export interface AutodevStatus {
+  enabled: boolean;
+  running: boolean;
+  armed: boolean;
+  nextRunAt: string | null;
+  intervalMin: number;
+  runsToday: number;
+  maxRunsPerDay: number;
+  version: string;
+  repoRoot: string | null;
+  llm: { url: string; model: string };
+  openCount: number;
+  bugs: { title: string; status: string; count: number; attempts: number; source: string; lastAt: string }[];
+  lastRelease: { version: string; commit: string; note: string; at: number } | null;
+  pendingRelease: { version: string; commit: string; note: string; bugTitle: string; files: string[]; at: number } | null;
+}
+
+export function autodevStatus(): AutodevStatus {
+  if (!stateLoaded) loadState();
+  let version = "unknown";
+  try {
+    version = (JSON.parse(readFileSync(path.join(findRepoRoot() ?? process.cwd(), "package.json"), "utf8")) as { version: string }).version;
+  } catch { /* keep unknown */ }
+  let llm = { url: "unknown", model: "unknown" };
+  try { const ep = resolveLlmEndpoint(); llm = { url: ep.url, model: ep.model || LLM_MODEL_DEFAULT }; } catch { /* keep unknown */ }
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    enabled: autodevEnabled(),
+    running,
+    armed: Boolean(nextRunAt),
+    nextRunAt: nextRunAt ? new Date(nextRunAt).toISOString() : null,
+    intervalMin: Math.max(30, Number(pval("AUTO_DEV_INTERVAL_MIN", 360))),
+    runsToday: state.runsDay === today ? state.runsCount : 0,
+    maxRunsPerDay: MAX_RUNS_PER_DAY,
+    version,
+    repoRoot: findRepoRoot(),
+    llm,
+    openCount: openBugs().length,
+    bugs: state.bugs.slice(0, 15).map((b) => ({ title: b.title, status: b.status, count: b.count, attempts: b.attempts, source: b.source ?? "auto", lastAt: new Date(b.lastAt).toISOString() })),
+    lastRelease: state.lastRelease,
+    pendingRelease: state.pendingRelease,
+  };
 }
 
 // ─── Git plumbing ────────────────────────────────────────────────────────────
@@ -436,11 +544,11 @@ async function verify(repoRoot: string): Promise<{ ok: boolean; log: string }> {
 
 // ─── The cycle ───────────────────────────────────────────────────────────────
 
-async function runCycle(repoRoot: string, bug: AutodevBug): Promise<void> {
+async function runCycle(repoRoot: string, bug: AutodevBug): Promise<boolean> {
   console.log(`[autodev] cycle start — bug: ${bug.title} (x${bug.count})`);
   if (!(await repoHygiene(repoRoot))) {
     console.warn("[autodev] git fetch origin failed (no PAT?) — skip this cycle");
-    return;
+    return false;
   }
   // context: files from stack + recent commits
   const stackFiles = parseStackFiles(bug.sample, repoRoot).filter((f) => pathAllowed(f) && existsSync(path.join(repoRoot, f)));
@@ -457,13 +565,13 @@ async function runCycle(repoRoot: string, bug: AutodevBug): Promise<void> {
   saveState();
 
   const proposal = await proposePatch(bug, files, recentCommits);
-  if (!proposal) { console.warn("[autodev] no usable proposal — bug stays queued"); return; }
+  if (!proposal) { console.warn("[autodev] no usable proposal — bug stays queued"); return false; }
 
   if (proposal.risk === "high" || proposal.edits.length === 0) {
     tg(`⚠️ <b>AUTO-DEV proposal needs human review</b>\n🐞 ${bug.title}\n🧠 ${proposal.analysis.slice(0, 300)}\n(risk=${proposal.risk} — not auto-applied)`);
     bug.status = "ignored";
     saveState();
-    return;
+    return false;
   }
 
   const check = validateProposal(proposal, repoRoot);
@@ -474,7 +582,7 @@ async function runCycle(repoRoot: string, bug: AutodevBug): Promise<void> {
       bug.status = "ignored";
       saveState();
     }
-    return;
+    return false;
   }
 
   const prevVersion = (JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8")) as { version: string }).version;
@@ -490,7 +598,7 @@ async function runCycle(repoRoot: string, bug: AutodevBug): Promise<void> {
       bug.status = "ignored";
       saveState();
     }
-    return;
+    return false;
   }
 
   // bump version + commit + push
@@ -498,6 +606,7 @@ async function runCycle(repoRoot: string, bug: AutodevBug): Promise<void> {
   const pkgPath = path.join(repoRoot, "package.json");
   const pkgRaw = readFileSync(pkgPath, "utf8");
   writeFileSync(pkgPath, `${JSON.stringify({ ...JSON.parse(pkgRaw), version: newVersion }, null, 2)}\n`, "utf8");
+  const prevCommit = (await git(repoRoot, ["rev-parse", "--short", "HEAD"])).trim(); // rollback target for autodev-update.sh
   await git(repoRoot, ["add", ...touched, "package.json"]);
   const commitMsg = `autodev(${newVersion}): fix ${bug.title.slice(0, 80)}\n\n${proposal.analysis.slice(0, 300)}\n\nRelease note: ${proposal.releaseNote}\nBug seen ${bug.count}x. Verified: bun build + npm test.`;
   await git(repoRoot, ["commit", "-m", commitMsg]);
@@ -508,7 +617,7 @@ async function runCycle(repoRoot: string, bug: AutodevBug): Promise<void> {
     console.error(`[autodev] push failed: ${e instanceof Error ? e.message : e} — rolling back local commit`);
     await git(repoRoot, ["reset", "--hard", "origin/main"]).catch(() => {});
     tg(`🚫 <b>AUTO-DEV push failed</b> for ${newVersion} — commit ${commit} discarded (PAT missing on remote?)`);
-    return;
+    return false;
   }
 
   bug.status = "fixed";
@@ -521,6 +630,7 @@ async function runCycle(repoRoot: string, bug: AutodevBug): Promise<void> {
   child.on?.("error", () => {}); // ENOENT/EACCES — release note still announced at next boot
   child.unref?.();
   console.log(`[autodev] pushed ${commit} (${newVersion}) — self-update spawned (pid ${child.pid ?? "n/a"})`);
+  return true;
 }
 
 // ─── Boot check — announce release or rollback ───────────────────────────────
