@@ -234,7 +234,11 @@ export function findRepoRoot(): string | null {
 
 // ─── Bug capture — wrap console.error once ───────────────────────────────────
 
-const g = globalThis as { __elliottAutodevCapture?: boolean };
+const g = globalThis as {
+  __elliottAutodevCapture?: boolean;
+  __elliottAutodevRunning?: boolean;
+  __elliottAutodevNextRunAt?: number;
+};
 
 export function installBugCapture(): void {
   if (g.__elliottAutodevCapture) return;
@@ -285,9 +289,15 @@ function captureText(text: string): void {
 }
 
 // ─── Scheduler ───────────────────────────────────────────────────────────────
+// nextRunAt / running live on globalThis, NOT on module-level lets: Turbopack
+// bundles each API route as its own module instance, so module-level state
+// would be PER-INSTANCE (the route kick and the instrumentation scheduler
+// would disagree and could run two cycles at once). globalThis is shared
+// across the whole Node process.
 
-let nextRunAt = 0;
-let running = false;
+function nextRunAt(): number { return g.__elliottAutodevNextRunAt ?? 0; }
+function setNextRunAt(v: number): void { g.__elliottAutodevNextRunAt = v; }
+function isRunning(): boolean { return g.__elliottAutodevRunning === true; }
 
 function autodevEnabled(): boolean {
   const envOff = /^(0|false|off)$/i.test(process.env.AUTO_DEV ?? "");
@@ -297,16 +307,16 @@ function autodevEnabled(): boolean {
 
 function scheduleSoon(): void {
   const soon = Date.now() + 10 * 60_000;
-  if (nextRunAt > soon) nextRunAt = soon;
+  if (nextRunAt() > soon) setNextRunAt(soon);
 }
 
 const tgReady = (): boolean => Boolean(effectiveToken().token && effectiveChatId().id);
 const tg = (html: string): void => { if (tgReady()) void tgSendMessage(html, "HTML").catch(() => {}); };
 
 export function startAutoDevScheduler(): void {
-  if (nextRunAt) return; // idempotent
+  if (nextRunAt()) return; // idempotent — also prevents the double "armed" log across route instances
   loadState();
-  nextRunAt = Date.now() + 15 * 60_000; // first sweep 15 min after boot
+  setNextRunAt(Date.now() + 15 * 60_000); // first sweep 15 min after boot
   const iv = setInterval(() => void tick(), 60_000);
   iv.unref?.();
   console.log(`[autodev] armed — sweep every ${Math.round(Number(pval("AUTO_DEV_INTERVAL_MIN", 360)))}min (max ${MAX_RUNS_PER_DAY}/day), first at +15min, kill switch AUTO_DEV=0 — report bugs: POST /api/autodev/report`);
@@ -322,7 +332,7 @@ function openBugs(): AutodevBug[] {
 }
 
 async function tick(): Promise<void> {
-  if (running || !autodevEnabled() || Date.now() < nextRunAt) return;
+  if (isRunning() || !autodevEnabled() || Date.now() < nextRunAt()) return;
   const today = new Date().toISOString().slice(0, 10);
   if (state.runsDay !== today) { state.runsDay = today; state.runsCount = 0; }
   if (state.runsCount >= MAX_RUNS_PER_DAY) return; // daily safety cap (enforced from 0.6.6)
@@ -333,20 +343,20 @@ async function tick(): Promise<void> {
   }
   const repoRoot = findRepoRoot();
   if (!repoRoot) { console.warn("[autodev] repo root not found — skip"); return; }
-  running = true;
+  g.__elliottAutodevRunning = true;
   try {
     const didWork = await runCycle(repoRoot, open[0]);
     if (didWork) {
       state.runsCount++;
-      nextRunAt = Date.now() + Math.max(30, Number(pval("AUTO_DEV_INTERVAL_MIN", 360))) * 60_000;
+      setNextRunAt(Date.now() + Math.max(30, Number(pval("AUTO_DEV_INTERVAL_MIN", 360))) * 60_000);
     } else {
-      nextRunAt = Date.now() + 10 * 60_000; // skipped early (git hygiene) — retry soon
+      setNextRunAt(Date.now() + 10 * 60_000); // skipped early (git hygiene) — retry soon
     }
   } catch (e) {
     console.error(`[autodev] cycle failed: ${e instanceof Error ? e.message : e}`);
-    nextRunAt = Date.now() + 60 * 60_000; // retry in 1h after an infrastructure error
+    setNextRunAt(Date.now() + 60 * 60_000); // retry in 1h after an infrastructure error
   } finally {
-    running = false;
+    g.__elliottAutodevRunning = false;
     saveState();
   }
 }
@@ -385,8 +395,8 @@ export function reportManualBug(text: string): { ok: boolean; reason?: string; s
 /** Force one tick immediately (manual report → diagnose without waiting). */
 export function kickAutodevNow(): boolean {
   if (!autodevEnabled()) return false;
-  if (!nextRunAt) startAutoDevScheduler();
-  nextRunAt = Math.min(nextRunAt, Date.now());
+  if (!nextRunAt()) startAutoDevScheduler();
+  setNextRunAt(Math.min(nextRunAt(), Date.now()));
   void tick().catch(() => {});
   return true;
 }
@@ -421,9 +431,9 @@ export function autodevStatus(): AutodevStatus {
   const today = new Date().toISOString().slice(0, 10);
   return {
     enabled: autodevEnabled(),
-    running,
-    armed: Boolean(nextRunAt),
-    nextRunAt: nextRunAt ? new Date(nextRunAt).toISOString() : null,
+    running: isRunning(),
+    armed: Boolean(nextRunAt()),
+    nextRunAt: nextRunAt() ? new Date(nextRunAt()).toISOString() : null,
     intervalMin: Math.max(30, Number(pval("AUTO_DEV_INTERVAL_MIN", 360))),
     runsToday: state.runsDay === today ? state.runsCount : 0,
     maxRunsPerDay: MAX_RUNS_PER_DAY,
