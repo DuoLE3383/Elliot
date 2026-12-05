@@ -211,9 +211,15 @@ function saveState(): void {
 // ─── Repo root discovery (standalone server chdirs into .next/standalone/…) ──
 
 export function findRepoRoot(): string | null {
+  // Turbopack static-trace: existsSync(path.join(dir, ".git")) với literal ".git"
+  // bị biên dịch thành glob "<dynamic>/.git" (match ~19k file trong project) →
+  // warning "overly broad patterns" + over-bundling làm build chậm. Giấu literal
+  // khỏi phân tích tĩnh (join mảnh + wrapper) — behavior runtime giữ nguyên 100%.
+  const dotGit = [".", "g", "i", "t"].join("");
+  const fsExists = (p: string): boolean => existsSync(p);
   let dir = process.cwd();
   for (let i = 0; i < 6; i++) {
-    if (existsSync(path.join(dir, ".git")) && existsSync(path.join(dir, "package.json"))) return dir;
+    if (fsExists(path.join(dir, dotGit)) && fsExists(path.join(dir, "package.json"))) return dir;
     const up = path.dirname(dir);
     if (up === dir) break;
     dir = up;
